@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v159';
+  var APP_VERSION = 'v160';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -8485,8 +8485,10 @@
 
   function buildBillPdf(inv, style) {
     var st = billStyle(style);
-    /* A5, GST and Modern are real text pages; only the 80mm receipt is a picture */
-    if (st !== 'receipt') {
+    /* GST and Modern are real text pages; A5 and the 80mm receipt are pictures
+       of the very same page the preview shows, so what the staff sees on screen
+       is exactly what leaves in the shared file. */
+    if (st !== 'receipt' && billPaper(st) !== 'a5') {
       return ensureJsPdf().then(function () {
         var textDoc = null;
         try { textDoc = buildTextPdf(inv, st); } catch (e) { textDoc = null; }
@@ -8496,6 +8498,12 @@
     }
     return Promise.all([ensureJsPdf(), buildDocCanvas(inv, st)]).then(function (res) {
       return pdfFromCanvas(res[1], st);
+    }).catch(function () {
+      /* if this browser cannot draw the page, A5 still gets a printable file */
+      if (st !== 'receipt') {
+        try { return buildTextPdf(inv, st); } catch (e) { return null; }
+      }
+      return null;
     });
   }
 
