@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v158';
+  var APP_VERSION = 'v159';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1241,11 +1241,77 @@
     setCaret(el, snap.start == null ? el.value.length : snap.start);
   }
 
+  /* ------------------------------------------- back button & close guard */
+  /* The app is a single page, so on a phone the back button used to leave it
+     at once, even from the first section. Each section now keeps a history
+     entry, so back steps to the section before it; from the first section the
+     staff is asked whether the back button should really close the app. */
+  var backNav = { busy: false, exiting: false, asking: false };
+
+  function pushBackEntry(tab) {
+    try {
+      var st = history.state;
+      if (st && st.billApp && st.tab === tab) return;
+      history.pushState({ billApp: true, tab: tab }, '', location.href);
+    } catch (e) {}
+  }
+
+  /* keep one entry under the current page, so the next back press is caught
+     here instead of closing the app straight away */
+  function armBackGuard() {
+    try {
+      var st = history.state;
+      if (st && st.billApp) return;
+      history.pushState({ billApp: true, tab: ui.tab }, '', location.href);
+    } catch (e) {}
+  }
+
+  function askCloseApp() {
+    var name = (db && db.settings && db.settings.business) || 'the app';
+    backNav.asking = true;
+    openModal('Close ' + name + '?', `
+      <div class="sub" style="margin-bottom:14px">This is the last page, so going back again would close ${esc(name)}. Close it now?</div>
+      <div class="row-actions" style="justify-content:flex-end;gap:8px">
+        <button class="btn" type="button" data-act="back-cancel">Cancel</button>
+        <button class="btn primary" type="button" data-act="back-close">Close</button>
+      </div>`);
+  }
+
+  /* the staff answered yes: leave the app the way a back press would */
+  function closeAppNow() {
+    backNav.asking = false;
+    closeModal();
+    backNav.exiting = true;
+    try { history.back(); } catch (e) {}
+    /* nowhere to go (a tab opened straight on the app): stay open, guard on */
+    setTimeout(function () {
+      if (!backNav.exiting) return;
+      backNav.exiting = false;
+      armBackGuard();
+    }, 350);
+  }
+
+  function onBackPressed(e) {
+    if (backNav.exiting || !S.currentStaff()) return;
+    var dlg = $('#modal');
+    if (dlg && dlg.open) { closeModal(); armBackGuard(); return; }
+    var side = $('#sidebar');
+    if (side && side.classList && side.classList.contains('open')) { closeSidebar(); armBackGuard(); return; }
+    var st = e.state;
+    var tab = st && st.billApp ? String(st.tab || '') : '';
+    if (tab && tab !== ui.tab && tabAllowed(tab)) {
+      try { backNav.busy = true; go(tab); } finally { backNav.busy = false; }
+      return;
+    }
+    askCloseApp();
+  }
+
   function go(tab) {
     if (!tabAllowed(tab)) { toast('You do not have access to that section'); return; }
     if (tab !== 'settings' && ui.tab === 'settings') { ui.scCharges = null; ui.scTerms = null; ui.scFields = null; ui.settingsTab = 'company'; }
     ui.tab = tab;
     rememberTab(tab);
+    if (!backNav.busy) pushBackEntry(tab);
     if (tab === 'bill' && !ui.bill) newBill();
     if (tab === 'transfers' && !ui.transfer) newTransfer();
     closeSidebar();
@@ -1268,6 +1334,7 @@
       $('#login').hidden = true;
       $('#app').style.display = '';
       render();
+      armBackGuard();
       toast('Welcome, ' + res.staff.name);
       if (res.changedDefault) setTimeout(forcePasswordChange, 250);
     }).catch(function (err) {
@@ -8821,6 +8888,8 @@
       else ui.dashMore.recent = Math.max(0, Number(ui.dashMore.recent) || 0) + 40;
       return render();
     }
+    if (action === 'back-close') return closeAppNow();
+    if (action === 'back-cancel') return closeModal();
     if (action === 'close-modal') {
       if (ui.resumePurchaseAfterItem && typeof pDraft !== 'undefined' && pDraft && typeof purchaseModal === 'function') {
         ui.resumePurchaseAfterItem = false;
@@ -11212,6 +11281,16 @@
     newBill();
     newTransfer();
 
+    /* the back button steps through the sections and only closes the app
+       after the staff says yes to the close question */
+    window.addEventListener('popstate', onBackPressed);
+    /* no answer yet (Cancel, the ✕ or Escape): put the guard entry back */
+    document.addEventListener('close', function (e) {
+      if (!e.target || e.target.id !== 'modal' || !backNav.asking) return;
+      backNav.asking = false;
+      if (!backNav.exiting) armBackGuard();
+    }, true);
+
     window.addEventListener('online', function () {
       var oc = cloudConf();
       if (oc.auto && cloudReady() && oc.lastError) cloudPush(true);
@@ -11347,6 +11426,7 @@
       $('#login').hidden = true;
       $('#app').style.display = '';
       render();
+      armBackGuard();
     } else {
       showLogin();
     }
