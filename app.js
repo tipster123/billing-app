@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v162';
+  var APP_VERSION = 'v163';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1320,7 +1320,7 @@
       complaints: { label: 'New complaint', act: 'cmp-new' },
       damage: can('damage.entry') ? { label: 'New damage entry', act: 'dmg-new' } : null,
       expenses: { label: 'New expense', act: 'exp-new' },
-      items: { label: 'New item', act: 'item-new' },
+      items: (ui.scOpen && ui.itmCount) ? null : { label: 'New item', act: 'item-new' },
       purchases: canSubmitPurchase() ? { label: 'New purchase', act: 'purchase-new' } : null,
       transfers: { label: 'New transfer', act: 'tr-new' },
       staff: { label: 'Add staff', act: 'staff-new' }
@@ -5637,17 +5637,309 @@
     </div>`;
   }
 
+  /* ------------------------------------------------------ physical stock count
+     A stock take walks the shelf and types what is really there. The sheet is
+     kept as a draft in localStorage so a count can be paused or resumed, and
+     only the differences are applied: each one moves that branch's stock and is
+     stored as a settled stock adjustment, exactly like a manual "Adjust stock",
+     so the item history, the damage list, reports, the cloud copy and undo all
+     keep working with no new record type. */
+  var SC_KEY = 'billing.stockcount.v1';
+
+  function scReadDraft() {
+    try {
+      var d = JSON.parse(localStorage.getItem(SC_KEY) || 'null');
+      if (!d || typeof d !== 'object' || !d.branchId || !d.rows || typeof d.rows !== 'object') return null;
+      if (!S.branchById(d.branchId)) return null;
+      /* a draft for a branch this staff can no longer see is dropped */
+      if (!S.visibleBranches().some(function (b) { return b.id === d.branchId; })) return null;
+      d.step = d.step === 'review' ? 'review' : 'count';
+      d.q = String(d.q || '');
+      d.cat = String(d.cat || 'all');
+      d.only = !!d.only;
+      d.note = String(d.note || '');
+      d.startedAt = Number(d.startedAt) || Date.now();
+      return d;
+    } catch (e) { return null; }
+  }
+  function scSaveDraft() {
+    try {
+      if (ui.itmCount) localStorage.setItem(SC_KEY, JSON.stringify(ui.itmCount));
+      else localStorage.removeItem(SC_KEY);
+    } catch (e) {}
+  }
+  function scStart(branchId) {
+    ui.itmCount = { branchId: branchId || ui.branch, rows: {}, q: '', cat: 'all', only: false, step: 'count', note: '', startedAt: Date.now() };
+    ui.scOpen = true;
+    scSaveDraft();
+  }
+  /* the typed value as text, so "0" stays a real count and "" stays uncounted */
+  function scRaw(id) {
+    var d = ui.itmCount;
+    if (!d || !d.rows) return '';
+    var v = d.rows[id];
+    return v == null ? '' : String(v);
+  }
+  function scCounted(id) {
+    var raw = scRaw(id).trim();
+    if (raw === '') return null;
+    var n = Number(raw);
+    return isFinite(n) && n >= 0 ? n : null;
+  }
+  function scActiveItems() {
+    return db.items.filter(function (it) { return !it.discontinued; });
+  }
+  function scItems() {
+    var d = ui.itmCount;
+    if (!d) return [];
+    var q = d.q.toLowerCase();
+    return scActiveItems().filter(function (it) {
+      if (d.cat !== 'all' && String(it.category || '') !== d.cat) return false;
+      if (d.only && scCounted(it.id) == null) return false;
+      if (!q) return true;
+      return [it.name, it.sku, it.category].join(' ').toLowerCase().indexOf(q) >= 0;
+    }).sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
+  }
+  function scStats() {
+    var d = ui.itmCount;
+    var out = { total: 0, counted: 0, match: 0, short: 0, extra: 0, loss: 0, gain: 0 };
+    if (!d) return out;
+    scActiveItems().forEach(function (it) {
+      out.total += 1;
+      if (scCounted(it.id) == null) return;
+      out.counted += 1;
+      var delta = r2(scCounted(it.id) - S.stockOf(it, d.branchId));
+      if (!delta) { out.match += 1; return; }
+      if (delta < 0) { out.short += 1; out.loss = r2(out.loss + Math.abs(delta) * (Number(it.cost) || 0)); }
+      else { out.extra += 1; out.gain = r2(out.gain + delta * (Number(it.cost) || 0)); }
+    });
+    return out;
+  }
+  function scDiffs() {
+    var d = ui.itmCount, out = [];
+    if (!d) return out;
+    scActiveItems().forEach(function (it) {
+      var c = scCounted(it.id);
+      if (c == null) return;
+      var have = r2(S.stockOf(it, d.branchId));
+      var delta = r2(c - have);
+      if (!delta) return;
+      out.push({ id: it.id, name: it.name, have: have, counted: r2(c), delta: delta,
+        value: r2(Math.abs(delta) * (Number(it.cost) || 0)) });
+    });
+    return out.sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
+  }
+  function scCats() {
+    var seen = {}, out = []
+    scActiveItems().forEach(function (it) {
+      var c = String(it.category || '').trim();
+      if (!c || seen[c]) return;
+      seen[c] = 1; out.push(c);
+    });
+    return out.sort();
+  }
+  function scBadgeHTML(it) {
+    var d = ui.itmCount;
+    var c = scCounted(it.id);
+    if (c == null) return `<span class="sc-var" data-sc-var="${it.id}">—</span>`;
+    var delta = r2(c - S.stockOf(it, d.branchId));
+    if (!delta) return `<span class="sc-var ok" data-sc-var="${it.id}">match</span>`;
+    return `<span class="sc-var ${delta < 0 ? 'short' : 'extra'}" data-sc-var="${it.id}">${delta > 0 ? '+' : '−'}${num(Math.abs(delta))}</span>`;
+  }
+  function scStatsHTML(st) {
+    return `<span class="ok">${st.match} match</span>
+      <span class="short">${st.short} short</span>
+      <span class="extra">${st.extra} extra</span>`;
+  }
+  function scProgressText(st) {
+    return st.counted + ' of ' + st.total + ' counted';
+  }
+  function scReviewLabel(st) {
+    var df = st.short + st.extra;
+    return 'Review count' + (st.counted ? ' · ' + st.counted + ' counted' : '') + (df ? ' · ' + df + ' difference' + (df > 1 ? 's' : '') : '');
+  }
+  /* typing a count updates that row and the summary in place, so the caret and
+     the keyboard never jump while the sheet is being filled in */
+  function scRefreshRow(id) {
+    var it = itemById(id);
+    var host = document.querySelector('[data-sc-row="' + id + '"]');
+    if (!it || !host) return;
+    var badge = host.querySelector('[data-sc-var]');
+    if (badge) badge.outerHTML = scBadgeHTML(it);
+  }
+  function scRefreshStats() {
+    var st = scStats();
+    var txt = document.getElementById('scProgTxt'), pctEl = document.getElementById('scProgPct');
+    var bar = document.getElementById('scProgBar'), sum = document.getElementById('scStats');
+    var btn = document.getElementById('scReviewBtn');
+    var pct = st.total ? Math.round(st.counted / st.total * 100) : 0;
+    if (txt) txt.textContent = scProgressText(st);
+    if (pctEl) pctEl.textContent = pct + '%';
+    if (bar) bar.style.width = pct + '%';
+    if (sum) sum.innerHTML = scStatsHTML(st);
+    if (btn) btn.textContent = scReviewLabel(st);
+  }
+
+  function viewStockCount() {
+    var d = ui.itmCount;
+    if (!d) return '';
+    var br = S.branchById(d.branchId);
+    var st = scStats();
+    var pct = st.total ? Math.round(st.counted / st.total * 100) : 0;
+    var head = `<div class="cust-top">
+      <h2 class="cust-title">Stock count <span class="cust-count">${esc((br && br.name) || 'Branch')}</span></h2>
+      <button type="button" class="cust-add" data-act="sc-exit">Done</button>
+    </div>`;
+
+    if (d.step === 'review') {
+      var diffs = scDiffs();
+      var showVal = can('profit.view');
+      var loss = 0, gain = 0;
+      diffs.forEach(function (x) { if (x.delta < 0) loss = r2(loss + x.value); else gain = r2(gain + x.value); });
+      var rows = diffs.map(function (x) {
+        return `<div class="sc-row">
+          <div class="sc-main"><b>${esc(x.name)}</b><span>in app ${num(x.have)} → counted ${num(x.counted)}</span></div>
+          <div class="sc-side">
+            <span class="sc-var ${x.delta < 0 ? 'short' : 'extra'}">${x.delta > 0 ? '+' : '−'}${num(Math.abs(x.delta))}</span>
+            ${showVal ? `<span class="sc-val">${money(x.value)}</span>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+      var summary = !diffs.length
+        ? `<div class="sc-empty"><b>Everything matches</b>All ${st.counted} counted items agree with the system stock.</div>`
+        : `<div class="sc-stat sc-review-sum">${scStatsHTML(st)}${showVal ? `<span class="sc-muted">${loss ? '−' + money(loss) + ' at cost' : ''}${loss && gain ? ' · ' : ''}${gain ? '+' + money(gain) + ' at cost' : ''}</span>` : ''}</div>`;
+      return `<div class="cust-page sc-page">
+        ${head}
+        <div class="card sc-card">
+          <div class="sc-step">Step 2 of 2 · review</div>
+          <h3 class="sc-h">${diffs.length ? diffs.length + ' difference' + (diffs.length > 1 ? 's' : '') : 'All counted items match'}</h3>
+          <div class="sc-sub">${esc((br && br.name) || 'This branch')} · applying sets the counted quantity as the new stock and saves each change as a stock adjustment.</div>
+          ${summary}
+          <div class="cust-list sc-list">${rows}</div>
+          <div class="field" style="margin-top:14px"><label>Reason / note (optional)</label>
+            <input class="inp" data-input="sc-note" value="${esc(d.note)}" placeholder="Monthly count, shelf check…" autocomplete="off"></div>
+          <div class="row-actions" style="margin-top:16px">
+            <button type="button" class="btn" data-act="sc-back">← Keep counting</button>
+            <button type="button" class="btn primary" data-act="sc-apply">${diffs.length ? 'Apply ' + diffs.length + ' correction' + (diffs.length > 1 ? 's' : '') : 'Finish count'}</button>
+          </div>
+          <div class="sc-discard-wrap"><button type="button" class="sc-link" data-act="sc-discard">Discard this count</button></div>
+        </div>
+      </div>`;
+    }
+
+    var list = scItems();
+    var cats = scCats();
+    return `<div class="cust-page sc-page">
+      ${head}
+      <div class="card sc-card sc-progress">
+        <div class="sc-prog-top"><b id="scProgTxt">${scProgressText(st)}</b><span id="scProgPct">${pct}%</span></div>
+        <div class="sc-prog"><i id="scProgBar" style="width:${pct}%"></i></div>
+        <div class="sc-stat" id="scStats">${scStatsHTML(st)}</div>
+        <div class="sc-hint">Type what is on the shelf. Leave a row empty if you have not counted it yet — 0 means none left.</div>
+      </div>
+      <div class="cust-search">${ico('search')}
+        <input class="inp" data-input="sc-q" value="${esc(d.q)}" placeholder="Search item, SKU or category" autocomplete="off" aria-label="Search items to count">
+      </div>
+      <div class="cust-chips sc-chips">
+        <button type="button" class="cust-chip${d.cat === 'all' ? ' on' : ''}" data-act="sc-cat" data-id="all">All</button>
+        ${cats.map(function (c) { return `<button type="button" class="cust-chip${d.cat === c ? ' on' : ''}" data-act="sc-cat" data-id="${esc(c)}">${esc(c)}</button>`; }).join('')}
+        <button type="button" class="cust-chip${d.only ? ' on' : ''}" data-act="sc-only">Only uncounted</button>
+      </div>
+      <div class="cust-list sc-list">${list.length ? list.map(function (it) {
+        var have = r2(S.stockOf(it, d.branchId));
+        var raw = scRaw(it.id);
+        var sub = [it.sku, it.category].filter(Boolean).join(' · ') || 'No SKU';
+        return `<div class="sc-row${scCounted(it.id) != null && !r2(scCounted(it.id) - have) ? ' is-ok' : ''}" data-sc-row="${it.id}">
+          <div class="sc-main">
+            <b>${esc(it.name)}</b>
+            <span>${esc(sub)} · in app <b>${num(have)}</b></span>
+          </div>
+          <div class="sc-side">
+            <input class="inp sc-inp" type="text" inputmode="numeric" value="${esc(raw)}" placeholder="—"
+              data-input="sc-count" data-id="${it.id}" aria-label="Counted quantity for ${esc(it.name)}" autocomplete="off">
+            <button type="button" class="sc-same" data-act="sc-same" data-id="${it.id}" title="Same as in app" aria-label="Same as in app">=</button>
+            ${scBadgeHTML(it)}
+          </div>
+        </div>`;
+      }).join('') : `<div class="empty"><b>${d.only ? 'Nothing left to count' : 'No items match'}</b>${d.only ? 'Every item in this list has a quantity.' : 'Try another search or category.'}</div>`}</div>
+      <div class="sc-actions">
+        <button type="button" class="btn primary block" id="scReviewBtn" data-act="sc-review">${scReviewLabel(st)}</button>
+      </div>
+    </div>`;
+  }
+
+  /* Applies the count: only the rows that differ move, each saved the same way
+     as a manual adjustment, and the whole take can be undone from the toast. */
+  function scApply() {
+    var d = ui.itmCount;
+    if (!d) return;
+    if (!can('stock.count') && !can('stock.edit')) return toast('You do not have permission to change stock');
+    var allowed = S.visibleBranches().some(function (b) { return b.id === d.branchId; });
+    if (!allowed) return toast('You cannot change stock in ' + branchName(d.branchId));
+    var diffs = scDiffs();
+    var st = scStats();
+    var me = S.currentStaff();
+    var reason = String(d.note || '').trim() || 'Physical stock count';
+    var undoRows = [];
+    diffs.forEach(function (x) {
+      var it = itemById(x.id);
+      if (!it) return;
+      var before = r2(S.stockOf(it, d.branchId));
+      S.addStock(it, d.branchId, x.delta);
+      var entry = {
+        id: uid(), date: today(), created: Date.now(), branchId: d.branchId,
+        itemId: it.id, name: it.name, qty: Math.abs(x.delta),
+        costValue: r2((x.delta < 0 ? -x.delta : 0) * (Number(it.cost) || 0)),
+        responsible: '', reason: reason,
+        byName: me ? me.name : '', staffId: me ? me.id : '',
+        adjusted: true, adjustedAt: Date.now(), adjustedByName: me ? me.name : '',
+        adjust: true, stockMoved: x.delta
+      };
+      db.damages.push(entry);
+      undoRows.push({ itemId: it.id, before: before, entryId: entry.id });
+    });
+    logActivity('Stock count at ' + branchName(d.branchId) + ': ' + st.counted + ' item' + (st.counted === 1 ? '' : 's') + ' checked, ' +
+      (diffs.length ? diffs.length + ' corrected' : 'everything matched'), 'stock');
+    ui.itmCount = null;
+    ui.scOpen = false;
+    scSaveDraft();
+    save(); render();
+    var msg = diffs.length
+      ? 'Stock matched — ' + diffs.length + ' correction' + (diffs.length > 1 ? 's' : '') + ' saved'
+      : 'Count finished — everything matched';
+    return toast(msg, diffs.length ? { undo: { label: 'Stock count undone', run: function () {
+      undoRows.forEach(function (r) {
+        var it = itemById(r.itemId);
+        if (it) S.addStock(it, d.branchId, r2(r.before - S.stockOf(it, d.branchId)));
+      });
+      db.damages = db.damages.filter(function (x) {
+        return !undoRows.some(function (r) { return r.entryId === x.id; });
+      });
+    } } } : null);
+  }
+
   function viewItems() {
+    if (ui.scOpen && ui.itmCount) return viewStockCount();
     var open = ui.itemOpen ? itemById(ui.itemOpen) : null;
     if (open) return viewItemDetail(open);
     var st = fState('items'), n = fCount('items'), qv = st[fQKey('items')] || '';
     var discView = st.status === 'discontinued';
     var activeItemCount = db.items.filter(function (it) { return !it.discontinued; }).length;
+    var scDraft = ui.itmCount;
+    var scSt = scDraft ? scStats() : null;
     return `<div class="cust-page itm-page">
       <div class="cust-top">
         <h2 class="cust-title">${discView ? 'Discontinued items' : 'Items'} <span class="cust-count">${discView ? db.items.length - activeItemCount : activeItemCount}</span></h2>
-        <button type="button" class="cust-add" data-act="item-new">+ Add item</button>
+        <div class="sc-top-actions">
+          ${(can('stock.count') || can('stock.edit')) ? `<button type="button" class="cust-chip sc-count-open" data-act="stock-count">Stock count</button>` : ''}
+          <button type="button" class="cust-add" data-act="item-new">+ Add item</button>
+        </div>
       </div>
+      ${scDraft ? `<div class="sc-resume">
+        <div class="sc-resume-text"><b>Unfinished stock count</b><span>${esc(branchName(scDraft.branchId))} · ${scSt.counted} of ${scSt.total} counted</span></div>
+        <button type="button" class="btn sm primary" data-act="stock-count">Resume</button>
+        <button type="button" class="sc-link" data-act="sc-discard">Discard</button>
+      </div>` : ''}
       <div class="cust-search">${ico('search')}
         <input class="inp" data-input="f-q" data-view="items" placeholder="Search name, SKU or category"
           value="${esc(qv)}" autocomplete="off" aria-label="Search items">
@@ -9702,6 +9994,67 @@
       if (!can('stock.edit') && !can('damage')) return toast('No permission');
       return adjustStockModal(id);
     }
+
+    /* ---- physical stock count (draft kept in localStorage) */
+    if (action === 'stock-count') {
+      if (!can('stock.count') && !can('stock.edit')) return toast('You do not have permission to count stock');
+      if (!ui.itmCount) ui.itmCount = scReadDraft();
+      if (!ui.itmCount) scStart(ui.branch);
+      else scSaveDraft();
+      ui.scOpen = true;
+      ui.itemOpen = '';
+      ui.itemMore = '';
+      return render();
+    }
+    if (action === 'sc-exit') { ui.scOpen = false; ui.itmCount = scReadDraft(); return render(); }
+    if (action === 'sc-cat') {
+      if (!ui.itmCount) return;
+      ui.itmCount.cat = id || 'all';
+      scSaveDraft();
+      return render();
+    }
+    if (action === 'sc-only') {
+      if (!ui.itmCount) return;
+      ui.itmCount.only = !ui.itmCount.only;
+      scSaveDraft();
+      return render();
+    }
+    if (action === 'sc-same') {
+      var sci = ui.itmCount, sit = id ? itemById(id) : null;
+      if (!sci || !sit) return;
+      sci.rows[sit.id] = String(r2(S.stockOf(sit, sci.branchId)));
+      scSaveDraft();
+      return render();
+    }
+    if (action === 'sc-review') {
+      var scr = ui.itmCount;
+      if (!scr) return;
+      var badRow = null;
+      Object.keys(scr.rows || {}).some(function (k) {
+        var raw = String(scr.rows[k] == null ? '' : scr.rows[k]).trim();
+        if (raw !== '' && !(isFinite(Number(raw)) && Number(raw) >= 0)) { badRow = k; return true; }
+        return false;
+      });
+      if (badRow) return toast('Use a number, 0 or more, for every count');
+      scr.step = 'review';
+      scSaveDraft();
+      return render();
+    }
+    if (action === 'sc-back') {
+      if (!ui.itmCount) return;
+      ui.itmCount.step = 'count';
+      scSaveDraft();
+      return render();
+    }
+    if (action === 'sc-discard') {
+      if (!ui.itmCount) return;
+      if (!confirm('Discard this stock count? The counted quantities are lost and stock is not changed.')) return;
+      ui.itmCount = null;
+      ui.scOpen = false;
+      scSaveDraft();
+      return render();
+    }
+    if (action === 'sc-apply') return scApply();
     if (action === 'item-new') { ui.resumePurchaseAfterItem = (el && el.getAttribute('data-ctx') === 'purchase') || !!(typeof pDraft !== 'undefined' && pDraft && typeof purchaseModal === 'function' && document.querySelector('.p-form')); return itemModal(null); }
     if (action === 'item-cat-pick' || action === 'item-cat-add') {
       var catName = String((el && el.getAttribute('data-name')) || '').trim();
@@ -11007,6 +11360,36 @@
     var kind = el.getAttribute('data-input');
     if (!kind) return;
     if (kind === 'adj-counted') { adjStockPreview(); return; }
+    if (kind === 'sc-count') {
+      var sdc = ui.itmCount;
+      if (!sdc) return;
+      var sid = el.getAttribute('data-id');
+      var sraw = String(el.value || '').replace(/[^\d.]/g, '');
+      if (sraw !== el.value) el.value = sraw;
+      if (sraw.trim() === '') delete sdc.rows[sid]; else sdc.rows[sid] = sraw;
+      scSaveDraft();
+      scRefreshRow(sid);
+      scRefreshStats();
+      var shost = document.querySelector('[data-sc-row="' + sid + '"]');
+      var sitm = itemById(sid);
+      if (shost && sitm) {
+        var sdelta = scCounted(sid) == null ? null : r2(scCounted(sid) - S.stockOf(sitm, sdc.branchId));
+        shost.classList.toggle('is-ok', sdelta === 0);
+      }
+      return;
+    }
+    if (kind === 'sc-q') {
+      if (!ui.itmCount) return;
+      ui.itmCount.q = el.value;
+      scSaveDraft();
+      return render();
+    }
+    if (kind === 'sc-note') {
+      if (!ui.itmCount) return;
+      ui.itmCount.note = el.value;
+      scSaveDraft();
+      return;
+    }
     if (kind === 'exp-amount') {
       updateExpBalHint();
       return;
@@ -11452,6 +11835,10 @@
     if (S.currentStaff()) { ui.branch = startBranchId(); restoreTab(); }
     newBill();
     newTransfer();
+    /* a stock count left half-done comes back after a reload */
+    ui.itmCount = null;
+    ui.scOpen = false;
+    ui.itmCount = scReadDraft();
 
     /* the back button steps through the sections and only closes the app
        after the staff says yes to the close question */
