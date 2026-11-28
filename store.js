@@ -14,6 +14,29 @@ window.Store = (function () {
   var sessionStaffId = '';
   var loadedEmpty = false;
 
+  /* The sign-in is kept in localStorage so it survives closing the tab, the
+     browser or the phone — the app only signs out when the user asks it to.
+     Older builds kept it in sessionStorage, which the browser drops on every
+     close, so a stored id found there is moved over once. */
+  function readSession() {
+    var id = '';
+    try { id = localStorage.getItem(SESSION_KEY) || ''; } catch (e) { id = ''; }
+    if (!id) {
+      try { id = sessionStorage.getItem(SESSION_KEY) || ''; } catch (e2) { id = ''; }
+      if (id) { try { localStorage.setItem(SESSION_KEY, id); } catch (e3) {} }
+    }
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e4) {}
+    return id;
+  }
+  function writeSession(id) {
+    try { localStorage.setItem(SESSION_KEY, id); } catch (e) {}
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e2) {}
+  }
+  function clearSession() {
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e2) {}
+  }
+
   var ALL_PERMS = [
     'dashboard', 'bill', 'invoices', 'returns', 'purchases', 'damage', 'complaints', 'transfer', 'items', 'customers',
     'ledgers', 'expenses', 'reports', 'staff', 'settings',
@@ -471,9 +494,10 @@ window.Store = (function () {
     loadedEmpty = !raw;
     db = raw ? normalize(raw) : defaults();
     if (!raw) save();
-    try { sessionStaffId = sessionStorage.getItem(SESSION_KEY) || ''; } catch (e) { sessionStaffId = ''; }
+    sessionStaffId = readSession();
     if (sessionStaffId && !db.staff.some(function (s) { return s.id === sessionStaffId && s.active; })) {
       sessionStaffId = '';
+      clearSession();
     }
     migrateStaffPerms();
     return db;
@@ -653,19 +677,19 @@ window.Store = (function () {
           delete s.pin;
           try { save(); } catch (e) {}
           sessionStaffId = s.id;
-          try { sessionStorage.setItem(SESSION_KEY, s.id); } catch (e) {}
+          writeSession(s.id);
           return { staff: s, changedDefault: needsPasswordChange(s) };
         });
       }
       sessionStaffId = s.id;
-      try { sessionStorage.setItem(SESSION_KEY, s.id); } catch (e) {}
+      writeSession(s.id);
       return { staff: s, changedDefault: needsPasswordChange(s) };
     });
   }
 
   function logout() {
     sessionStaffId = '';
-    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
+    clearSession();
   }
 
   function currentStaff() {
