@@ -1,0 +1,489 @@
+# AGENTS.md — Billing & Inventory: complete structure reference for AI agents
+
+This file is written **for AI coding agents**, not for shop staff. It is the map of the whole
+application: every screen, what each screen contains, the permission model, the data shapes on
+disk, the invoice/PDF pipeline, cloud sync, theming and the conventions you must follow when you
+change something. Read this before touching code.
+
+> Everything below was read from the source in this repository (app version **v161**). Line
+> numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
+> before editing.
+
+---
+
+## 1. What this software is
+
+An offline-first **billing + inventory PWA** for a small retail shop, written as static
+HTML/CSS/JavaScript with **no build step, no framework, no bundler and no backend of its own**.
+
+- Multi-branch: stock, bills, expenses and reports are per branch; some users see all branches.
+- Multi-user: staff sign in with an ID + password; each role/permission decides which screens and
+  actions exist for them.
+- Billing: cart lines, line + bill discounts, tax, extra charges, multiple payment modes, EMI
+  details, estimates (quotes) that can be converted into bills, sales returns.
+- Inventory: per-branch stock, purchases with per-branch cost allocation, supplier returns,
+  damage/loss entries, inter-branch stock transfers with accept/reject.
+- Money side: customer/supplier/staff ledgers, expenses, reports with cost & profit (permission
+  gated), payment tracking on bills and purchases.
+- Documents: four invoice layouts; on-screen preview, print, `jsPDF` vector PDF, `html2canvas`
+  fallback raster PDF, browser share sheet and WhatsApp share.
+- Storage: `localStorage` in the browser is the source of truth; optional Supabase mirror for
+  multi-device sync (offline first, push after every change).
+- PWA: installable, works offline through a service worker.
+
+Single shop ("My Store" seeded demo) running on the owner's device/phone. There is no server-side
+authorisation — **all permission checks are client-side conveniences, not security boundaries**.
+
+---
+
+## 2. Files, runtime, how to run
+
+| File | Lines (v161) | Role |
+| --- | --- | --- |
+| `index.html` | ~115 | App shell: sidebar, topbar, `#view` (all screens mount here), FAB, bottom nav, login card, `<dialog id="modal">`, `#print`, toast. Loads the three libs + `store.js` + `app.js`. |
+| `store.js` | ~847 | `window.Store` (S): schema/defaults, load/save, login/session, permissions, stock helpers, money/date/format helpers, bill maths (`compute`), theme persistence. |
+| `app.js` | ~11475 | `window.App`: all screens, all modals, all actions, PDF/print, cloud sync, theme application, event delegation. One big IIFE. |
+| `styles.css` | ~1987 | Base component styles (cards, buttons, lists, bill paper, print rules). |
+| `redesign.css` | ~1864 | Design tokens + the newer visual system, including the **dark theme token block** and broad dark overrides. |
+| `sw.js` | ~90 | Service worker: caches the app shell by `VERSION`, network-first online, cache fallback offline. |
+| `manifest.json` | — | PWA manifest (standalone, portrait, icons). |
+| `supabase-schema.sql` | — | SQL the owner pastes into Supabase once (tables used by cloud sync). |
+| `qrcode.min.js`, `jspdf.umd.min.js`, `html2canvas.min.js` | — | Vendored libs (no CDN, CSP forbids it). |
+| icons `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | — | PWA icons. |
+
+**Run it:** any static file server at the repo root, e.g.
+`python3 -m http.server 3000 --bind 0.0.0.0` → open `http://localhost:3000/`. Opening
+`index.html` via `file://` mostly works but the service worker and share APIs will not.
+
+**Seeded login (fresh data):** user `owner`, password `1234`. The first sign-in forces a password
+change (`force-password` form). There is no other default account.
+
+**Deploy:** push the static files anywhere that serves https (GitHub Pages, Netlify, Cloudflare
+Pages). No environment variables, no runtime config file. The CSP in `index.html` only allows
+`connect-src 'self' https://*.supabase.co` — a new remote API needs the CSP changed too.
+
+---
+
+## 3. Architecture: one state object, full re-render, delegated events
+
+```
+boot()                                   app.js ~11274
+  ├─ db = Store.load()                   store.js  (localStorage → normalize() → defaults())
+  ├─ repairDocNumbers()
+  ├─ applyTheme(mode, color)             data-theme / data-color on <html>
+  ├─ ui.branch = startBranchId(); restoreTab()
+  ├─ newBill(); newTransfer()            draft builders
+  └─ global listeners: click / input / change / submit / popstate / keydown / online
+render()                                 app.js ~1560
+  ├─ syncShell()  sidebar nav, bottom nav, branch select, who-chip, FAB
+  └─ switch (ui.tab) → viewDashboard() | viewBill() | viewInvoices() | … | viewSettings()
+        each view returns ONE HTML string, assigned to #view.innerHTML
+```
+
+There is **no virtual DOM and no component state**. Every action ends with `save(); render();`
+and the entire screen is rebuilt from `db` + `ui`. Consequences you must respect:
+
+1. **All DOM is disposable.** Never cache element references across renders; look them up again.
+2. **`ui` is the only view state.** Add a field to the `ui` object (app.js ~16) for anything that
+   must survive a re-render (open row, search text, active sub-tab, page number, draft object).
+3. **Typing re-renders.** The `input` listener calls `onInput(el)` which usually re-renders; the
+   listener then restores the caret using the field's `data-input` key (+ `data-id`, `data-k`).
+   Any new text input must carry `data-input="some-key"` or typing will lose focus/caret.
+4. **Persistence** is `save()` (app.js ~108) → `Store.save()` → `localStorage[billing.app.v2]`.
+   A failed write shows the storage-full path (`Store.saveError`).
+
+### Event delegation contract (boot, app.js ~11307)
+
+| Attribute | Fired on | Handler |
+| --- | --- | --- |
+| `data-act="name"` (+ optional `data-id`, `data-val`, `data-kind`, `data-view`) | click | `act(action, id, el)` (app.js ~8872) — the giant action router. `cmp-*` prefixes go to `complaintAction`. |
+| `data-input="key"` (+ `data-id`, `data-k`) | input | `onInput(el)` — text/search/qty/price fields. |
+| `data-change="key"` (+ `data-id`) | change | `onChange(el)` — selects, checkboxes, file inputs (`logo-upload`). |
+| `data-form="kind"` | submit | values collected by field `name` → `submit(kind, data)` (app.js ~10158). |
+
+Also handled directly in boot: `#menuBtn`/`#bnavMore` (sidebar), `#scrim`, `#newBillBtn`/`#fabBill`
+(new bill), `#logoutBtn`, `#themeBtn` (toggle + save), `#branchSel` (branch switch, remembered in
+`sessionStorage['billing.branch']`), `Escape` (close sidebar), `F2` (line details of last cart
+line).
+
+The **back button** is guarded (app.js ~1244–1319): a synthetic history entry keeps the user
+inside the app; `onBackPressed` either closes a modal, steps back to the dashboard/first tab, or
+asks "close the app?" before exiting. Do not push extra history entries without understanding
+`backNav`.
+
+---
+
+## 4. Screens (the `TABS` array, app.js ~1126)
+
+`TABS` is the single list of top-level screens. `render()` dispatches on `ui.tab`, which is only
+ever a `TABS` id. The sidebar (`#nav`), the phone bottom bar (`#bnav`) and the permission filter
+(`allowedTabs()`) are all derived from it.
+
+| id | Nav label | Permission | View fn | Screen contents |
+| --- | --- | --- | --- | --- |
+| `dashboard` | Dashboard | `dashboard` | `viewDashboard` ~1828 | Hero "Sales today", configurable KPI cards, EOD (end-of-day) block, staff target progress, "needs attention", open complaints, who to collect from, recent bills, low stock. Section order/visibility and limits come from `settings.dashboard` (`sections[]`, `cards{}`, `limits{}`, `view`). |
+| `bill` | New bill | `bill` | `viewBill` ~2183 | The sale screen: customer picker, item search + bottom sheet, cart lines (qty, price, discount, description, IMEI/serial), extra charges, custom bill fields, multi-mode payments + EMI, customer note and internal narration, live totals, sticky save bar. Also used for **editing a bill** and for **estimates** (`ui.bill.kind === 'estimate'`). |
+| `invoices` | Invoices | `invoices` | `viewInvoices` ~3258 | Two sub-tabs: **Invoices** and **Estimates**; search, status chips, paging (`ui.inv {status,page,per}`), per-row menu. Estimate rows can be opened/printed and **converted to a bill**. Invoice row → preview modal. |
+| `returns` | Sales returns | `returns` | `viewReturns` ~3951 | List of sales returns; a return is started from a bill (`sr-start`, `data-form="sreturn"`): pick returned lines/qty and refund method; the lines go back into the branch stock (`Store.addStock`) and the return is stored against the invoice + customer. |
+| `purchases` | Purchases | `purchases` **or** `purchase.entry`/`purchase.edit` | `viewPurchases` ~4022 | Totals (purchases, to pay, supplier returns), purchase bill list with paid/unpaid/pending badges, new purchase (supplier, lines with cost, per-branch allocation, payment), purchase payment, supplier returns. Non-owner submissions are **pending approval** (`purchaseStatus`), and restricted users do not see amounts. |
+| `damage` | Damage / loss | `damage` or any `damage.*` | `viewDamage` ~4799 | Loss entries (item, qty, value, responsible, reason, branch). Entry needs `damage.entry`, settling needs `damage.settle`, deleting needs `damage.delete`. |
+| `complaints` | Complaints | `complaints` | `viewComplaints` ~5058 | Customer complaint tickets with status flow (open → in progress → resolved), linked bill/customer, supplier escalation (`complaint-supplier`). Actions are handled by `complaintAction` / `complaintSubmit`. |
+| `transfers` | Stock transfers | `transfer` | `viewTransfers` ~4926 | Branch-to-branch stock moves: draft (`newTransfer`), pending, accepted/rejected. Accepting adds stock at the destination (`Store.acceptTransfer`), rejecting closes it. |
+| `items` | Items & stock | `items` | `viewItems` ~5480 | Catalogue with search/category chips, per-branch stock, low-stock mode, "Discontinued" view (`ui.itmAll` / discount view), row menu: edit, stock adjust (`stock-adjust`), history, discontinue, delete. `viewItemDetail` ~5694 shows one item: details, stock per branch, price/cost (cost only with `profit.view`), movement history. |
+| `customers` | Parties | `customers` | `viewCustomers` ~5895 | Two tabs via `ui.partyTab`: **Customers** and **Suppliers** (`viewSuppliers` ~5873). Search, All/Due/Settled chips, sort (name / highest due / most bills), filter panel, row → `viewCustomerDetail` ~5986 (bills, dues, ledger, payments, edit, delete) or the supplier equivalent. |
+| `ledgers` | Ledgers | `ledgers` | `viewLedgers` ~3679 | Segmented by type: **Customers**, **Suppliers** (`profit.view`), **Staff** (`profit.view`) — `lgTypes()`. Searchable account list → statement view with date filters, debit/credit balance and export. |
+| `expenses` | Expenses | `expenses` | `viewExpenses` ~6053 | Expense list for the branch (category, date, amount, paid/balance, method, staff, note), month paid + outstanding summary, filters, add/edit/pay (`expense.edit`), delete-with-undo. |
+| `reports` | Reports | `reports` | `viewReports` ~6099 | Date range + branch scope (single branch or "All branches"): sales, tax, cost, discounts, gross profit, expenses, damage, net; per-day table; per-bill profit ranking; line-level sale/cost maths. Profit figures hidden without `profit.view`. |
+| `staff` | Staff & access | `staff` | `viewStaff` ~6378 | People list (name, role, branches, bills, target %), add/edit staff, enable/disable, delete, per-staff ledger, `viewStaffDetail` ~6426 with the permission checklist (`PERM_GROUPS`). |
+| `bin` | Bin | `settings` | `viewBin` ~244 | Soft-deleted bills, items, parties, expenses and more for 7 days (`TRASH_DAYS`), with restore and "empty bin". |
+| `settings` | Settings | `settings` | `viewSettings` ~6469 | Four sub-tabs — **Company**, **Invoice / billing**, **Activity**, **Cloud** — see §6. |
+
+Additional non-tab screens/modals reached from these pages:
+
+- **Bill preview** (`renderBillPreview` ~8787): invoice header with customer/date/payment mix,
+  narration, the real document rendered in a `.paper` frame, then actions: layout select, Share
+  PDF, Download, Print, WhatsApp, Record payment / Mark fully paid, Return items, Edit, Delete.
+- **Estimate preview** (`estPreview` ~2809): same document with quote wording and its own actions.
+- **Global search** (`global-search`): one modal searching bills, customers and items.
+- **Item sheets** on the bill screen (pick item, quantity, price) — overlay divs with
+  `data-act="close-item-sheet"` / `item-sheet-toggle`.
+- **Line details** modal (`data-form="linedetails"`, also `F2`): per-line description, IMEI, serial.
+- **Stock adjust**, **damage**, **purchase**, **return**, **complaint**, **transfer**, **expense**,
+  **customer/supplier**, **staff**, **branch**, **cloud**, **force-password** modals — all via
+  `openModal(title, html, opts)` (~6809) / `closeModal()` (~6846).
+
+### Navigation chrome
+
+- `#nav` (sidebar) and `#bnav` (phone bottom bar) are filled from `allowedTabs()`; the bottom bar
+  shows a few main tabs + "More" → sidebar.
+- `fabFor(tabId)` (~1149) decides the floating create button **per screen** (New bill, New
+  estimate, Add supplier/customer, New complaint, New damage entry, New expense, New item, New
+  purchase, New transfer, Add staff; `null` hides it). `syncCreateButtons()` hides the duplicate
+  inline create button on wide screens.
+- `ui.tab` is remembered for the browser tab session (`sessionStorage['billing.tab']`) and
+  restored only if still allowed. Same for the branch (`billing.branch`).
+
+---
+
+## 5. Permissions and roles (store.js ~39–100)
+
+```js
+ALL_PERMS = ['dashboard','bill','invoices','returns','purchases','damage','complaints',
+  'transfer','items','customers','ledgers','expenses','reports','staff','settings',
+  'price.edit','discount','invoice.delete','stock.edit','expense.edit','purchase.edit',
+  'profit.view','damage.settle','damage.entry','damage.delete','purchase.entry','purchase.pay']
+```
+
+- Screen permissions are the first 15 and match `TABS[i].perm` (with two exceptions handled in
+  `tabAllowed`): `purchases` also opens for `purchase.entry`/`purchase.edit`; `damage` opens for
+  any `damage.*`.
+- Action permissions: `price.edit` (change price), `discount` (give discounts), `invoice.delete`
+  (edit/delete bills), `stock.edit`, `expense.edit`, `purchase.edit`, `purchase.entry`
+  (create purchase / submit for approval), `purchase.pay` (record purchase payment),
+  `damage.entry` / `damage.settle` / `damage.delete`, `profit.view` (see cost, purchase prices,
+  profit, supplier & staff ledgers).
+- `PERM_LABELS` = human labels, `PERM_GROUPS` = how the checklist is grouped on the staff form,
+  `ROLE_PERMS` = defaults applied when picking a role (owner = all, manager = most, cashier =
+  day-to-day only without profit/settings/staff).
+- Checks: `S.isOwner()`, `S.can(perm)` (owner always true), plus wrappers in app.js such as
+  `canSubmitPurchase()`, `canPayPurchase()`, `canDeleteEntry(kind)`, `canSeeSuppliers()`.
+- The staff record holds `perms: [...]`; `migratePerms`/`migrateStaffPerms` upgrade older shapes
+  on load. Passwords are stored hashed (`hashPassword`, `isHashed`, `verifyPassword`) with legacy
+  plaintext migrated on demand; `needsPasswordChange` drives the forced change flow.
+
+**When you add a screen or a destructive action, add a permission, a label, a group entry and the
+owner/manager/cashier defaults — otherwise the checklist UI and role presets silently miss it.**
+
+---
+
+## 6. Data model (store.js `defaults()` ~139)
+
+Everything lives under one localStorage key: **`billing.app.v2`** (`Store.KEY`). `load()` runs
+`normalize()` which fills missing collections and migrates old shapes (e.g. invoice `items` →
+`lines`, invalid `receiptStyle`).
+
+```js
+db = {
+  settings: { … },            // see below
+  branches: [ { id, name, address, phone } ],
+  staff:    [ { id, name, username, password(+hash), pin, role, branchId, active,
+                perms:[], target, created } ],
+  items:    [ { id, name, sku, category, price, cost, reorder, stock:{branchId:qty},
+                discontinued?, created } ],
+  customers:[ { id, name, phone, email, address, opening?, created } ],
+  suppliers:[ { id, name, phone, email, address } ],
+  invoices: [ { id, no, date, created, branchId, staffId, customerId, lines[], discount,
+                taxRate, charges[], fields[], subtotal, tax, roundOff, total, paid,
+                payments[{method,amount}], emi{}, method, note, internalNote } ],
+  estimates:[ { same as invoice minus paid/payments, convertedAt, convertedNo } ],
+  sreturns: [ { id, no, date, created, invoiceId, branchId, customerId,
+                lines[{itemId,qty,price,…}], total, method, byName } ],
+  purchases:[ { id, no, invoiceNo, date, created, supplierId, method, payments[], paid, due,
+                subtotal, discount, shipping, total, note,
+                lines[{itemId,name,qty,cost,disc,quality,brand,color,size,serial,
+                       alloc{branchId:qty}}], byName, createdById, createdByRole,
+                status:'pending'|'approved', approvalSeenBy[] } ],
+  preturns: [ { id, no, date, supplierId, purchaseId, lines[], total, … } ],
+  damages:  [ { id, date, created, branchId, itemId, name, qty, costValue, responsible,
+                reason, byName, staffId, adjusted, adjustedAt, adjustedByName } ],
+  transfers:[ { id, no, date, from, to, lines[], status:'pending'|'accepted'|'rejected',
+                acceptedBy, acceptedAt } ],
+  complaints:[ { id, no, date, customerId?, invoiceId?, itemId?, text, status, … } ],
+  expenses: [ { id, date, branchId, category, amount, paid, method, staffId, note,
+                linkedBills[] } ],   // paid = settled part; balance = amount - paid
+  staffLedger: [ { id, staffId, date, type, debit, credit, note } ],
+  activity: [ { text, type, who, branch, date, at } ],        // newest first, capped on read (80)
+  cats: [],                                                    // item categories
+  counter: 1040, ecounter: 100, tcounter: 100, pcounter: 200, rcounter: 300, ccomp: 1,
+  seeded: true
+}
+```
+
+Key `settings` groups (all editable from Settings):
+
+- Business identity: `business`, `address`, `phone`, `email`, `logo` (data URL), `gstin`.
+- Money: `currency` (₹), `taxRate`, `taxOn`, `discountType` (`amount`|`percent`), `roundOffOn`.
+- Numbering: `prefix` (`INV`), per-branch document numbering via `nextDocNo(sid, rec)` (~345)
+  using `counter`, `ecounter`, `tcounter`, `pcounter`, `rcounter`, `ccomp`.
+- Bill content: `terms`, `termsList[]`, `extraCharges[{id,name,amount}]`,
+  `billFields[{id,label}]`, `receiptStyle` (`a5|modern|gst|receipt`).
+- Print switches (many booleans): `printTextSize`, `pageSize`, `orientation`, `billTheme`,
+  `printRepeatHeader`, `printCompanyName`, `printLogo`, `printAddress`, `printPhone`,
+  `printEmail`, `printGstin`, `printBillOfSupply`, `extraTopSpace`, `printOriginalDuplicate`,
+  `txnSaleName`, `txnPurchaseName`, `expandTable`, `minRows`, `printTotalQty`, `printDecimals`,
+  `printReceived`, `printBalance`, `printCurrentBalance`, `printTaxDetails`, `amountGrouping`,
+  `amountWordsFormat` (`indian`|`intl`), `printYouSaved`, `printDescription`, `printTerms`,
+  `printReceivedBy`, `printDeliveredBy`, `printSignature`, `signatureText`, `printPaymentMode`,
+  `printAcknowledgement`, `printPageNumbers`.
+- Banking: `bankName`, `bankAccountName`, `bankAccount`, `bankIfsc`, `upiId`,
+  `showBankOnInvoice`, `showUpiQrOnInvoice`.
+- Behaviour: `stockPolicy` (`warn`|…), `dashboard { view, cards{}, sections[], limits{} }`,
+  `appearance { mode:'light'|'dark', color }`, `cloud { url, key, shop, auto, syncedAt, lastError }`.
+
+**Other localStorage / sessionStorage keys**
+
+| Key | Purpose |
+| --- | --- |
+| `billing.app.v2` | The whole database. |
+| `billing.theme.v1` | Last chosen light/dark mode (mirrored in `settings.appearance.mode`). |
+| `billing.session.v2` | Signed-in staff id — localStorage on purpose so a refresh/close keeps you signed in; legacy `sessionStorage` value is migrated once. Cleared only by explicit sign-out. |
+| `billing.snapshots.v1` | Daily snapshots (`SNAP_KEEP` 7) so "restore from yesterday" works. |
+| `billing.trash.v1` | Bin entries, purged after `TRASH_DAYS` (7). |
+| `cloud_sync_v1` | Last cloud sync metadata. |
+| `billing.tab`, `billing.branch` (sessionStorage) | Which tab/branch this browser tab is on. |
+| `eod remind …` (app.js ~1891) | Once-a-day guard for the EOD notification. |
+
+Deleting a bill/item/party/expense **parks** it in the bin (`trashAdd`) instead of removing it;
+`trashRestore` brings it back, `trashEmpty` clears. Undo of the last destructive action is
+available through the toast (`do-undo`, `lastUndo`).
+
+Bill maths live in `Store.compute(lines, discount, taxRate, extraCharges, opts)` →
+`{ subtotal, lineDisc, billDisc, discount, taxable, cost, tax, charges, roundOff, total }`
+(store.js `computeRaw`). Use it everywhere; never re-derive totals in a view. All money goes
+through `money()` / `r2()` (2-decimal rounding) and dates are plain `YYYY-MM-DD` strings —
+string comparison is the date comparison used throughout.
+
+---
+
+## 7. Settings sub-tabs (`viewSettings` ~6469, `ui.settingsTab`)
+
+### Company
+- Business logo (upload as data URL `data-change="logo-upload"`, remove).
+- Appearance: light/dark mode and accent colour, dashboard density/section toggles.
+- Business details (`data-form="settings"`): name, address, phone, email, GSTIN, currency, tax
+  rate, prefix, terms, bank/UPI details.
+- Branches: list, add (`data-form="branch"`), edit, archive/delete.
+- Backup & restore: download JSON backup, import a backup file.
+- App version (shows `APP_VERSION`), and owner-only "Download or delete all data".
+
+### Invoice / billing (`data-form="invoicesettings"`)
+Grouped print/layout cards, each a `pset-card` with a `pset-head`:
+**Themes** (layout + appearance of the document), **Print Company Info/Header** (which identity
+fields print, logo, GSTIN, bill-of-supply, top space, original/duplicate, transaction names,
+table expansion, min rows, totals/qty/decimals/received/balance/tax details/amount grouping/words
+format/round off, "You Saved"), **Invoice numbering & tax**, **Totals & Taxes**, **Footer**
+(description, terms, received/delivered by, signature + custom text, payment mode,
+acknowledgement, page numbers), then **Extra charges** (inline editable rows,
+`sc-charge-name` / `sc-charge-amount` / `sc-charge-add` / `sc-charge-del`), **Extra bill fields**
+(same pattern with `sc-fields*`), **Payment details & QR code**, **Terms & conditions**
+(`termsList`, `sc-terms*`).
+Every toggle writes into `db.settings` on submit and the invoice layout reads it live.
+
+### Activity
+Read-only list of the newest 80 `db.activity` entries (text, who, branch, date/time, type badge).
+Write with `logActivity(text, type)` (~69) — call it whenever a user-visible change happens.
+
+### Cloud
+Supabase URL / publishable (anon) key / shop code / auto-sync checkbox (`data-form="cloud"`),
+status block, **Upload now**, **Load from cloud**, **Check data**, plus the one-time setup SQL
+(`CLOUD_SQL`, app.js ~414, rendered into `<pre id="cloudSql">` with a copy button).
+
+---
+
+## 8. Invoice / estimate document pipeline
+
+One HTML builder feeds every output; this is deliberate — screen, print and PDF must look
+identical.
+
+```
+BILL_LAYOUTS (app.js ~7483)
+  a5      'Sales invoice (A5 landscape)'   paper: a5
+  modern  'Modern band (A4)'               paper: full
+  gst     'Detailed tax invoice (A4)'      paper: full
+  receipt 'Small receipt (80 mm)'          paper: receipt
+
+billStyle(style) → normalises to a valid id (fallback 'a5')
+billPaper / billIsReceipt / billLayoutName / billShortName
+
+billDocHTML(inv, style)  ~7989   → the document markup inside <div class="inv">
+docWidthPx(style)        ~8058   → 302 (receipt) / 703 (A5 & A4)
+buildTextPdf(inv, style) ~8077   → vector jsPDF (text-based, selectable, small)
+buildDocCanvas(inv, style) ~8376 → html2canvas render of billDocHTML
+pdfFromCanvas(canvas, style) ~8460
+buildBillPdf(inv, style) ~8486   → chooses text PDF, falls back to canvas PDF
+pdfFor(invId, style)     ~8510   → builds and caches the PDF for preview (ui.pdf)
+downloadPdf / sharePdf / shareWhatsApp   ~8714 / 8724 / 8741
+renderBillPreview(inv)   ~8787   → modal: .paper frame + fitPaper() + actions
+printInvoice(id, style)  ~8846   → injects @page rule + #print markup, window.print()
+```
+
+- Preview modal actions: `pdf-share`, `pdf-download`, `pdf-print`, `pdf-wa`; layout select
+  `data-change="pdf-style"` (per-invoice, remembers `ui.previewStyle`).
+- Print sizing: receipt → `@page{size:80mm auto}`, A5 → `@page{size:A5 landscape}`,
+  A4 → `@page{size:A4}`, with matching `#print` classes `print-receipt` / `print-full print-a5`
+  / `print-full`. Print CSS lives at the end of `styles.css`.
+- Estimates reuse `billDocHTML` with quote wording — if you change the document, both a bill and
+  an estimate must still render (there is no separate estimate template).
+- A QR code (UPI) is generated with `qrcode.min.js` when `showUpiQrOnInvoice` is on; the logo is a
+  stored data URL.
+- Sharing uses `navigator.share` with the PDF file when available, otherwise download; WhatsApp
+  opens `wa.me` with text. Permissions/availability are feature-detected — keep the fallbacks.
+
+---
+
+## 9. Cloud sync (Supabase, optional)
+
+Local-first: the app is fully usable with cloud off. When configured, `save()` schedules a
+debounced push (`cloudPush`, 2500 ms) if `cloud.auto`; `online` also retries a failed push.
+
+- Config lives in `db.settings.cloud` (`url`, `key`, `shop`, `auto`, `syncedAt`, `lastError`), see
+  `cloudConf()` / `cloudReady()` / `cloudConfSave()`; metadata in `localStorage['cloud_sync_v1']`.
+- `CLOUD_TABLES` (app.js ~736) maps local collections to tables, each with a `row()` that flattens
+  a few searchable columns and keeps the full object in `data`:
+  `branches, staff, items, customers, suppliers, invoices, estimates, purchases, sreturns,
+  preturns, transfers, damages, complaints, expenses, staffLedger → staff_ledger, activity`,
+  plus a single `app_settings` row. `supabase-schema.sql` must contain them all (the owner pastes
+  it once in the SQL editor).
+- Rows are scoped by a **shop code** column (the "password" shared by devices) — there are no
+  Supabase auth users, so anyone with URL + anon key + shop code can read that shop.
+- Push = upsert by id per table; pull = download and merge; "Check data" verifies tables exist.
+  **`cloudPush` aborts the remaining tables after the first failure** — a missing table (e.g.
+  PostgREST `PGRST205` "Could not find the table 'public.estimates'") stops the rest and is an
+  external-DB problem, not something a code change fixes. Surface `lastError` in the Cloud card
+  instead of failing silently.
+- Do not add a table without: an entry in `CLOUD_TABLES`, a matching block in
+  `supabase-schema.sql`, and inclusion in the pull/normalise path.
+
+---
+
+## 10. Theme and styling
+
+- `<html data-theme="light|dark" data-color="red|…">`; `applyTheme(mode, color)` (app.js) sets the
+  attributes, the meta `theme-color`, and persists via `Store.setTheme` +
+  `settings.appearance`.
+- `redesign.css` owns the **tokens**: `:root` (light) and `html[data-theme="dark"]` (~line 84).
+  Anything hard-coded (hex, `#fff`, `rgba(255,…)`) breaks dark mode. Panels must use
+  `var(--card)` — a missing `--card` in the dark block is exactly what made the sale page's
+  "Billed Items" panel stay white.
+- Accent palettes are per `data-color` (`--primary` and friends).
+- Some older screens (`styles.css`) still carry **screen-specific dark overrides** near their
+  rules, e.g. `html[data-theme="dark"] .dc-check-row .dc-val { color: var(--text) }` at ~1901.
+  Prefer tokens in `redesign.css`; add a local override only when a component has a hard-coded
+  colour you must not refactor.
+- `--card` is the canonical panel background for new components (light and dark).
+
+---
+
+## 11. PWA, caching, versioning
+
+- `manifest.json`: standalone, portrait, `start_url ./index.html`, icons 192/512 (+maskable).
+- `sw.js`: `VERSION` names the cache (`bill-app-v161`); install pre-caches `CORE`; fetch is
+  network-first online, cache fallback offline; activate deletes old `bill-app-*` caches and
+  claims clients.
+- **Bumping the version is a release step, not optional.** When app files change:
+  1. `APP_VERSION` in `app.js` (~12),
+  2. `VERSION` in `sw.js`,
+  3. the `?v=` query strings in `index.html` (currently `bill-purch161` on two stylesheets and
+     `app.js`).
+  Without this, phones keep serving the old CSS/JS from cache.
+- CSP (in `index.html`) forbids inline scripts and third-party origins; everything is bundled
+  locally. Add any new remote origin to `connect-src` deliberately.
+- No analytics, no external fonts, no network calls except Supabase.
+
+---
+
+## 12. Where to change what (cheat sheet)
+
+| I want to… | Go to |
+| --- | --- |
+| Add/rename/reorder a top-level screen | `TABS` (app.js ~1126), `render()` (~1560), `fabFor` (~1149), add a `viewX()` |
+| Add an action inside a screen | `data-act="my-act"` in the view HTML + a branch in `act()` (~8872) |
+| Add a form/modal | `data-form="kind"` + a branch in `submit()` (~10158); open with `openModal` |
+| Add a permission | `ALL_PERMS`, `PERM_LABELS`, `PERM_GROUPS`, `ROLE_PERMS` in store.js (~39) |
+| Add a database collection | `defaults()` + `normalize()` in store.js, a `view` that reads it, and `CLOUD_TABLES` + SQL if it must sync |
+| Change bill maths | `computeRaw` in store.js — update every caller through `Store.compute` |
+| Change what prints | `billDocHTML` (~7989) + the print switches in `settings` and the invoice settings tab |
+| Change the PDF | `buildTextPdf` (~8077) and/or `buildCanvas`/`pdfFromCanvas` |
+| Change colours / dark mode | tokens in `redesign.css` (`:root`, `html[data-theme="dark"]`) |
+| Add storage/backup fields | `defaults()`, `normalize()`, the backup/import path, and `CLOUD_TABLES` |
+| Release | bump `APP_VERSION`, `sw.js VERSION`, `index.html ?v=` |
+
+---
+
+## 13. Conventions and gotchas
+
+1. **ES5-flavoured browser JS.** `var`, `function`, `'use strict'` inside IIFEs; template literals
+   are used for HTML only. No modules, no `import`, no transpiler, no `npm`. Keep it that way.
+2. **Escape everything.** User text goes through `esc()` (and `money()`/`fmtDate()` for numbers and
+   dates) before it reaches HTML. There is no sanitizer beyond that.
+3. **One render per action.** `save(); render();` — do not mutate the DOM directly except for the
+   deliberate exceptions (caret restore, print markup, paper fitting, toasts).
+4. **Never trust `ui` to survive page reloads.** Only `db` (and the few keys in §6) persist.
+5. **Branch scoping:** every list/dashboard/report filters by `ui.branch` (`branchInvoices()`,
+   `branchExpenses()`, `stockOf(item, branchId)`), except reports with `scope = 'all'`. Forgetting
+   the branch filter is the most common logic bug in this codebase.
+6. **Permissions are UX only.** Hiding a button is not security. Also check inside `act()` /
+   `submit()` before mutating (`if (!can('x')) return toast('No permission')`).
+7. **Money** is stored as numbers, displayed with `money()`, rounded with `r2()`; comparisons use a
+   `0.009` epsilon (`due <= 0.009` means paid). Do not compare floats with `=== 0`.
+8. **Dates** are `YYYY-MM-DD` strings, so `a.date >= from && a.date <= to` is the range test.
+9. **Stock** lives in `item.stock[branchId]`; use `Store.stockOf/addStock/totalStock`. Overselling
+   is handled by `stockOverLines()` + `allowOversell()` and the `stockPolicy` setting.
+10. **Document numbers** come from `nextDocNo()` — never build `INV-…` strings by hand.
+11. **IDs** come from `uid()` (time + random base36). Ids are referenced across invoices,
+    returns, ledger entries and activity; do not renumber on import.
+12. **The document is shared** by bill, estimate, preview, print and PDF. A change there must be
+    checked in all four (A5, A4 modern, A4 detailed tax, 80 mm receipt).
+13. **Dark mode regressions** come from hex colours and from tokens missing in the dark block.
+    Add new surfaces with `var(--card)` / `var(--text)` / `var(--line)`.
+14. **Service-worker copies** make fixes look "not applied". Bump the version, or unregister the SW
+    and clear caches while developing.
+15. **`redesign.css` has a pre-existing stray `}`** near line 1080 (brace balance −1). Browsers
+    recover; do not "clean it up" as part of an unrelated change unless you re-verify every screen.
+16. Two data quirks to preserve: `normalize()` accepts legacy invoices with `items` instead of
+    `lines`; `load()` calls `repairDocNumbers()` to fix duplicated document numbers.
+17. There is **no test suite and no linter**. Verification is manual: serve the folder, sign in as
+    `owner`, exercise the screen you touched in light and dark mode, and watch the console.
+
+---
+
+## 14. Known limitations / out of scope
+
+- No server-side auth or database: data is per browser, protected only by the shop code when cloud
+  sync is on.
+- Customer portal, e-invoicing, GST filing, barcode scanning and multi-currency are not
+  implemented.
+- Purchase approvals use role, not a separate workflow engine: non-owner submissions wait for the
+  owner, and restricted users see status but not amounts.
+- Cloud sync is a mirror, not realtime collaboration: conflicts resolve last-write-wins per row.
+- The app is phone-first; wide layouts reuse the same markup with CSS only.
