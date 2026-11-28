@@ -86,6 +86,9 @@
     --bg-elev:#0e1626;
     --surface:#121b2b;
     --surface-2:#0f1725;
+    /* panel token used by the sale cart, item sheet and search results —
+       without it those fall back to #fff and stay white in dark mode */
+    --card:#121b2b;
 
     --text:#e7edf8;
     --muted:#94a3bb;
