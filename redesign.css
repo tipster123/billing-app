@@ -179,6 +179,28 @@
   .top-branch:empty{display:none}
   @media (max-width:560px){ .top-branch::before{display:none} .top-branch{max-width:30vw} }
 
+  /* internet status dot in the header: red = offline, amber = syncing,
+     green = online. Tapping it checks the connection again. */
+  .net-pill{
+    display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;flex:none;
+    border-radius:999px;border:1px solid var(--line);background:var(--surface);
+    color:var(--muted);font-size:11.5px;font-weight:700;letter-spacing:.02em;cursor:pointer;
+    transition:border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+  }
+  .net-pill:hover{color:var(--text);border-color:color-mix(in srgb,var(--brand) 30%,var(--line))}
+  .net-dot{
+    width:9px;height:9px;border-radius:50%;flex:none;background:var(--ok);
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent);
+  }
+  .net-pill.is-off{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 38%,transparent)}
+  .net-pill.is-off .net-dot{background:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 22%,transparent)}
+  .net-pill.is-sync .net-dot{background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 22%,transparent);animation:netPulse 1s ease-in-out infinite}
+  @keyframes netPulse{0%,100%{opacity:1}50%{opacity:.3}}
+  @media (max-width:640px){
+    .net-pill{width:32px;padding:0;justify-content:center}
+    .net-pill .net-txt{display:none}
+  }
+
   .brandtxt{min-width:0;flex:1}
   .biz{font-size:14.5px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .brandtxt .sub{font-size:11.5px;color:var(--muted);margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

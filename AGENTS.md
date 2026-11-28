@@ -5,9 +5,10 @@ application: every screen, what each screen contains, the permission model, the 
 disk, the invoice/PDF pipeline, cloud sync, theming and the conventions you must follow when you
 change something. Read this before touching code.
 
-> Everything below was read from the source in this repository (app version **v161**). Line
+> Everything below was read from the source in this repository (app version **v162**). Line
 > numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
-> before editing.
+> before editing. (v162 added the connection watchdog in §9.1, which moved anchors below the
+> cloud section down by roughly 150 lines.)
 
 ---
 
@@ -38,11 +39,11 @@ authorisation — **all permission checks are client-side conveniences, not secu
 
 ## 2. Files, runtime, how to run
 
-| File | Lines (v161) | Role |
+| File | Lines (v162) | Role |
 | --- | --- | --- |
 | `index.html` | ~115 | App shell: sidebar, topbar, `#view` (all screens mount here), FAB, bottom nav, login card, `<dialog id="modal">`, `#print`, toast. Loads the three libs + `store.js` + `app.js`. |
 | `store.js` | ~847 | `window.Store` (S): schema/defaults, load/save, login/session, permissions, stock helpers, money/date/format helpers, bill maths (`compute`), theme persistence. |
-| `app.js` | ~11475 | `window.App`: all screens, all modals, all actions, PDF/print, cloud sync, theme application, event delegation. One big IIFE. |
+| `app.js` | ~11650 | `window.App`: all screens, all modals, all actions, PDF/print, cloud sync, the connection watchdog, theme application, event delegation. One big IIFE. |
 | `styles.css` | ~1987 | Base component styles (cards, buttons, lists, bill paper, print rules). |
 | `redesign.css` | ~1864 | Design tokens + the newer visual system, including the **dark theme token block** and broad dark overrides. |
 | `sw.js` | ~90 | Service worker: caches the app shell by `VERSION`, network-first online, cache fallback offline. |
@@ -364,7 +365,8 @@ printInvoice(id, style)  ~8846   → injects @page rule + #print markup, window.
 ## 9. Cloud sync (Supabase, optional)
 
 Local-first: the app is fully usable with cloud off. When configured, `save()` schedules a
-debounced push (`cloudPush`, 2500 ms) if `cloud.auto`; `online` also retries a failed push.
+debounced push (`cloudPush`, 2500 ms) if `cloud.auto`; the connection watchdog (§9.1) also
+retries when the internet comes back.
 
 - Config lives in `db.settings.cloud` (`url`, `key`, `shop`, `auto`, `syncedAt`, `lastError`), see
   `cloudConf()` / `cloudReady()` / `cloudConfSave()`; metadata in `localStorage['cloud_sync_v1']`.
@@ -383,6 +385,35 @@ debounced push (`cloudPush`, 2500 ms) if `cloud.auto`; `online` also retries a f
   instead of failing silently.
 - Do not add a table without: an entry in `CLOUD_TABLES`, a matching block in
   `supabase-schema.sql`, and inclusion in the pull/normalise path.
+
+### 9.1 Connection watchdog (offline → online sync)
+
+Billing must never wait for the internet: every change is written to `localStorage`
+first, and the cloud copy is a mirror that catches up. The watchdog makes that visible
+and automatic.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Header dot | `#netPill` in `index.html`, `.net-pill` in `redesign.css` | Green = online, **red = offline**, amber (pulsing) = uploading. Tapping it re-checks (`data-act="net-refresh"`). |
+| `netState()` | app.js, `ui.net { online, at }` | Last known connection. `at` doubles as the "have we checked yet" flag. |
+| `netPaint(state)` | app.js | Repaints the dot/label/title. Also called from `cloudSetStatus`, so a busy upload shows amber. |
+| `netProbe()` | app.js | `HEAD manifest.json?net=<ts>` with `cache:'no-store'`. **HEAD is not handled by `sw.js`**, so a cached answer cannot fake connectivity (a wifi with no internet reports `navigator.onLine === true`). 6 s abort. |
+| `netPendingCount()` | app.js | `cloudPlan()` diff count = local changes not yet in Supabase. |
+| `netApply(ok, opts)` | app.js | Stores the result, paints the dot, toasts the transition, and on offline → online calls `cloudPush(true)` to upload everything that piled up. |
+| `netCheck` / `netTick` / `netStart` | app.js | One probe; probe + push when online; starts the 20 s poll (`NET_POLL_MS`) and the `online`/`offline`/`visibilitychange` listeners from `boot()`. |
+
+Behaviour rules to keep:
+
+- `cloudSchedule()` refuses to queue a push while offline, sets `cloud.lastError` and shows
+  one toast per offline session (`netOffToasted`). The changes stay queued via the
+  `cloud_sync_v1` hash map — there is no separate outbox to drain.
+- `cloudPush()` success always toasts `N change(s) saved to the cloud` (staff must see that
+  the work left the device); failures toast once per distinct message (`cloudErrShown`) and
+  schedule a probe, so a network drop is noticed even if the browser never fires `offline`.
+- The watchdog only pushes when `cloud.auto` is on and `cloudReady()`; with no Supabase
+  config it still shows the dot and the offline/online toasts.
+- Never replace the probe with `navigator.onLine` alone, and never let the probe be answered
+  from the service-worker cache (that is why it is a HEAD request).
 
 ---
 
@@ -407,13 +438,13 @@ debounced push (`cloudPush`, 2500 ms) if `cloud.auto`; `online` also retries a f
 ## 11. PWA, caching, versioning
 
 - `manifest.json`: standalone, portrait, `start_url ./index.html`, icons 192/512 (+maskable).
-- `sw.js`: `VERSION` names the cache (`bill-app-v161`); install pre-caches `CORE`; fetch is
+- `sw.js`: `VERSION` names the cache (`bill-app-v162`); install pre-caches `CORE`; fetch is
   network-first online, cache fallback offline; activate deletes old `bill-app-*` caches and
   claims clients.
 - **Bumping the version is a release step, not optional.** When app files change:
   1. `APP_VERSION` in `app.js` (~12),
   2. `VERSION` in `sw.js`,
-  3. the `?v=` query strings in `index.html` (currently `bill-purch161` on two stylesheets and
+  3. the `?v=` query strings in `index.html` (currently `bill-purch162` on two stylesheets and
      `app.js`).
   Without this, phones keep serving the old CSS/JS from cache.
 - CSP (in `index.html`) forbids inline scripts and third-party origins; everything is bundled

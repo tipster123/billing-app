@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v161';
+  var APP_VERSION = 'v162';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -25,7 +25,8 @@
     rep: { from: '', to: '' }, repMore: {}, bill: null, transfer: null,
     settingsTab: 'company', scCharges: null, scTerms: null, scFields: null, pdf: null, previewStyle: '',
     expLink: { q: '', ids: [] },
-    bin: { q: '', kind: 'all', sort: 'new' }
+    bin: { q: '', kind: 'all', sort: 'new' },
+    net: { online: true, at: 0 }
   };
 
   var esc = S.esc, money = S.money, num = S.num, r2 = S.r2,
@@ -714,6 +715,7 @@
     ui.cloud.at = Date.now();
     var el = document.querySelector('#cloudStatus');
     if (el) el.innerHTML = cloudStatusHTML();
+    netPaint(state === 'busy' ? 'sync' : (netState().online ? 'on' : 'off'));
   }
 
   function cloudStatusHTML() {
@@ -729,8 +731,161 @@
   function cloudSchedule() {
     var c = cloudConf();
     if (!c.auto || !cloudReady()) return;
+    /* no internet: keep the change on this device and let the watchdog send it
+       the moment the connection is back */
+    if (netState().online === false) {
+      c.lastError = 'No internet — saved here, it will sync when you are online';
+      try { S.save(); } catch (e) {}
+      cloudSetStatus('error', c.lastError);
+      if (!netOffToasted) {
+        netOffToasted = true;
+        /* after the screen's own "Saved" message, so this one is not lost */
+        setTimeout(function () {
+          if (!netState().online) toast('No internet — saved on this device. It will go to the cloud when you are back online.');
+        }, 2600);
+      }
+      return;
+    }
     clearTimeout(cloudTimer);
     cloudTimer = setTimeout(function () { cloudPush(true); }, 2500);
+  }
+
+  /* ------------------------------------------------- connection watchdog
+     Everything is saved on this device first, so billing never waits for the
+     internet. This watchdog answers the two questions the shop actually asks:
+     "is the internet on?" (the dot in the header) and "has my work reached
+     Supabase?" (a toast after every upload). navigator.onLine alone is not
+     enough — a wifi with no internet still reports "online" — so a real
+     HEAD request decides. */
+  var NET_POLL_MS = 20000;
+  var netTimer = null, netBusy = false, netOffToasted = false, cloudErrShown = '';
+
+  function netState() {
+    if (!ui.net) ui.net = { online: true, at: 0 };
+    return ui.net;
+  }
+
+  function netPaint(state) {
+    state = state || (netState().online ? 'on' : 'off');
+    var pill = document.querySelector('#netPill');
+    var txt = document.querySelector('#netTxt');
+    if (!pill) return;
+    pill.classList.toggle('is-off', state === 'off');
+    pill.classList.toggle('is-sync', state === 'sync');
+    var label = state === 'off' ? 'Offline' : state === 'sync' ? 'Syncing' : 'Online';
+    if (txt) txt.textContent = label;
+    pill.setAttribute('aria-label', 'Internet: ' + label);
+    pill.title = state === 'off'
+      ? 'No internet. Billing still works — changes sync when you are back online.'
+      : state === 'sync' ? 'Sending changes to Supabase…'
+      : 'Connected. Changes are saved to Supabase.';
+  }
+
+  /* a real request: HEAD is not handled by the service worker, so this can
+     never be answered from the offline cache */
+  function netProbe() {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(false);
+    if (typeof fetch !== 'function') return Promise.resolve(true);
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return Promise.resolve(true);
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 6000) : null;
+    return fetch('manifest.json?net=' + Date.now(), {
+      method: 'HEAD', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      clearTimeout(timer);
+      return !!res;
+    }).catch(function () {
+      clearTimeout(timer);
+      return false;
+    });
+  }
+
+  /* how many local changes have not reached Supabase yet */
+  function netPendingCount() {
+    if (!cloudReady()) return 0;
+    try {
+      return cloudPlan().reduce(function (n, p) { return n + p.changed.length + p.removed.length; }, 0);
+    } catch (e) { return 0; }
+  }
+
+  function netApply(ok, opts) {
+    opts = opts || {};
+    var st = netState();
+    var before = st.online, first = !st.at;
+    st.online = !!ok;
+    st.at = Date.now();
+    if (!ok) {
+      netPaint('off');
+      if (cloudReady()) cloudSetStatus('error', 'No internet — changes are saved here and will sync later');
+      if (!opts.quiet && (before || first || opts.manual)) {
+        toast('No internet — billing still works. Changes sync when you are back online.');
+      }
+      return false;
+    }
+    netPaint('on');
+    netOffToasted = false;
+    if (!first && before) {
+      if (opts.manual) {
+        var waiting = netPendingCount();
+        toast(!cloudReady() ? 'Online — you are connected'
+          : waiting
+            ? 'Online — ' + waiting + ' change' + (waiting === 1 ? '' : 's') + ' still to send'
+            : 'Online — everything is saved in the cloud');
+      }
+      return true;
+    }
+    /* first check of this session, or the internet has just come back */
+    var pending = netPendingCount();
+    if (!cloudReady()) {
+      if (!first) toast('Internet is back — you are online');
+      return true;
+    }
+    if (!pending) {
+      if (!first) toast('Internet is back — everything is already saved');
+      return true;
+    }
+    if (!first) toast('Internet is back — sending ' + pending + ' change' + (pending === 1 ? '' : 's') + ' to the cloud…');
+    cloudSetStatus('busy', 'Sending changes made while offline…');
+    cloudPush(true).then(function (done) { netPaint(done ? 'on' : 'off'); });
+    return true;
+  }
+
+  function netCheck(opts) {
+    opts = opts || {};
+    if (opts.manual) toast('Checking the internet connection…');
+    if (netBusy) return Promise.resolve(netState().online);
+    netBusy = true;
+    return netProbe().then(function (ok) {
+      netBusy = false;
+      return netApply(ok, opts);
+    }, function () {
+      netBusy = false;
+      return netApply(false, opts);
+    });
+  }
+
+  /* one poll: confirm the connection, then send anything still waiting */
+  function netTick(opts) {
+    opts = opts || {};
+    return netCheck(opts).then(function (ok) {
+      if (!ok) return false;
+      var c = cloudConf();
+      if (c.auto && cloudReady() && !cloudBusy && netPendingCount() > 0) {
+        cloudPush(true).then(function (done) { netPaint(done ? 'on' : 'off'); });
+      }
+      return true;
+    });
+  }
+
+  function netStart() {
+    netPaint();
+    /* check after the first paint so the app opens instantly, then keep
+       checking while the app is on screen */
+    setTimeout(function () { netTick(); }, 1200);
+    clearInterval(netTimer);
+    netTimer = setInterval(function () {
+      if (!document.hidden) netTick({ quiet: true });
+    }, NET_POLL_MS);
   }
 
   var CLOUD_TABLES = [
@@ -905,12 +1060,12 @@
 
   function cloudPush(silent) {
     if (!cloudReady()) return Promise.resolve(false);
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (netState().online === false) {
       /* remember it, so the change (including a delete) is sent as soon as the
          internet comes back */
       var offc = cloudConf();
-      offc.lastError = 'Offline — this will sync when the internet is back';
-      S.save();
+      offc.lastError = 'No internet — this will sync when the internet is back';
+      try { S.save(); } catch (e) {}
       cloudSetStatus('error', offc.lastError);
       return Promise.resolve(false);
     }
@@ -969,9 +1124,11 @@
       cloudSaveSync(sync);
       var c = cloudConf();
       c.syncedAt = Date.now(); c.lastError = '';
+      cloudErrShown = '';
       S.save();
       cloudSetStatus('ok', total + ' record' + (total === 1 ? '' : 's') + ' saved just now');
-      if (!silent) toast('Saved to the cloud');
+      /* staff always learn that their changes reached the cloud */
+      toast(total + ' change' + (total === 1 ? '' : 's') + ' saved to the cloud');
       return true;
     }).catch(function (e) {
       var c = cloudConf();
@@ -980,7 +1137,10 @@
       var msg = c.lastError;
       if (/Could not find the table|PGRST205/i.test(msg)) msg = 'Cloud tables are missing — run the SQL from this page in Supabase once.';
       cloudSetStatus('error', msg);
-      if (!silent) toast(msg);
+      if (!silent || cloudErrShown !== msg) { cloudErrShown = msg; toast(msg); }
+      /* a failed upload can mean the internet dropped without the browser
+         noticing, so ask the watchdog to re-check the real connection */
+      setTimeout(function () { netCheck({ quiet: true }); }, 4000);
       return false;
     }).then(function (r) { cloudBusy = false; return r; });
   }
@@ -9800,6 +9960,10 @@
         : action === 'pdf-wa' ? 'shared on WhatsApp'
         : action === 'pdf-share' ? 'shared' : 'downloaded';
     }
+    if (action === 'net-refresh') {
+      /* tapping the header dot checks the connection and sends anything waiting */
+      return netTick({ manual: true });
+    }
     if (action === 'cloud-verify') {
       if (!cloudReady()) return toast('Add your Supabase details first');
       return cloudVerify();
@@ -11299,10 +11463,21 @@
       if (!backNav.exiting) armBackGuard();
     }, true);
 
+    /* the browser says the internet is back: confirm it and upload what was
+       made offline; when it drops, show the red dot and tell the staff */
     window.addEventListener('online', function () {
-      var oc = cloudConf();
-      if (oc.auto && cloudReady() && oc.lastError) cloudPush(true);
+      netTick();
     });
+    window.addEventListener('offline', function () {
+      var st = netState();
+      st.online = false;
+      st.at = st.at || Date.now();
+      netApply(false);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) netTick({ quiet: true });
+    });
+    netStart();
 
     document.addEventListener('click', function (e) {
       var t = e.target;

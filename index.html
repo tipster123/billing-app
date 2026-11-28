@@ -12,8 +12,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Billing">
-<link rel="stylesheet" href="styles.css?v=bill-purch161">
-<link rel="stylesheet" href="redesign.css?v=bill-purch161">
+<link rel="stylesheet" href="styles.css?v=bill-purch162">
+<link rel="stylesheet" href="redesign.css?v=bill-purch162">
 </head>
 <body>
 <div class="app" id="app">
@@ -46,6 +46,12 @@
 
       <button class="icon-btn" id="globalSearchBtn" type="button" aria-label="Search" title="Search bills, customers, items" data-act="global-search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </button>
+
+      <!-- internet status: red dot = offline, amber = syncing, green = online -->
+      <button class="net-pill" id="netPill" type="button" data-act="net-refresh" aria-label="Internet: checking" title="Checking the internet…">
+        <span class="net-dot" aria-hidden="true"></span>
+        <span class="net-txt" id="netTxt">Online</span>
       </button>
 
       <div class="who" id="whoChip" title="Signed in">
@@ -110,6 +116,6 @@
 
 <script src="qrcode.min.js"></script>
 <script src="store.js"></script>
-<script src="app.js?v=bill-purch161"></script>
+<script src="app.js?v=bill-purch162"></script>
 </body>
 </html>
