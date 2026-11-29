@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v176';
+  var APP_VERSION = 'v177';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -681,19 +681,17 @@
     "drop policy if exists \"app all\" on public.stockcounts;",
     "create policy \"app all\" on public.stockcounts for all to anon using (true) with check (true);",
     "",
-    "-- Live updates: let realtime tell every open device when a row changes.",
-    "-- Re-run this block after upgrading: adding the tables here is what turns",
-    "-- live updates on. Already-published tables are skipped.",
-    "do $$",
-    "declare tbl text;",
-    "begin",
-    "  foreach tbl in array['app_settings','branches','staff','items','customers','suppliers','invoices','estimates','purchases','sreturns','preturns','transfers','damages','complaints','expenses','staff_ledger','activity','stockcounts'] loop",
-    "    begin",
-    "      execute format('alter publication supabase_realtime add table public.%I', tbl);",
-    "    exception when duplicate_object then null; when undefined_object then null;",
-    "    end;",
-    "  end loop;",
-    "end $$;",
+    "-- Live updates: this is what lets every open device hear about a row.",
+    "-- Plain SQL (no DO/foreach loop) because the Supabase SQL editor rejects",
+    "-- those blocks here; listing the whole set makes the statement safe to run",
+    "-- again after an upgrade. If you publish other tables in this project, add",
+    "-- them to the list.",
+    "alter publication supabase_realtime set table",
+    "  public.app_settings, public.branches, public.staff, public.items,",
+    "  public.customers, public.suppliers, public.invoices, public.estimates,",
+    "  public.purchases, public.sreturns, public.preturns, public.transfers,",
+    "  public.damages, public.complaints, public.expenses, public.staff_ledger,",
+    "  public.activity, public.stockcounts;",
     "",
   ].join('\n');
 
