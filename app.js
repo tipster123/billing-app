@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v165';
+  var APP_VERSION = 'v166';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1214,7 +1214,8 @@
     return cloudFetchCopy().then(function (fetched) {
       cloudApplyCopy(fetched);
       ui.branch = startBranchId();
-      newBill();
+      /* do not wipe a bill the staff is still typing into */
+      if (!ui.bill || !(ui.bill.lines || []).length) newBill();
       render();
       cloudSetStatus('ok', 'Loaded the cloud copy');
       if (!silent) toast('Cloud copy loaded');
@@ -1264,6 +1265,29 @@
       cloudSetStatus('error', msg);
       return false;
     });
+  }
+
+  /* Every reload should show the newest shop, without hunting for the
+     "Load from cloud" button. A first run on this browser restores the cloud
+     copy (cloudAutoRestore). A browser that already has data first uploads any
+     changed records, then downloads the cloud copy, so a refresh never loses
+     local edits and never shows stale data. */
+  var cloudBootSynced = false;
+  function cloudAutoSync() {
+    if (cloudBootSynced) return Promise.resolve(false);
+    cloudBootSynced = true;
+    if (!cloudReady()) return Promise.resolve(false);
+    var c = cloudConf();
+    if (c.auto === false) return Promise.resolve(false);
+    if (cloudLocalIsFresh()) return cloudAutoRestore();
+    if (netState().online === false) return Promise.resolve(false);
+    var pending = netPendingCount();
+    var first = pending > 0 ? cloudPush(true) : Promise.resolve(true);
+    return first.then(function (ok) {
+      /* never overwrite local work with the cloud copy when the upload failed */
+      if (!ok) return false;
+      return cloudPull(true).then(function () { return false; });
+    }).catch(function () { return false; });
   }
 
   /* ---- core screen plumbing restored ---- */
@@ -3224,14 +3248,18 @@
           else db.items.forEach(function (it) { if (it.category && cats.indexOf(it.category) < 0) cats.push(it.category); });
           return anyOpt('Any category').concat(pairs(cats.sort()));
         } },
-        { k: 'status', label: 'Stock here', t: 'sel', opts: function () { return anyOpt('Any stock').concat([['low', 'Low or out'], ['ok', 'Healthy'], ['discontinued', 'Discontinued']]); } },
+        { k: 'status', label: 'Stock here', t: 'sel', opts: function () { return anyOpt('Any stock').concat([['ok', 'In stock'], ['low', 'Low stock'], ['out', 'Out of stock'], ['discontinued', 'Discontinued']]); } },
         { k: 'min', label: 'Min price', t: 'num', ph: '0' },
         { k: 'max', label: 'Max price', t: 'num', ph: 'Any' }
       ],
       search: function (it) { return [it.name, it.sku, it.category, it.brand || ''].join(' '); },
       vals: function (it) {
         var here = stockOf(it), re = Number(it.reorder) || 0;
-        return { date: '', amount: it.price, category: it.category || '', status: it.discontinued ? 'discontinued' : (here <= re ? 'low' : 'ok') };
+        /* out-of-stock rows also answer the "Low stock" filter, so the older
+           saved filters keep working after the split. */
+        var stt = it.discontinued ? 'discontinued'
+          : (here <= 0 ? ['out', 'low'] : (here <= re ? 'low' : 'ok'));
+        return { date: '', amount: it.price, category: it.category || '', status: stt };
       }
     },
     customers: {
@@ -5642,6 +5670,34 @@
       <span class="itm-scope-note">${ui.itmAll ? 'Every branch combined' : esc(branchName(ui.branch)) + ' only'}</span>
     </div>`;
   }
+  /* quick stock chips on the Items page, with a live count per state */
+  function itmStatusChipsHTML() {
+    var st = fState('items');
+    var cur = st.status || '';
+    var all = db.items.filter(function (it) { return !it.discontinued; });
+    var n = { all: all.length, ok: 0, low: 0, out: 0 };
+    all.forEach(function (it) {
+      var here = itmAllOn() ? S.totalStock(it) : stockOf(it);
+      var re = Number(it.reorder) || 0;
+      if (here <= 0) { n.out++; n.low++; }
+      else if (here <= re) n.low++;
+      else n.ok++;
+    });
+    var chip = function (val, label, count) {
+      return '<button type="button" class="itm-chip' + (cur === val ? ' on' : '') + '"' +
+        ' data-act="f-pick" data-view="items" data-k="status" data-val="' + val + '"' +
+        ' aria-pressed="' + (cur === val ? 'true' : 'false') + '">' +
+        esc(label) + '<span class="n">' + count + '</span></button>';
+    };
+    var nf = fCount('items');
+    return '<div class="itm-chips">' +
+      chip('', 'All', n.all) + chip('ok', 'In stock', n.ok) +
+      chip('low', 'Low', n.low) + chip('out', 'Out', n.out) +
+      '<button type="button" class="itm-chip itm-filter-chip' + (nf || st.open ? ' on' : '') + '"' +
+        ' data-act="f-open" data-view="items">Filters' + (nf ? '<span class="n">' + nf + '</span>' : '') +
+      '</button>' +
+      '</div>';
+  }
   function itmTotalsHTML() {
     if (!S.isOwner()) return '';
     var totalQty = 0, totalAmt = 0;
@@ -5652,8 +5708,8 @@
       totalAmt = r2(totalAmt + r2(q * (Number(it.cost) || 0)));
     });
     return `<div class="itm-total-bar" aria-label="Total item values">
-      <span class="itm-total-left">All branches Every branch combined</span>
-      <span class="itm-total-right">${num(totalQty)} - ${money(totalAmt)}</span>
+      <span class="itm-total-left">Stock value <span class="itm-total-note">all ${db.branches.length} branches</span></span>
+      <span class="itm-total-right">${num(totalQty)} units · ${money(totalAmt)}</span>
     </div>`;
   }
 
@@ -6188,12 +6244,7 @@
         <input class="inp" data-input="f-q" data-view="items" placeholder="Search name, SKU or category"
           value="${esc(qv)}" autocomplete="off" aria-label="Search items">
       </div>
-      <div class="cust-chips">
-        <button type="button" class="cust-chip${n ? ' on' : ''}" data-act="f-open" data-view="items">
-          Filters${n ? ' · ' + n : ''}
-        </button>
-        ${(n || qv) ? `<button type="button" class="cust-chip" data-act="f-clear" data-view="items">Clear</button>` : ''}
-      </div>
+      ${itmStatusChipsHTML()}
       ${st.open ? fPanelHTML('items') : ''}
       ${fChipsHTML('items')}
       ${itmScopeHTML()}
@@ -6225,14 +6276,19 @@
       var low = here <= re;
       var out = here <= 0;
       var sub = [it.sku, it.category].filter(Boolean).join(' · ') || 'No SKU';
+      var stCls = out ? 'out' : low ? 'low' : 'ok';
+      var stTxt = out ? 'Out of stock' : low ? 'Low stock' : 'In stock';
+      var initial = String(it.name || '?').trim().charAt(0).toUpperCase() || '?';
       return `<div class="cust-row itm-row${it.discontinued ? ' is-discontinued' : ''}" data-act="item-open" data-id="${it.id}" tabindex="0" role="button">
+        <span class="itm-tile" aria-hidden="true">${esc(initial)}</span>
         <span class="cust-main">
           <span class="cust-name">${esc(it.name)}${it.discontinued ? ' <span class="itm-disc-tag">Discontinued</span>' : ''}</span>
-          <span class="cust-sub">${esc(sub)}</span>
+          <span class="cust-sub">${esc(sub)} · ${money(it.price)}</span>
         </span>
         <span class="itm-meta">
-          <span class="itm-stock${out ? ' out' : low ? ' low' : ''}">${num(here)} ${scopeAll ? 'total' : 'in stock'}</span>
-          <span class="itm-price">${money(it.price)}</span>
+          <span class="itm-stock${out ? ' out' : low ? ' low' : ''}">${num(here)}</span>
+          <span class="itm-price">${scopeAll ? 'total units' : 'units'}</span>
+          <span class="itm-badge ${stCls}">${stTxt}</span>
         </span>
         <button type="button" class="cust-dots" data-act="item-more" data-id="${it.id}" aria-label="Actions for ${esc(it.name)}">⋮</button>
         ${ui.itemMore === it.id ? `<div class="cust-menu cust-rowmenu">
@@ -9665,6 +9721,14 @@
       fcPageReset(fd);
       return render();
     }
+    if (action === 'f-pick') {
+      var fpv = el && el.getAttribute('data-view'), fpk = el && el.getAttribute('data-k');
+      var fpval = el && el.getAttribute('data-val');
+      if (!fpv || !fpk) return;
+      fState(fpv)[fpk] = String(fpval || '');
+      fcPageReset(fpv);
+      return render();
+    }
     if (action === 'f-range') {
       var fr = el && el.getAttribute('data-view'), days = el && el.getAttribute('data-days');
       if (!fr) return;
@@ -12252,7 +12316,7 @@
 
     /* a brand-new browser (new device, cleared storage, reopened copy of the
        app) starts empty — bring the shop back from the cloud automatically */
-    cloudAutoRestore().then(function (restored) {
+    cloudAutoSync().then(function (restored) {
       if (!restored) return;
       var ap2 = (db.settings && db.settings.appearance) || {};
       applyTheme(ap2.mode, ap2.color);

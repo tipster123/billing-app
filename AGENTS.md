@@ -5,10 +5,10 @@ application: every screen, what each screen contains, the permission model, the 
 disk, the invoice/PDF pipeline, cloud sync, theming and the conventions you must follow when you
 change something. Read this before touching code.
 
-> Everything below was read from the source in this repository (app version **v165**). Line
+> Everything below was read from the source in this repository (app version **v166**). Line
 > numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
 > before editing. (v162 added the connection watchdog in §9.1; v163 added physical stock count in
-> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control so staff can count but not apply corrections.)
+> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient, and made every reload sync with the cloud automatically.)
 
 ---
 
@@ -130,7 +130,7 @@ ever a `TABS` id. The sidebar (`#nav`), the phone bottom bar (`#bnav`) and the p
 | `damage` | Damage / loss | `damage` or any `damage.*` | `viewDamage` ~4799 | Loss entries (item, qty, value, responsible, reason, branch). Entry needs `damage.entry`, settling needs `damage.settle`, deleting needs `damage.delete`. |
 | `complaints` | Complaints | `complaints` | `viewComplaints` ~5058 | Customer complaint tickets with status flow (open → in progress → resolved), linked bill/customer, supplier escalation (`complaint-supplier`). Actions are handled by `complaintAction` / `complaintSubmit`. |
 | `transfers` | Stock transfers | `transfer` | `viewTransfers` ~4926 | Branch-to-branch stock moves: draft (`newTransfer`), pending, accepted/rejected. Accepting adds stock at the destination (`Store.acceptTransfer`), rejecting closes it. |
-| `items` | Items & stock | `items` | `viewItems` ~5921 | Catalogue with search/category chips, per-branch stock, low-stock mode, "Discontinued" view (`ui.itmAll` / discount view), row menu: edit, stock adjust (`stock-adjust`), history, discontinue, delete. The page head also holds **Stock count** (§4.1). `viewItemDetail` ~6146 shows one item: details, stock per branch, price/cost (cost only with `profit.view`), movement history. |
+| `items` | Items & stock | `items` | `viewItems` ~5921 | Catalogue as a card list (initial tile, name/SKU/price, big stock number and an In stock / Low stock / Out of stock chip) with a pill search bar plus All / In stock / Low / Out count chips (`f-pick`), per-branch stock, "Discontinued" view (`ui.itmAll` / discount view), row menu: edit, stock adjust (`stock-adjust`), history, discontinue, delete. The page head also holds **Stock count** (§4.1). `viewItemDetail` ~6146 shows one item: details, stock per branch, price/cost (cost only with `profit.view`), movement history. |
 | `customers` | Parties | `customers` | `viewCustomers` ~5895 | Two tabs via `ui.partyTab`: **Customers** and **Suppliers** (`viewSuppliers` ~5873). Search, All/Due/Settled chips, sort (name / highest due / most bills), filter panel, row → `viewCustomerDetail` ~5986 (bills, dues, ledger, payments, edit, delete) or the supplier equivalent. |
 | `ledgers` | Ledgers | `ledgers` | `viewLedgers` ~3679 | Segmented by type: **Customers**, **Suppliers** (`profit.view`), **Staff** (`profit.view`) — `lgTypes()`. Searchable account list → statement view with date filters, debit/credit balance and export. |
 | `expenses` | Expenses | `expenses` | `viewExpenses` ~6053 | Expense list for the branch (category, date, amount, paid/balance, method, staff, note), month paid + outstanding summary, filters, add/edit/pay (`expense.edit`), delete-with-undo. |
@@ -411,6 +411,11 @@ printInvoice(id, style)  ~8846   → injects @page rule + #print markup, window.
 Local-first: the app is fully usable with cloud off. When configured, `save()` schedules a
 debounced push (`cloudPush`, 2500 ms) if `cloud.auto`; the connection watchdog (§9.1) also
 retries when the internet comes back.
+- **Every reload syncs by itself.** `cloudAutoSync()` (called from `boot()`) restores the cloud
+  copy on a fresh browser, and on a browser that already has data it first pushes changed
+  records, then pulls the cloud copy (`cloudPull(true)`, silent). "Load from cloud" in Settings
+  stays as the manual fallback. Auto sync is skipped when `cloud.auto` is off or offline, and a
+  failed push blocks the pull so local work is never overwritten by an older cloud copy.
 
 - Config lives in `db.settings.cloud` (`url`, `key`, `shop`, `auto`, `syncedAt`, `lastError`), see
   `cloudConf()` / `cloudReady()` / `cloudConfSave()`; metadata in `localStorage['cloud_sync_v1']`.
@@ -482,13 +487,13 @@ Behaviour rules to keep:
 ## 11. PWA, caching, versioning
 
 - `manifest.json`: standalone, portrait, `start_url ./index.html`, icons 192/512 (+maskable).
-- `sw.js`: `VERSION` names the cache (`bill-app-v165`); install pre-caches `CORE`; fetch is
+- `sw.js`: `VERSION` names the cache (`bill-app-v166`); install pre-caches `CORE`; fetch is
   network-first online, cache fallback offline; activate deletes old `bill-app-*` caches and
   claims clients.
 - **Bumping the version is a release step, not optional.** When app files change:
   1. `APP_VERSION` in `app.js` (~12),
   2. `VERSION` in `sw.js`,
-  3. the `?v=` query strings in `index.html` (currently `bill-count165` on two stylesheets and
+  3. the `?v=` query strings in `index.html` (currently `bill-count166` on two stylesheets and
      `app.js`).
   Without this, phones keep serving the old CSS/JS from cache.
 - CSP (in `index.html`) forbids inline scripts and third-party origins; everything is bundled
