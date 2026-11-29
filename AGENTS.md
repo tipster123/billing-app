@@ -5,10 +5,10 @@ application: every screen, what each screen contains, the permission model, the 
 disk, the invoice/PDF pipeline, cloud sync, theming and the conventions you must follow when you
 change something. Read this before touching code.
 
-> Everything below was read from the source in this repository (app version **v167**). Line
+> Everything below was read from the source in this repository (app version **v168**). Line
 > numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
 > before editing. (v162 added the connection watchdog in §9.1; v163 added physical stock count in
-> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically.)
+> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically; v168 added the month-over-month sales/profit trend chart under that card.)
 
 ---
 
@@ -122,7 +122,7 @@ ever a `TABS` id. The sidebar (`#nav`), the phone bottom bar (`#bnav`) and the p
 
 | id | Nav label | Permission | View fn | Screen contents |
 | --- | --- | --- | --- | --- |
-| `dashboard` | Dashboard | `dashboard` | `viewDashboard` ~1828 | Hero "Sales today", configurable KPI cards, EOD (end-of-day) block, staff target progress, "needs attention", open complaints, who to collect from, recent bills, low stock. Section order/visibility and limits come from `settings.dashboard` (`sections[]`, `cards{}`, `limits{}`, `view`). |
+| `dashboard` | Dashboard | `dashboard` | `viewDashboard` ~1828 | Gradient "Sales today" summary (month, expenses, unpaid, purchases paid/pending), a month-over-month **Sales trend** chart with a Sales/Profit switch for `profit.view` (inline SVG, `dash-metric` action, `ui.dashMetric`), configurable KPI cards, EOD (end-of-day) block, staff target progress, "needs attention", open complaints, who to collect from, recent bills, low stock. Section order/visibility and limits come from `settings.dashboard` (`sections[]`, `cards{}`, `limits{}`, `view`). |
 | `bill` | New bill | `bill` | `viewBill` ~2183 | The sale screen: customer picker, item search + bottom sheet, cart lines (qty, price, discount, description, IMEI/serial), extra charges, custom bill fields, multi-mode payments + EMI, customer note and internal narration, live totals, sticky save bar. Also used for **editing a bill** and for **estimates** (`ui.bill.kind === 'estimate'`). |
 | `invoices` | Invoices | `invoices` | `viewInvoices` ~3258 | Two sub-tabs: **Invoices** and **Estimates**; search, status chips, paging (`ui.inv {status,page,per}`), per-row menu. Estimate rows can be opened/printed and **converted to a bill**. Invoice row → preview modal. |
 | `returns` | Sales returns | `returns` | `viewReturns` ~3951 | List of sales returns; a return is started from a bill (`sr-start`, `data-form="sreturn"`): pick returned lines/qty and refund method; the lines go back into the branch stock (`Store.addStock`) and the return is stored against the invoice + customer. |
@@ -487,13 +487,13 @@ Behaviour rules to keep:
 ## 11. PWA, caching, versioning
 
 - `manifest.json`: standalone, portrait, `start_url ./index.html`, icons 192/512 (+maskable).
-- `sw.js`: `VERSION` names the cache (`bill-app-v167`); install pre-caches `CORE`; fetch is
+- `sw.js`: `VERSION` names the cache (`bill-app-v168`); install pre-caches `CORE`; fetch is
   network-first online, cache fallback offline; activate deletes old `bill-app-*` caches and
   claims clients.
 - **Bumping the version is a release step, not optional.** When app files change:
   1. `APP_VERSION` in `app.js` (~12),
   2. `VERSION` in `sw.js`,
-  3. the `?v=` query strings in `index.html` (currently `bill-count167` on two stylesheets and
+  3. the `?v=` query strings in `index.html` (currently `bill-count168` on two stylesheets and
      `app.js`).
   Without this, phones keep serving the old CSS/JS from cache.
 - CSP (in `index.html`) forbids inline scripts and third-party origins; everything is bundled

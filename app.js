@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v167';
+  var APP_VERSION = 'v168';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2021,6 +2021,10 @@
     var secOn = function(id){ var x = (dc.sections||[]).filter(function(s){return s.id===id;})[0]; return !x || x.on !== false; };
     var secOrder = (dc.sections||[]).map(function(s){return s.id;});
     ['eod','kpis','target','btargets','attention','complaints','collect','recent','low'].forEach(function(id){ if(secOrder.indexOf(id)<0) secOrder.push(id); });
+    if (secOrder.indexOf('chart') < 0) {
+      var kAt = secOrder.indexOf('kpis');
+      secOrder.splice(kAt < 0 ? 0 : kAt + 1, 0, 'chart');
+    }
     if (secOrder.indexOf('complaints') > secOrder.indexOf('recent') && secOrder.indexOf('collect') >= 0) {
       secOrder.splice(secOrder.indexOf('complaints'), 1);
       secOrder.splice(secOrder.indexOf('collect'), 0, 'complaints');
@@ -2121,6 +2125,112 @@
             '<span class="dash-go">\u203a</span></button></div>') +
         '</div>';
     };
+    /* Month-over-month trend. Each line is the running month total per day, so
+       the two months can be compared at a glance; owners can switch the same
+       chart to profit (billProfit already nets tax, cost and linked expenses). */
+    function monthAgg(offset, metric) {
+      var now = new Date();
+      var d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      var y = d.getFullYear(), m = d.getMonth();
+      var prefix = y + '-' + (m + 1 < 10 ? '0' : '') + (m + 1) + '-';
+      var daysIn = new Date(y, m + 1, 0).getDate();
+      /* compare the same part of each month, so equal days are next to each other */
+      var upto = Math.min(daysIn, now.getDate());
+      var daily = [], i;
+      for (i = 0; i < upto; i++) daily.push(0);
+      inv.forEach(function (b) {
+        if (String(b.date || '').slice(0, 7) !== prefix.slice(0, 7)) return;
+        var day = Number(String(b.date).slice(8, 10));
+        if (!day || day > upto) return;
+        daily[day - 1] += metric === 'profit' ? billProfit(b) : (Number(b.total) || 0);
+      });
+      var cum = [], run = 0;
+      daily.forEach(function (v) { run += v; cum.push(r2(run)); });
+      return { y: y, m: m, days: upto, total: r2(run), points: cum };
+    }
+    var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    function chartSVG(cur, prev) {
+      var W = 640, H = 200, padX = 8, padT = 12, padB = 8;
+      var innerW = W - padX * 2, innerH = H - padT - padB;
+      var all = cur.points.concat(prev.points);
+      var hi = Math.max.apply(null, all.concat([1]));
+      var lo = Math.min.apply(null, all.concat([0]));
+      if (hi - lo < 1) hi = lo + 1;
+      var xFor = function (i) { return padX + (i / 30) * innerW; };
+      var yFor = function (v) { return padT + (hi - v) / (hi - lo) * innerH; };
+      var lineOf = function (pts) {
+        return pts.map(function (v, i) {
+          return (i ? 'L' : 'M') + xFor(i).toFixed(1) + ' ' + yFor(v).toFixed(1);
+        }).join(' ');
+      };
+      var curLine = lineOf(cur.points);
+      var curArea = curLine + ' L' + xFor(cur.points.length - 1).toFixed(1) + ' ' + (padT + innerH) +
+        ' L' + padX + ' ' + (padT + innerH) + ' Z';
+      var grid = '';
+      [0, 0.5, 1].forEach(function (f) {
+        var gy = (padT + f * innerH).toFixed(1);
+        grid += '<line class="dc-grid" x1="' + padX + '" y1="' + gy + '" x2="' + (W - padX) + '" y2="' + gy + '" vector-effect="non-scaling-stroke"/>';
+      });
+      var zero = lo < 0
+        ? '<line class="dc-zero" x1="' + padX + '" y1="' + yFor(0).toFixed(1) + '" x2="' + (W - padX) + '" y2="' + yFor(0).toFixed(1) + '" vector-effect="non-scaling-stroke"/>'
+        : '';
+      return '<svg class="dc-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Monthly trend">' +
+        '<defs>' +
+          '<linearGradient id="dcFill" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="var(--brand,#4f46e5)" stop-opacity=".30"/>' +
+            '<stop offset="100%" stop-color="var(--brand,#4f46e5)" stop-opacity="0"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="dcLine" x1="0" y1="0" x2="1" y2="0">' +
+            '<stop offset="0%" stop-color="var(--brand,#4f46e5)"/>' +
+            '<stop offset="100%" stop-color="var(--brand-2,#8b5cf6)"/>' +
+          '</linearGradient>' +
+        '</defs>' + grid + zero +
+        '<path class="dc-area" d="' + curArea + '" fill="url(#dcFill)"/>' +
+        '<path class="dc-line-prev" d="' + lineOf(prev.points) + '" vector-effect="non-scaling-stroke"/>' +
+        '<path class="dc-line-cur" d="' + curLine + '" stroke="url(#dcLine)" vector-effect="non-scaling-stroke"/>' +
+      '</svg>';
+    }
+    function chartRange(cur, prev) {
+      var all = cur.points.concat(prev.points);
+      return {
+        hi: Math.max.apply(null, all.concat([1])),
+        lo: Math.min.apply(null, all.concat([0]))
+      };
+    }
+    sec.chart = function () {
+      var metric = ui.dashMetric === 'profit' && can('profit.view') ? 'profit' : 'sales';
+      var cur = monthAgg(0, metric), prev = monthAgg(-1, metric);
+      var curName = MONTHS[cur.m] + ' ' + cur.y;
+      var prevName = MONTHS[prev.m] + ' ' + prev.y;
+      var flat = !cur.total && !prev.total;
+      var range = chartRange(cur, prev);
+      var toggle = can('profit.view')
+        ? '<div class="dc-toggle" role="group" aria-label="Show sales or profit">' +
+            '<button type="button" class="dc-tab' + (metric === 'sales' ? ' on' : '') + '" data-act="dash-metric" data-id="sales">Sales</button>' +
+            '<button type="button" class="dc-tab' + (metric === 'profit' ? ' on' : '') + '" data-act="dash-metric" data-id="profit">Profit</button>' +
+          '</div>'
+        : '';
+      return '<div class="dash-chart">' +
+        '<div class="dc-head">' +
+          '<div class="dc-title-wrap"><b class="dc-title">' + (metric === 'profit' ? 'Profit trend' : 'Sales trend') + '</b>' +
+            '<span class="dc-sub">' + curName + ' vs ' + prevName + '</span></div>' +
+          toggle +
+        '</div>' +
+        '<div class="dc-legend">' +
+          '<span class="dc-key dc-key-cur">' + curName + '</span>' +
+          '<span class="dc-key dc-key-prev">' + prevName + '</span>' +
+          '<span class="dc-scale">' + money(range.lo) + ' – ' + money(range.hi) + '</span>' +
+        '</div>' +
+        '<div class="dc-wrap">' + chartSVG(cur, prev) + '</div>' +
+        '<div class="dc-x"><span>1</span><span>8</span><span>15</span><span>22</span><span>' + (cur.days || 1) + '</span></div>' +
+        (flat ? '<div class="dc-empty">No ' + (metric === 'profit' ? 'profit' : 'sales') + ' recorded in these months yet.</div>' : '') +
+        '<div class="dc-foot">' +
+          '<div><span>This month</span><b>' + money(cur.total) + '</b></div>' +
+          '<div><span>Last month</span><b>' + money(prev.total) + '</b></div>' +
+        '</div>' +
+      '</div>';
+    };
+
     /* every target on one compact card — the personal target and each branch
        target, so the dashboard no longer shows a separate card per target */
     var goalRow = function(label, got, target){
@@ -9695,6 +9805,10 @@
     if (action === 'inv-edit') { ui.invMore = ''; return editInvoice(id); }
     if (action === 'edit-cancel') return cancelEdit();
 
+    if (action === 'dash-metric') {
+      ui.dashMetric = id === 'profit' ? 'profit' : 'sales';
+      return render();
+    }
     if (action === 'f-open') {
       var fv = el && el.getAttribute('data-view');
       if (!fv) return;
