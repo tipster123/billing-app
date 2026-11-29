@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v178';
+  var APP_VERSION = 'v179';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -695,7 +695,13 @@
     "",
   ].join('\n');
 
-  var cloudBusy = false, cloudTimer = null;
+  var cloudBusy = false, cloudTimer = null, cloudWait = false;
+  var cloudRetryTimer = null, cloudRetryN = 0;
+  /* A save goes up almost at once instead of after the old 2.5 s wait: staff
+     close the app (or the phone kills it) seconds after a bill, and anything
+     still waiting then was stranded on the device. The short window only
+     batches the handful of saves one action can make. */
+  var CLOUD_PUSH_DELAY = 300;
 
   function cloudConf() {
     if (!db || !db.settings) return { url: '', key: '', shop: '', auto: true, syncedAt: 0, lastError: '' };
@@ -729,8 +735,15 @@
           throw new Error('Supabase returned ' + res.status + (msg ? ' — ' + msg : ''));
         });
       }
+      /* a POST with Prefer: return=minimal answers 201/204 with no body at
+         all — parsing that as JSON threw and marked a good upload as failed */
       var ct = res.headers.get('content-type') || '';
-      return ct.indexOf('json') > -1 ? res.json() : null;
+      if (res.status === 204 || ct.indexOf('json') < 0) return null;
+      if (res.headers.get('content-length') === '0') return null;
+      return res.text().then(function (txt) {
+        if (!txt) return null;
+        try { return JSON.parse(txt); } catch (e) { return null; }
+      });
     });
   }
 
@@ -773,7 +786,29 @@
       return;
     }
     clearTimeout(cloudTimer);
-    cloudTimer = setTimeout(function () { cloudPush(true); }, 2500);
+    cloudTimer = setTimeout(function () { cloudTimer = null; cloudPush(true); }, CLOUD_PUSH_DELAY);
+  }
+
+  /* an upload that failed is tried again by itself (5 s, 10 s, 20 s, 40 s,
+     then every minute) instead of waiting for the next save or the 20 s poll */
+  function cloudRetrySoon() {
+    if (cloudRetryTimer) return;
+    var wait = Math.min(60000, 5000 * Math.pow(2, cloudRetryN));
+    cloudRetryN = Math.min(cloudRetryN + 1, 4);
+    cloudRetryTimer = setTimeout(function () {
+      cloudRetryTimer = null;
+      if (!cloudReady() || cloudConf().auto === false) return;
+      if (netState().online === false) return;   /* the watchdog sends it later */
+      cloudPush(true);
+    }, wait);
+  }
+
+  /* the phone is leaving the app: send whatever is still waiting now */
+  function flushCloud() {
+    if (!db || !cloudReady() || cloudConf().auto === false) return;
+    if (netState().online === false) return;
+    if (cloudBusy) { cloudWait = true; return; }
+    if (netPendingCount() > 0) cloudPush(true);
   }
 
   /* ------------------------------------------------- connection watchdog
@@ -1111,7 +1146,7 @@
       cloudSetStatus('error', offc.lastError);
       return Promise.resolve(false);
     }
-    if (cloudBusy) return Promise.resolve(false);
+    if (cloudBusy) { cloudWait = true; return Promise.resolve(false); }
     cloudBusy = true;
 
     var plan;
@@ -1121,12 +1156,14 @@
     var total = plan.reduce(function (n, p) { return n + p.changed.length + p.removed.length; }, 0);
     if (!total) {
       cloudBusy = false;
+      cloudWait = false;
       cloudSetStatus('ok', 'Everything is already saved');
       return Promise.resolve(true);
     }
     cloudSetStatus('busy', 'Saving ' + total + ' record' + (total === 1 ? '' : 's') + '…');
 
     var sync = cloudLoadSync();
+    var firstErr = '';
     var chain = Promise.resolve();
     plan.forEach(function (p) {
       chain = chain.then(function () {
@@ -1155,18 +1192,41 @@
           });
         }
         return step.then(function () {
+          /* remember each table the moment it lands, so the sync map always
+             matches what Supabase really holds */
           var map = {};
           p.rows.forEach(function (r) { map[r.id] = cloudHash(JSON.stringify(r)); });
           sync[p.t.table] = map;
+          cloudSaveSync(sync);
+        }).catch(function (e) {
+          /* One broken table must not hold the others back: a missing table
+             used to stop every table after it, so bills never reached the
+             cloud. Keep the first error and carry on with the rest. */
+          if (!firstErr) firstErr = String((e && e.message) || e);
+          return null;
         });
       });
     });
 
     return chain.then(function () {
-      cloudSaveSync(sync);
       var c = cloudConf();
+      if (firstErr) {
+        c.lastError = firstErr;
+        S.save();
+        var msg = firstErr;
+        if (/Could not find the table|PGRST205/i.test(msg)) msg = 'Cloud tables are missing — run the SQL from this page in Supabase once.';
+        cloudSetStatus('error', msg);
+        if (!silent || cloudErrShown !== msg) { cloudErrShown = msg; toast(msg); }
+        /* a failed upload can mean the internet dropped without the browser
+           noticing, so ask the watchdog to re-check, and try the rest again */
+        setTimeout(function () { netCheck({ quiet: true }); }, 4000);
+        cloudRetrySoon();
+        return false;
+      }
       c.syncedAt = Date.now(); c.lastError = '';
       cloudErrShown = '';
+      cloudRetryN = 0;
+      clearTimeout(cloudRetryTimer); cloudRetryTimer = null;
       S.save();
       cloudSetStatus('ok', total + ' record' + (total === 1 ? '' : 's') + ' saved just now');
       /* staff always learn that their changes reached the cloud */
@@ -1183,29 +1243,64 @@
       /* a failed upload can mean the internet dropped without the browser
          noticing, so ask the watchdog to re-check the real connection */
       setTimeout(function () { netCheck({ quiet: true }); }, 4000);
+      cloudRetrySoon();
       return false;
-    }).then(function (r) { cloudBusy = false; return r; });
+    }).then(function (r) {
+      cloudBusy = false;
+      /* a save that arrived while this upload was running goes out now */
+      if (cloudWait) {
+        cloudWait = false;
+        clearTimeout(cloudTimer);
+        cloudTimer = setTimeout(function () { cloudTimer = null; cloudPush(true); }, 150);
+      }
+      return r;
+    });
+  }
+
+  /* PostgREST answers with at most 1000 rows per request. A shop with a
+     couple of years of bills has more invoices than that, and a short read
+     used to look exactly like "the older bills were deleted". Read the table
+     page by page until it is exhausted. */
+  function cloudFetchTableRows(table) {
+    var PAGE = 1000, all = [], guard = 0;
+    function step(from) {
+      if (guard++ > 200) return Promise.resolve(all);
+      return cloudReq(table + '?select=*&order=id&limit=' + PAGE + '&offset=' + from).then(function (rows) {
+        rows = rows || [];
+        all = all.concat(rows);
+        if (!rows.length) return all;
+        return step(from + rows.length);
+      });
+    }
+    return step(0);
   }
 
   /* read every table in one go; returns the raw rows plus the settings row.
      strict: a table that cannot be read fails the whole copy instead of
-     looking empty — a background catch-up must never wipe local rows */
+     looking empty — a background catch-up must never wipe local rows.
+     failed lists the tables that could not be read even without strict, so
+     the merge below leaves those collections untouched. */
   function cloudFetchCopy(opts) {
+    var failed = [];
     return Promise.all(cloudAllTables().map(function (t) {
-      return cloudReq(t.table + '?select=*').then(function (rows) {
+      return cloudFetchTableRows(t.table).then(function (rows) {
         return { t: t, rows: rows || [] };
       }).catch(function (e) {
+        failed.push(t.table);
         if (opts && opts.strict) throw e;
-        return { t: t, rows: [] };
+        return { t: t, rows: null };
       });
     })).then(function (sets) {
       var fresh = {}, settingsRow = null;
       sets.forEach(function (set) {
-        if (set.t.single) { settingsRow = set.rows[0] || null; return; }
-        fresh[set.t.key] = set.rows.map(function (r) { return r.data || r; });
+        if (set.t.single) { settingsRow = (set.rows || [])[0] || null; return; }
+        if (set.rows) fresh[set.t.key] = set.rows.map(function (r) { return r.data || r; });
       });
-      if (!settingsRow) throw new Error('Nothing has been uploaded to the cloud for this shop yet');
-      return { fresh: fresh, settingsRow: settingsRow };
+      if (!settingsRow) {
+        if (failed.length) throw new Error('Could not read the cloud (check the internet and try again)');
+        throw new Error('Nothing has been uploaded to the cloud for this shop yet');
+      }
+      return { fresh: fresh, settingsRow: settingsRow, failed: failed };
     });
   }
 
@@ -1218,49 +1313,141 @@
     return repairDocNumbers().length > 0;
   }
 
-  /* replace this device's data with the downloaded copy and remember what was
-     downloaded, so the next save only uploads real changes */
+  /* A downloaded copy is merged into this device, never dropped on top of it.
+     A bill saved here lives in localStorage first and reaches the cloud a
+     moment later; if a refresh, a reconnect or a realtime catch-up downloaded
+     the cloud copy in between, replacing the database (what this used to do)
+     made that bill disappear for good. The rules:
+       • a row in both places: the cloud copy, unless this device changed it
+         and the change has not been uploaded yet — that one wins and is sent;
+       • a row only on this device: kept while it is still unsent, dropped once
+         it was uploaded and deleted on another device;
+       • a table that could not be read: left exactly as it is. */
+  function cloudRowHash(t, row) {
+    try { return cloudHash(JSON.stringify(t.row(row))); } catch (e) { return ''; }
+  }
+
   function cloudApplyCopy(fetched) {
     var c = cloudConf();
     var keep = { url: c.url, key: c.key, shop: c.shop, auto: c.auto !== false, syncedAt: Date.now(), lastError: '' };
-    var payload = fetched.settingsRow.data || {};
+    var sync = cloudLoadSync();
+    var failed = {};
+    ((fetched && fetched.failed) || []).forEach(function (table) { failed[table] = true; });
+    var payload = (fetched && fetched.settingsRow && fetched.settingsRow.data) || {};
     var cnt = payload.counters || {};
-    var fresh = fetched.fresh;
-    fresh.settings = payload.settings || {};
-    fresh.counter = cnt.counter;
-    fresh.tcounter = cnt.tcounter;
-    fresh.pcounter = cnt.pcounter;
-    fresh.rcounter = cnt.rcounter;
-    fresh.ecounter = cnt.ecounter;
-    fresh.ccomp = cnt.ccomp;
-    db = S.importData(fresh);
+    var next = {}, newSync = {};
+    var added = 0, updated = 0, unsent = 0;
+
+    cloudAllTables().forEach(function (t) {
+      if (t.single) return;
+      var mine = Array.isArray(db[t.key]) ? db[t.key] : [];
+      if (failed[t.table]) {
+        next[t.key] = mine;
+        newSync[t.table] = sync[t.table] || {};
+        return;
+      }
+      var cloud = Array.isArray(fetched.fresh[t.key]) ? fetched.fresh[t.key] : [];
+      var map = sync[t.table] || {};
+      /* every row this device has uploaded reads back as empty: that is a
+         failed read, not a shop that deleted all its bills. Keep what is
+         here instead of wiping the shop. */
+      if (!cloud.length && mine.length && Object.keys(map).length) {
+        next[t.key] = mine;
+        newSync[t.table] = map;
+        return;
+      }
+      var localById = {};
+      mine.forEach(function (row) { if (row && row.id != null) localById[String(row.id)] = row; });
+      var seen = {}, held = {}, out = [];
+
+      cloud.forEach(function (row) {
+        var id = String(row && row.id != null ? row.id : '');
+        if (!id) return;
+        seen[id] = true;
+        var local = localById[id];
+        if (local) {
+          var h = cloudRowHash(t, local);
+          /* this device changed the row and has not uploaded it yet */
+          if (h && map[id] !== h) { out.push(local); held[id] = true; unsent += 1; return; }
+          if (JSON.stringify(local) !== JSON.stringify(row)) updated += 1;
+        } else if (map[id] != null) {
+          /* deleted on this device and the delete is still queued: do not
+             bring the row back — the next upload removes it from the cloud */
+          held[id] = true; unsent += 1; return;
+        } else {
+          added += 1;
+        }
+        out.push(row);
+      });
+      mine.forEach(function (row) {
+        var id = String(row && row.id != null ? row.id : '');
+        if (!id || seen[id]) return;
+        var h = cloudRowHash(t, row);
+        /* never uploaded: keep it. Uploaded before and gone from the cloud:
+           another device deleted it, so drop it here too. */
+        if (!h || map[id] !== h) { out.push(row); held[id] = true; unsent += 1; }
+      });
+      if (t.key === 'activity') {
+        out.sort(function (a, b) { return (Number(b && b.at) || 0) - (Number(a && a.at) || 0); });
+      }
+      next[t.key] = out;
+      var nmap = {};
+      out.forEach(function (row) {
+        var id = String(row && row.id != null ? row.id : '');
+        if (!id) return;
+        if (held[id]) { if (map[id] != null) nmap[id] = map[id]; return; }
+        nmap[id] = cloudRowHash(t, row);
+      });
+      newSync[t.table] = nmap;
+    });
+
+    /* settings and document counters travel in the app_settings row; keep the
+       local copy while this device has an unsent settings change */
+    var settingsHash = '';
+    try { settingsHash = cloudHash(JSON.stringify(cloudSettingRow())); } catch (e) {}
+    var settingsPending = !failed.app_settings && !!settingsHash && (sync.app_settings || {}).main !== settingsHash;
+    var useCloudSettings = !failed.app_settings && !settingsPending && !!payload.settings;
+    next.settings = Object.assign({}, db.settings, useCloudSettings ? payload.settings : {});
+    ['counter', 'ecounter', 'tcounter', 'pcounter', 'rcounter', 'ccomp'].forEach(function (k) {
+      var localV = Number(db[k]) || 0;
+      var cloudV = useCloudSettings ? (Number(cnt[k]) || 0) : 0;
+      /* never go backwards: a smaller counter would hand out a number twice */
+      next[k] = Math.max(localV, cloudV);
+    });
+    /* collections that the cloud does not carry stay exactly as they are */
+    next.cats = db.cats;
+    next.branchArchive = db.branchArchive;
+
+    db = S.importData(next);
     syncSession();
     cloudEnsureUniqueNos();
     db.settings.cloud = keep;
     S.save();
-    try { localStorage.removeItem(CLOUD_SYNC_KEY); } catch (e) {}
-    try {
-      var sync = {};
-      cloudPlan().forEach(function (p) {
-        var map = {};
-        p.rows.forEach(function (r) { map[r.id] = cloudHash(JSON.stringify(r)); });
-        sync[p.t.table] = map;
-      });
-      cloudSaveSync(sync);
-    } catch (e) {}
-    return db;
+
+    if (useCloudSettings) {
+      try { newSync.app_settings = { main: cloudHash(JSON.stringify(cloudSettingRow())) }; } catch (e) {}
+    }
+    if (!newSync.app_settings) newSync.app_settings = sync.app_settings || {};
+    cloudSaveSync(newSync);
+    return { added: added, updated: updated, unsent: unsent, db: db };
   }
 
   function cloudPull(silent) {
     if (!cloudReady()) return Promise.resolve(false);
     cloudSetStatus('busy', 'Downloading the cloud copy…');
-    return cloudFetchCopy().then(function (fetched) {
-      cloudApplyCopy(fetched);
-      ui.branch = startBranchId();
+    /* strict: a table that cannot be read aborts the pull instead of showing
+       an empty list as if the bills had been deleted */
+    return cloudFetchCopy({ strict: true }).then(function (fetched) {
+      var res = cloudApplyCopy(fetched);
+      /* stay on the branch this person is looking at, as long as it exists */
+      if (!ui.branch || !S.branchById(ui.branch)) ui.branch = startBranchId();
       /* do not wipe a bill the staff is still typing into */
       if (!ui.bill || !(ui.bill.lines || []).length) newBill();
       render();
-      cloudSetStatus('ok', 'Loaded the cloud copy');
+      var bits = [];
+      if (res.added) bits.push(res.added + ' new');
+      if (res.updated) bits.push(res.updated + ' updated');
+      cloudSetStatus('ok', bits.length ? 'Loaded the cloud copy — ' + bits.join(', ') : 'Loaded the cloud copy');
       if (!silent) toast('Cloud copy loaded');
       return true;
     }).catch(function (e) {
@@ -1297,7 +1484,7 @@
     return cloudReq('app_settings?select=id&limit=1').then(function (rows) {
       if (!rows || !rows.length) { cloudSetStatus('ok', 'Connected — nothing saved in the cloud yet'); return false; }
       cloudSetStatus('busy', 'Restoring your saved data…');
-      return cloudFetchCopy().then(function (fetched) {
+      return cloudFetchCopy({ strict: true }).then(function (fetched) {
         cloudApplyCopy(fetched);
         cloudSetStatus('ok', 'Your saved data was restored from the cloud');
         return true;
@@ -1324,12 +1511,16 @@
     if (c.auto === false) return Promise.resolve(false);
     if (cloudLocalIsFresh()) return cloudAutoRestore();
     if (netState().online === false) return Promise.resolve(false);
+    /* Always look at the cloud on a refresh: it is the shop's shared copy.
+       cloudApplyCopy merges, so anything changed here and not uploaded yet is
+       kept and sent — a pull can no longer hide a bill made a moment ago. */
     var pending = netPendingCount();
     var first = pending > 0 ? cloudPush(true) : Promise.resolve(true);
     return first.then(function (ok) {
-      /* never overwrite local work with the cloud copy when the upload failed */
-      if (!ok) return false;
-      return cloudPull(true).then(function () { return false; });
+      return cloudPull(true).then(function (pulled) {
+        if (!ok && pulled) cloudSetStatus('error', cloudConf().lastError || 'Some records are still waiting to be uploaded');
+        return false;
+      });
     }).catch(function () { return false; });
   }
 
@@ -12591,8 +12782,15 @@
       var cshop = String(data.shop || '').trim();
       if (!curl || !ckey || !cshop) return toast('Fill the project URL, the anon key and a shop code');
       if (!/^https?:\/\//i.test(curl)) return toast('The project URL should start with https://');
+      var changedTarget = (String(cc.url || '') !== curl) || (String(cc.key || '') !== ckey) || (String(cc.shop || '') !== cshop);
       cc.url = curl; cc.key = ckey; cc.shop = cshop; cc.auto = !!data.auto;
       db.settings.cloud = cc;
+      if (changedTarget) {
+        /* a different project (or shop code) knows nothing yet: treat every
+           local record as unsent, so a pull cannot mistake it for something
+           deleted here and drop it */
+        try { localStorage.removeItem(CLOUD_SYNC_KEY); } catch (e) {}
+      }
       S.save();
       render();
       toast('Saved');
@@ -13161,8 +13359,11 @@
       netApply(false);
     });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) netTick({ quiet: true });
+      if (!document.hidden) return netTick({ quiet: true });
+      /* the phone is leaving the app: send anything still waiting now */
+      flushCloud();
     });
+    window.addEventListener('pagehide', flushCloud);
     netStart();
 
     document.addEventListener('click', function (e) {

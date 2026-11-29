@@ -8,7 +8,7 @@ change something. Read this before touching code.
 > Everything below was read from the source in this repository (app version **v168**). Line
 > numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
 > before editing. (v162 added the connection watchdog in §9.1; v163 added physical stock count in
-> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically; v168 added the month-over-month sales/profit trend chart under that card; v170 lets every staff member choose their own dashboard sections and summary-card numbers — Settings → **My dashboard** (or the dashboard ⋮ menu), stored per staff in `staff.dash` and merged over `settings.dashboard`; v171 puts a colour **Income vs expenses** column chart at the top of the Expenses page with a 3M / 6M / 12M range filter plus a **Custom** range (any month of any year via month + year selects, up to 36 months) and tap-to-show amounts on the columns; v174 adds a **Delivery** entry to each invoice row's ⋮ menu — a bottom sheet with a *Product delivered* tick, a GPS pin from the phone (`geo {lat,lng,acc,at,byName,label}`, no geocoding service or CSP change), an *Open in Maps* link and **Share location on WhatsApp**; v175 adds **live updates** — a Supabase Realtime websocket per device, so a bill saved on another phone appears without a reload, and the Cloud card shows a *Live* badge; v176 keeps several staff and branches straight while live — an account switched off or deleted on another phone is signed out here at once, and a branch that is no longer visible falls back to one this person can see; v177 publishes the tables with one plain `alter publication supabase_realtime set table …` statement, because the Supabase SQL editor rejects the `do $$ … foreach … $$` block that v175 shipped; v178 shows the live state as one word in the header — **Live** or **Offline**, dot removed.)
+> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically; v168 added the month-over-month sales/profit trend chart under that card; v170 lets every staff member choose their own dashboard sections and summary-card numbers — Settings → **My dashboard** (or the dashboard ⋮ menu), stored per staff in `staff.dash` and merged over `settings.dashboard`; v171 puts a colour **Income vs expenses** column chart at the top of the Expenses page with a 3M / 6M / 12M range filter plus a **Custom** range (any month of any year via month + year selects, up to 36 months) and tap-to-show amounts on the columns; v174 adds a **Delivery** entry to each invoice row's ⋮ menu — a bottom sheet with a *Product delivered* tick, a GPS pin from the phone (`geo {lat,lng,acc,at,byName,label}`, no geocoding service or CSP change), an *Open in Maps* link and **Share location on WhatsApp**; v175 adds **live updates** — a Supabase Realtime websocket per device, so a bill saved on another phone appears without a reload, and the Cloud card shows a *Live* badge; v176 keeps several staff and branches straight while live — an account switched off or deleted on another phone is signed out here at once, and a branch that is no longer visible falls back to one this person can see; v177 publishes the tables with one plain `alter publication supabase_realtime set table …` statement, because the Supabase SQL editor rejects the `do $$ … foreach … $$` block that v175 shipped; v178 shows the live state as one word in the header — **Live** or **Offline**, dot removed; v179 fixes a bill that could vanish a few moments after it was saved: sync now uploads ~300 ms after a save instead of 2500 ms, retries a failed upload on its own, never drops a save that lands mid-upload, keeps going when one table fails, pages the cloud read, and turns the reload pull into a **merge** instead of a replace, so a bill that has not reached Supabase yet can no longer be wiped by a refresh.)
 
 ---
 
@@ -417,14 +417,25 @@ printInvoice(id, style)  ~8846   → injects @page rule + #print markup, window.
 
 ## 9. Cloud sync (Supabase, optional)
 
-Local-first: the app is fully usable with cloud off. When configured, `save()` schedules a
-debounced push (`cloudPush`, 2500 ms) if `cloud.auto`; the connection watchdog (§9.1) also
-retries when the internet comes back.
+Local-first: the app is fully usable with cloud off. When configured, `save()` pushes
+straight away (`cloudSchedule`, 300 ms — only enough to batch the handful of saves one action
+makes) if `cloud.auto`; the connection watchdog (§9.1) and a retry timer (`cloudRetrySoon`:
+5 s, 10 s, 20 s, 40 s, then every minute) catch up after a failure, and `flushCloud()` sends what
+is left when the page is hidden or closed. A save that lands while an upload is running sets
+`cloudWait` and goes out as soon as that upload finishes — it is never dropped.
 - **Every reload syncs by itself.** `cloudAutoSync()` (called from `boot()`) restores the cloud
   copy on a fresh browser, and on a browser that already has data it first pushes changed
-  records, then pulls the cloud copy (`cloudPull(true)`, silent). "Load from cloud" in Settings
-  stays as the manual fallback. Auto sync is skipped when `cloud.auto` is off or offline, and a
-  failed push blocks the pull so local work is never overwritten by an older cloud copy.
+  records, then pulls the cloud copy (`cloudPull(true)`, silent) and redraws, so a refresh always
+  shows the newest shop. "Load from cloud" in Settings stays as the manual fallback. Auto sync is
+  skipped when `cloud.auto` is off or offline.
+- **A pull merges, it never replaces the database** (`cloudApplyCopy`). A bill saved here is in
+  `localStorage` first and reaches Supabase a moment later; the old "download and swap" made such
+  a bill disappear for good when a refresh or catch-up landed in between. Now: a row this device
+  changed and has not uploaded wins and is sent; a row uploaded before and missing from the cloud
+  was deleted on another device and is dropped; a row queued for deletion is not resurrected; a
+  table that could not be read (or reads back completely empty while this device has uploaded
+  rows) is left untouched. Collections the cloud does not carry (`cats`, `branchArchive`) and the
+  document counters (kept at `max(local, cloud)`) survive a pull.
 
 - Config lives in `db.settings.cloud` (`url`, `key`, `shop`, `auto`, `syncedAt`, `lastError`), see
   `cloudConf()` / `cloudReady()` / `cloudConfSave()`; metadata in `localStorage['cloud_sync_v1']`.
@@ -436,11 +447,13 @@ retries when the internet comes back.
   it once in the SQL editor).
 - Rows are scoped by a **shop code** column (the "password" shared by devices) — there are no
   Supabase auth users, so anyone with URL + anon key + shop code can read that shop.
-- Push = upsert by id per table; pull = download and merge; "Check data" verifies tables exist.
-  **`cloudPush` aborts the remaining tables after the first failure** — a missing table (e.g.
-  PostgREST `PGRST205` "Could not find the table 'public.estimates'") stops the rest and is an
-  external-DB problem, not something a code change fixes. Surface `lastError` in the Cloud card
-  instead of failing silently.
+- Push = upsert by id per table, each table's hash map saved as soon as it lands; pull =
+  download and **merge** per table, page by page (`cloudFetchTableRows`, 1000 rows a request —
+  PostgREST's cap would otherwise look like "the older bills were deleted"); "Check data" verifies
+  tables exist. **One failing table no longer blocks the rest** — a missing table (e.g. PostgREST
+  `PGRST205` "Could not find the table 'public.estimates'") used to stop every table after it, so
+  bills never reached the cloud. The first error is kept, surfaced as `lastError` in the Cloud
+  card and retried; it is an external-DB problem, not something a code change fixes.
 - Do not add a table without: an entry in `CLOUD_TABLES`, a matching block in
   `supabase-schema.sql`, and inclusion in the pull/normalise path.
 
@@ -466,8 +479,11 @@ Behaviour rules to keep:
   one toast per offline session (`netOffToasted`). The changes stay queued via the
   `cloud_sync_v1` hash map — there is no separate outbox to drain.
 - `cloudPush()` success always toasts `N change(s) saved to the cloud` (staff must see that
-  the work left the device); failures toast once per distinct message (`cloudErrShown`) and
-  schedule a probe, so a network drop is noticed even if the browser never fires `offline`.
+  the work left the device); failures toast once per distinct message (`cloudErrShown`), schedule
+  a probe so a network drop is noticed even if the browser never fires `offline`, and arm
+  `cloudRetrySoon()`.
+- A response with no body (201/204 from `Prefer: return=minimal`) is not an error: `cloudReq`
+  returns `null` instead of parsing an empty string as JSON.
 - The watchdog only pushes when `cloud.auto` is on and `cloudReady()`; with no Supabase
   config it still shows the dot and the offline/online toasts.
 - Never replace the probe with `navigator.onLine` alone, and never let the probe be answered
@@ -497,7 +513,8 @@ rtPersist/rtQueueRender/rtFlush/rtResyncSoon/rtResync`).
 - `app_settings` changes are applied by `rtResync()`, which reads every table with
   `cloudFetchCopy({strict:true})` (a failed table aborts instead of looking empty) and merges the
   copy with `cloudApplyCopy` — pushing local pending rows first. The same catch-up runs after a
-  reconnect, so events missed while the socket was down are not lost.
+  reconnect, so events missed while the socket was down are not lost. The merge keeps any row
+  saved here that has not been uploaded yet, so a catch-up can no longer hide a bill.
 - **Setup:** the tables must be in Supabase's `supabase_realtime` publication. The last statement
   of `CLOUD_SQL` / `supabase-schema.sql` is a plain
   `alter publication supabase_realtime set table public.…, …;` — deliberately not a
