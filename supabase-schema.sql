@@ -265,3 +265,17 @@ create table if not exists public.stockcounts (
 alter table public.stockcounts enable row level security;
 drop policy if exists "app all" on public.stockcounts;
 create policy "app all" on public.stockcounts for all to anon using (true) with check (true);
+
+-- Live updates: let realtime tell every open device when a row changes.
+-- Re-run this block after upgrading (v175). Tables already in the publication
+-- are skipped, so running the whole file again is safe.
+do $$
+declare tbl text;
+begin
+  foreach tbl in array['app_settings','branches','staff','items','customers','suppliers','invoices','estimates','purchases','sreturns','preturns','transfers','damages','complaints','expenses','staff_ledger','activity','stockcounts'] loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', tbl);
+    exception when duplicate_object then null; when undefined_object then null;
+    end;
+  end loop;
+end $$;

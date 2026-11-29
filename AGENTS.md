@@ -8,7 +8,7 @@ change something. Read this before touching code.
 > Everything below was read from the source in this repository (app version **v168**). Line
 > numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
 > before editing. (v162 added the connection watchdog in §9.1; v163 added physical stock count in
-> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically; v168 added the month-over-month sales/profit trend chart under that card; v170 lets every staff member choose their own dashboard sections and summary-card numbers — Settings → **My dashboard** (or the dashboard ⋮ menu), stored per staff in `staff.dash` and merged over `settings.dashboard`; v171 puts a colour **Income vs expenses** column chart at the top of the Expenses page with a 3M / 6M / 12M range filter plus a **Custom** range (any month of any year via month + year selects, up to 36 months) and tap-to-show amounts on the columns; v174 adds a **Delivery** entry to each invoice row's ⋮ menu — a bottom sheet with a *Product delivered* tick, a GPS pin from the phone (`geo {lat,lng,acc,at,byName,label}`, no geocoding service or CSP change), an *Open in Maps* link and **Share location on WhatsApp**.)
+> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically; v168 added the month-over-month sales/profit trend chart under that card; v170 lets every staff member choose their own dashboard sections and summary-card numbers — Settings → **My dashboard** (or the dashboard ⋮ menu), stored per staff in `staff.dash` and merged over `settings.dashboard`; v171 puts a colour **Income vs expenses** column chart at the top of the Expenses page with a 3M / 6M / 12M range filter plus a **Custom** range (any month of any year via month + year selects, up to 36 months) and tap-to-show amounts on the columns; v174 adds a **Delivery** entry to each invoice row's ⋮ menu — a bottom sheet with a *Product delivered* tick, a GPS pin from the phone (`geo {lat,lng,acc,at,byName,label}`, no geocoding service or CSP change), an *Open in Maps* link and **Share location on WhatsApp**; v175 adds **live updates** — a Supabase Realtime websocket per device, so a bill saved on another phone appears without a reload, and the Cloud card shows a *Live* badge.)
 
 ---
 
@@ -49,7 +49,7 @@ authorisation — **all permission checks are client-side conveniences, not secu
 | `sw.js` | ~64 | Service worker: caches the app shell by `VERSION`, network-first online, cache fallback offline. |
 | `manifest.json` | — | PWA manifest (standalone, portrait, icons). |
 | `supabase-schema.sql` | — | SQL the owner pastes into Supabase once (tables used by cloud sync). |
-| `qrcode.min.js`, `jspdf.umd.min.js`, `html2canvas.min.js` | — | Vendored libs (no CDN, CSP forbids it). |
+| `qrcode.min.js`, `jspdf.umd.min.js`, `html2canvas.min.js`, `supabase.min.js` | — | Vendored libs (no CDN, CSP forbids it). `supabase.min.js` is `@supabase/supabase-js` v2 UMD, used only for the live-update websocket (§9.2). |
 | icons `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | — | PWA icons. |
 
 **Run it:** any static file server at the repo root, e.g.
@@ -475,6 +475,34 @@ Behaviour rules to keep:
 
 ---
 
+### 9.2 Live updates (Realtime, v175)
+
+`supabase.min.js` (vendored supabase-js v2 UMD) keeps one websocket per open device so
+row changes arrive without a reload, a save or the 20 s watchdog poll. The code sits right
+after `cloudAutoSync()` in app.js (`RT_CHANNEL`, `rt`, `rtStart/rtStop/rtPaint/rtIncoming/
+rtPersist/rtQueueRender/rtFlush/rtResyncSoon/rtResync`).
+
+- `rtStart()` runs at the end of `boot()`, when the Cloud form is saved, and when the internet
+  comes back (`netApply`). It follows the **Sync automatically** switch; with auto off the
+  channel is closed. One channel subscribes `postgres_changes` (`event: '*'`, `schema: 'public'`)
+  for every table in `CLOUD_TABLES` plus `app_settings`.
+- **Echo suppression:** an incoming row is merged into `db` and its hash is written into the
+  `cloud_sync_v1` map that `cloudPlan()` compares against, so the row is never pushed back.
+  A locally saved-but-not-yet-uploaded row wins over an incoming copy (the cashier's bill is
+  never replaced under them).
+- **Redraw:** `rtQueueRender` batches for 400 ms, then `render()` — which already preserves
+  focus, caret and scroll. A queued redraw waits while `<dialog id="modal">` is open, and one
+  toast per ~6 s (`Updated from another device`) tells staff the screen moved by itself.
+- `app_settings` changes are applied by `rtResync()`, which reads every table with
+  `cloudFetchCopy({strict:true})` (a failed table aborts instead of looking empty) and merges the
+  copy with `cloudApplyCopy` — pushing local pending rows first. The same catch-up runs after a
+  reconnect, so events missed while the socket was down are not lost.
+- **Setup:** the tables must be in Supabase's `supabase_realtime` publication. The `do $$ … $$`
+  block at the end of `CLOUD_SQL` / `supabase-schema.sql` adds them (idempotent); the owner must
+  re-run the setup SQL once after upgrading. The Cloud card's `#rtStatus` row shows Live /
+  Connecting / Reconnecting / Off, with the realtime error message when a table is missing.
+- **CSP:** `index.html` allows `wss://*.supabase.co` (an `https://` source does not cover `wss:`).
+
 ## 10. Theme and styling
 
 - `<html data-theme="light|dark" data-color="red|…">`; `applyTheme(mode, color)` (app.js) sets the
@@ -575,5 +603,5 @@ Behaviour rules to keep:
   implemented.
 - Purchase approvals use role, not a separate workflow engine: non-owner submissions wait for the
   owner, and restricted users see status but not amounts.
-- Cloud sync is a mirror, not realtime collaboration: conflicts resolve last-write-wins per row.
+- Cloud sync is a mirror, not collaborative editing: conflicts resolve last-write-wins per row (a locally saved record that has not been uploaded yet is kept over the incoming copy).
 - The app is phone-first; wide layouts reuse the same markup with CSS only.

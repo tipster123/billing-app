@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v174';
+  var APP_VERSION = 'v175';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -667,6 +667,34 @@
     "drop policy if exists \"app all\" on public.complaints;",
     "create policy \"app all\" on public.complaints for all to anon using (true) with check (true);",
     "",
+    "create table if not exists public.stockcounts (",
+    "  id text primary key,",
+    "  date text,",
+    "  branch_id text,",
+    "  staff_id text,",
+    "  status text,",
+    "  pending_items integer,",
+    "  data jsonb not null,",
+    "  updated_at timestamptz not null default now()",
+    ");",
+    "alter table public.stockcounts enable row level security;",
+    "drop policy if exists \"app all\" on public.stockcounts;",
+    "create policy \"app all\" on public.stockcounts for all to anon using (true) with check (true);",
+    "",
+    "-- Live updates: let realtime tell every open device when a row changes.",
+    "-- Re-run this block after upgrading: adding the tables here is what turns",
+    "-- live updates on. Already-published tables are skipped.",
+    "do $$",
+    "declare tbl text;",
+    "begin",
+    "  foreach tbl in array['app_settings','branches','staff','items','customers','suppliers','invoices','estimates','purchases','sreturns','preturns','transfers','damages','complaints','expenses','staff_ledger','activity','stockcounts'] loop",
+    "    begin",
+    "      execute format('alter publication supabase_realtime add table public.%I', tbl);",
+    "    exception when duplicate_object then null; when undefined_object then null;",
+    "    end;",
+    "  end loop;",
+    "end $$;",
+    "",
   ].join('\n');
 
   var cloudBusy = false, cloudTimer = null;
@@ -824,6 +852,9 @@
     }
     netPaint('on');
     netOffToasted = false;
+    /* the live socket usually dies with the connection: open it again and
+       read whatever changed on the other devices while this one was offline */
+    if (!first && !before) { rtStart(); rtResyncSoon(2500); }
     if (!first && before) {
       if (opts.manual) {
         var waiting = netPendingCount();
@@ -1150,12 +1181,17 @@
     }).then(function (r) { cloudBusy = false; return r; });
   }
 
-  /* read every table in one go; returns the raw rows plus the settings row */
-  function cloudFetchCopy() {
+  /* read every table in one go; returns the raw rows plus the settings row.
+     strict: a table that cannot be read fails the whole copy instead of
+     looking empty — a background catch-up must never wipe local rows */
+  function cloudFetchCopy(opts) {
     return Promise.all(cloudAllTables().map(function (t) {
       return cloudReq(t.table + '?select=*').then(function (rows) {
         return { t: t, rows: rows || [] };
-      }).catch(function () { return { t: t, rows: [] }; });
+      }).catch(function (e) {
+        if (opts && opts.strict) throw e;
+        return { t: t, rows: [] };
+      });
     })).then(function (sets) {
       var fresh = {}, settingsRow = null;
       sets.forEach(function (set) {
@@ -1288,6 +1324,316 @@
       if (!ok) return false;
       return cloudPull(true).then(function () { return false; });
     }).catch(function () { return false; });
+  }
+
+  /* ---------------------------------------- live updates (Supabase Realtime)
+
+     The cloud copy used to move only on save (push), on reload (pull) or when
+     the watchdog noticed the internet. Realtime closes that gap: every open
+     device keeps a websocket to the project and is told about each row that
+     changes, so a bill saved on the counter phone appears on the owner's phone
+     without a reload and without waiting for the 20 s watchdog.
+
+     Two rules keep this safe in a billing app:
+     • an incoming row is written into `db` and its hash is stored in the
+       cloud_sync_v1 map — the exact map cloudPlan() compares against — so the
+       row is never queued for upload again and the push scheduler cannot echo
+       it back to the other device (no ping-pong);
+     • the screen is redrawn only when a row really differs from the copy here,
+       and render() already keeps the focus, caret and scroll position, so
+       typing is not interrupted.
+
+     Events missed while the socket was down are caught up by rtResync(), which
+     reads the tables once and merges the copy. Live updates follow the "Sync
+     automatically" switch and need the setup SQL to have added the tables to
+     Supabase's realtime publication. */
+  var RT_CHANNEL = 'billing-live';
+  var rt = {
+    client: null, channel: null, key: '', state: 'off', lastError: '',
+    at: 0, changed: 0, renderTimer: null, resyncTimer: null, reviveTimer: null, toastAt: 0
+  };
+
+  function rtSupported() {
+    return typeof supabase !== 'undefined' && supabase && typeof supabase.createClient === 'function';
+  }
+
+  function rtWanted() {
+    if (!cloudReady() || !rtSupported()) return false;
+    return cloudConf().auto !== false;
+  }
+
+  function rtTargetKey() {
+    var c = cloudConf();
+    return [String(c.url || '').trim(), String(c.key || '').trim(), String(c.shop || '').trim()].join('|');
+  }
+
+  function rtStatusHTML() {
+    if (!cloudReady()) return '';
+    var s = rt.state, badge, title, hint;
+    if (s === 'live') {
+      badge = '<span class="badge ok">Live</span>';
+      title = 'Live updates are on';
+      hint = 'A bill, item or payment saved on another device appears here by itself.';
+    } else if (s === 'connecting') {
+      badge = '<span class="badge warn">Connecting</span>';
+      title = 'Opening the live connection…';
+      hint = 'Changes are still saved on this device and uploaded as usual.';
+    } else if (s === 'retry') {
+      badge = '<span class="badge warn">Reconnecting</span>';
+      title = 'Live updates are reconnecting';
+      hint = 'Nothing is lost — changes made now go up when the connection is back.';
+    } else if (s === 'error') {
+      badge = '<span class="badge bad">Off</span>';
+      title = 'Live updates are not running';
+      hint = 'Re-run the setup SQL in Supabase once — it switches realtime on for the tables. If it stays off, check the internet.' + (rt.lastError ? ' (' + String(rt.lastError).slice(0, 160) + ')' : '');
+    } else if (s === 'unsupported') {
+      badge = '<span class="badge bad">Off</span>';
+      title = 'Live updates are not available in this browser';
+      hint = 'Sync still works when you save, reload or press Upload now.';
+    } else {
+      badge = '<span class="badge">Off</span>';
+      title = 'Live updates are off';
+      hint = 'Tick “Sync automatically after every change” to see changes from another device without reloading.';
+    }
+    return '<div class="dash-row rep-row"><span class="grow"><b>' + esc(title) + '</b><span class="sub">' +
+      esc(hint) + '</span></span><span class="val">' + badge + '</span></div>';
+  }
+
+  function rtPaint() {
+    var el = document.getElementById('rtStatus');
+    if (el) el.innerHTML = rtStatusHTML();
+  }
+
+  function rtStop() {
+    clearTimeout(rt.renderTimer); rt.renderTimer = null;
+    clearTimeout(rt.resyncTimer); rt.resyncTimer = null;
+    clearTimeout(rt.reviveTimer); rt.reviveTimer = null;
+    rt.changed = 0;
+    var client = rt.client, ch = rt.channel;
+    rt.client = null; rt.channel = null; rt.key = '';
+    rt.state = 'off'; rt.at = 0;
+    if (client && ch) {
+      try {
+        var p = client.removeChannel(ch);
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    }
+  }
+
+  /* open (or re-open) the websocket for the configured project. Called from
+     boot, after the Cloud settings form is saved, when the internet comes
+     back, and when the cloud copy is applied. */
+  function rtStart() {
+    if (!rtWanted()) {
+      if (rt.channel) rtStop();
+      if (rt.state !== 'unsupported') rt.state = 'off';
+      rtPaint();
+      return;
+    }
+    var key = rtTargetKey();
+    if (rt.channel && rt.key === key) return;   /* already live on this project */
+    rtStop();
+    var c = cloudConf();
+    var client = null;
+    try {
+      client = supabase.createClient(String(c.url || '').trim().replace(/\/+$/, ''), c.key, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        realtime: { params: { eventsPerSecond: 10 } }
+      });
+    } catch (e) {
+      rt.state = 'error';
+      rt.lastError = String((e && e.message) || e);
+      rtPaint();
+      return;
+    }
+    rt.client = client;
+    rt.key = key;
+    rt.state = 'connecting';
+    var ch = client.channel(RT_CHANNEL);
+    cloudAllTables().forEach(function (t) {
+      try {
+        ch.on('postgres_changes', { event: '*', schema: 'public', table: t.table }, function (msg) {
+          rtIncoming(t, msg);
+        });
+      } catch (e) {}
+    });
+    try {
+      ch.on('system', {}, function (msg) {
+        if (!msg || msg.status !== 'error') return;
+        rt.state = 'error';
+        rt.lastError = String(msg.message || '');
+        rtPaint();
+      });
+    } catch (e) {}
+    try {
+      ch.subscribe(function (status, err) {
+        if (err) rt.lastError = String((err && err.message) || err);
+        if (status === 'SUBSCRIBED') {
+          var again = rt.at > 0;
+          rt.state = 'live';
+          rt.at = Date.now();
+          rt.lastError = '';
+          rtPaint();
+          /* first join: boot's pull already has everything. Any later join
+             means events were missed while the socket was down. */
+          if (again) rtResyncSoon(1200);
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          /* the client re-joins by itself; show the reason if it is a setup
+             problem (a table that is not in the realtime publication) */
+          rt.state = rt.lastError ? 'error' : 'retry';
+          rtPaint();
+        } else if (status === 'CLOSED') {
+          rt.state = 'off';
+          rtPaint();
+          /* a closed channel is not always re-joined by the client: build a
+             fresh one, unless the staff switched live updates off meanwhile */
+          clearTimeout(rt.reviveTimer);
+          rt.reviveTimer = setTimeout(function () {
+            rt.reviveTimer = null;
+            if (rt.state !== 'off' || !rtWanted()) return;
+            rt.key = '';
+            rtStart();
+          }, 5000);
+        }
+      });
+    } catch (e) {
+      rt.state = 'error';
+      rt.lastError = String((e && e.message) || e);
+    }
+    rt.channel = ch;
+    rtPaint();
+  }
+
+  /* save a merged copy without asking for an upload — the row came from the
+     cloud, so sending it back would only bounce between devices */
+  function rtPersist() {
+    costMapCache = null;
+    try { S.save(); } catch (e) {}
+  }
+
+  function rtQueueRender(n) {
+    rt.changed += Math.max(1, Number(n) || 1);
+    if (rt.renderTimer) return;
+    rt.renderTimer = setTimeout(rtFlush, 400);
+  }
+
+  function rtFlush() {
+    rt.renderTimer = null;
+    if (!rt.changed) return;
+    if (!S.currentStaff()) { rt.changed = 0; return; }
+    var dlg = document.getElementById('modal');
+    if (dlg && (dlg.open || dlg.hasAttribute('open'))) {
+      /* a sheet is open: draw once it is closed, so a half-filled form is not
+         rebuilt under the staff member's hands */
+      rt.renderTimer = setTimeout(rtFlush, 1200);
+      return;
+    }
+    var n = rt.changed;
+    rt.changed = 0;
+    render();
+    var now = Date.now();
+    if (now - rt.toastAt > 6000) {
+      rt.toastAt = now;
+      toast(n === 1 ? 'Updated from another device' : n + ' changes from another device');
+    }
+  }
+
+  /* one websocket message: INSERT / UPDATE / DELETE for one table */
+  function rtIncoming(t, msg) {
+    if (!msg || !msg.eventType) return;
+
+    /* the settings row carries tax, numbering, printing and the shop look, so
+       a change from another device is applied by reloading the cloud copy.
+       Our own upload of it is recognised by its hash and ignored. */
+    if (t.single) {
+      if (!msg.new || !msg.new.data) return;
+      var mine = '';
+      try { mine = cloudHash(JSON.stringify(cloudSettingRow())); } catch (e) {}
+      var prev = (cloudLoadSync()[t.table] || {})['main'];
+      if (mine && prev === mine) return;
+      rtResyncSoon(700);
+      return;
+    }
+
+    if (!Array.isArray(db[t.key])) db[t.key] = [];
+    var list = db[t.key];
+    var sync = cloudLoadSync();
+    var map = sync[t.table] || (sync[t.table] = {});
+    var changed = 0;
+
+    if (msg.eventType === 'DELETE') {
+      var gone = (msg.old && (msg.old.id != null ? msg.old.id : (msg.old.data && msg.old.data.id))) || '';
+      gone = String(gone || '');
+      if (!gone) return;
+      for (var i = 0; i < list.length; i++) {
+        if (String(list[i] && list[i].id) === gone) { list.splice(i, 1); changed = 1; break; }
+      }
+      delete map[gone];
+    } else {
+      var row = msg.new || {};
+      var data = row.data || row;
+      var id = String((data && data.id) || row.id || '');
+      if (!id) return;
+      var at = -1;
+      for (var j = 0; j < list.length; j++) {
+        if (String(list[j] && list[j].id) === id) { at = j; break; }
+      }
+      /* a record saved here but not uploaded yet wins over the cloud copy:
+         the cashier's just-typed bill must never disappear under them. The
+         queued push sends it in a moment and the other device follows. */
+      var waiting = false;
+      if (at >= 0) {
+        try {
+          waiting = !!map[id] && map[id] !== cloudHash(JSON.stringify(t.row(list[at])));
+        } catch (e) {}
+      }
+      if (waiting) return;
+      if (at >= 0 && JSON.stringify(list[at]) === JSON.stringify(data)) {
+        /* this device's own upload coming back — remember the hash, no redraw */
+      } else if (at >= 0) {
+        list[at] = data;
+        changed = 1;
+      } else {
+        list.push(data);
+        changed = 1;
+      }
+      try { map[id] = cloudHash(JSON.stringify(t.row(data))); } catch (e) {}
+    }
+
+    cloudSaveSync(sync);
+    if (!changed) return;
+    rtPersist();
+    rtQueueRender(1);
+  }
+
+  function rtResyncSoon(delay) {
+    clearTimeout(rt.resyncTimer);
+    rt.resyncTimer = setTimeout(function () {
+      rt.resyncTimer = null;
+      rtResync();
+    }, delay || 900);
+  }
+
+  /* read the tables once and merge the copy: used after a dropped socket and
+     when the settings row changed elsewhere. Local work is pushed first, so a
+     catch-up never throws away something typed here. */
+  function rtResync() {
+    if (!cloudReady() || netState().online === false) return Promise.resolve(false);
+    if (cloudBusy) { rtResyncSoon(1500); return Promise.resolve(false); }
+    if (netPendingCount() > 0) {
+      return cloudPush(true).then(function (ok) { return ok ? rtResync() : false; });
+    }
+    cloudSetStatus('busy', 'Catching up with the cloud…');
+    return cloudFetchCopy({ strict: true }).then(function (fetched) {
+      cloudApplyCopy(fetched);
+      if (!ui.branch || !S.branchById(ui.branch)) ui.branch = startBranchId();
+      cloudSetStatus('ok', 'Caught up with the cloud');
+      rtQueueRender(1);
+      return true;
+    }).catch(function (e) {
+      cloudSetStatus('error', String((e && e.message) || e));
+      return false;
+    });
   }
 
   /* ---- core screen plumbing restored ---- */
@@ -7742,6 +8088,7 @@
         <div class="card"><h3>Cloud sync</h3>
           <div class="sub" style="margin-bottom:10px">Keep a copy of this shop in Supabase. Your device still works offline; changes go up when there is internet, and another phone can load the same shop.</div>
           <div id="cloudStatus" style="margin-bottom:12px">${cloudStatusHTML()}</div>
+          <div id="rtStatus" style="margin-bottom:12px">${rtStatusHTML()}</div>
           <form data-form="cloud">
             <div class="field"><label>Project URL</label>
               <input class="inp" name="url" value="${esc(cc.url || 'https://rkdrivwtycggzoojydzf.supabase.co')}" placeholder="https://your-project.supabase.co" autocomplete="off" spellcheck="false"></div>
@@ -12216,6 +12563,7 @@
       S.save();
       render();
       toast('Saved');
+      rtStart();
       if (cloudReady()) { cloudSetStatus('busy', 'Testing the connection…'); cloudPush(false); }
       return;
     }
@@ -12942,6 +13290,10 @@
         toast('Your saved data was restored from the cloud');
       }
     });
+
+    /* keep a live connection open for the rest of the session, so changes
+       made on other devices arrive without a reload */
+    rtStart();
   }
 
   /* Offline support: the whole app is saved on this device, so it opens without internet. */
