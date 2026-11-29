@@ -262,7 +262,9 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
   transition:background .16s var(--ease),color .16s var(--ease)}
 .seg button:hover{color:var(--text);background:color-mix(in srgb,var(--brand) 8%, transparent)}
 .seg button.on{background:var(--brand);color:#fff;box-shadow:var(--shadow-xs)}
-html[data-theme="dark"] .seg button.on{color:#0a0f19}
+/* the selected tab sits on --surface (see the .seg rules below and in redesign.css),
+   so dark mode needs light text and a tinted fill — a near-black label was invisible */
+html[data-theme="dark"] .seg button.on{background:var(--brand-soft);color:var(--text);box-shadow:none}
 
 /* ---------- business logo ---------- */
 .logo-edit{display:flex;gap:14px;align-items:flex-start}
