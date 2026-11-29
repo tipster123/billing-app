@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v171';
+  var APP_VERSION = 'v172';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -24,7 +24,7 @@
     inv: { status: 'all', page: 1, per: 12 },
     rep: { from: '', to: '' }, repMore: {}, bill: null, transfer: null,
     settingsTab: 'company', scCharges: null, scTerms: null, scFields: null, pdf: null, previewStyle: '',
-    expLink: { q: '', ids: [] }, expChart: 6,
+    expLink: { q: '', ids: [] }, expChart: 6, expCustom: null, ecPick: '',
     bin: { q: '', kind: 'all', sort: 'new' },
     net: { online: true, at: 0 }
   };
@@ -6987,14 +6987,45 @@
      total per month; expenses use the recorded amount (paid + outstanding),
      the same figures the page summary reports. */
   var EC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  function expMonthly(n) {
-    var rows = [], now = new Date(), k, d, key;
-    for (k = n - 1; k >= 0; k--) {
-      d = new Date(now.getFullYear(), now.getMonth() - k, 1);
-      rows.push({
-        key: d.getFullYear() + '-' + (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1),
-        y: d.getFullYear(), m: d.getMonth(), income: 0, expense: 0
-      });
+  function expMonthKey(d) {
+    return d.getFullYear() + '-' + (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1);
+  }
+  function expParseMonth(key) {
+    var m = /^(\d{4})-(\d{1,2})$/.exec(String(key || ''));
+    if (!m) return null;
+    var mo = Number(m[2]) - 1;
+    if (mo < 0 || mo > 11) return null;
+    return new Date(Number(m[1]), mo, 1);
+  }
+  function expLabel(key) {
+    var d = expParseMonth(key);
+    return d ? EC_MONTHS[d.getMonth()] + ' ' + d.getFullYear() : '';
+  }
+  /* The range the chart draws: the last 3/6/12 months, or the custom range the
+     user picked (any month of any year, e.g. Nov 2025 -> Nov 2026). */
+  function expRangeFor(mode) {
+    if (mode === 'custom') {
+      var c = ui.expCustom || {}, from = expParseMonth(c.from), to = expParseMonth(c.to);
+      if (from && to) {
+        if (from > to) { var t = from; from = to; to = t; }
+        return { from: expMonthKey(from), to: expMonthKey(to), custom: true };
+      }
+    }
+    var n = Number(mode);
+    if (n !== 3 && n !== 6 && n !== 12) n = 6;
+    var now = new Date();
+    return {
+      from: expMonthKey(new Date(now.getFullYear(), now.getMonth() - (n - 1), 1)),
+      to: expMonthKey(now), custom: false
+    };
+  }
+  function expMonthly(fromKey, toKey) {
+    var from = expParseMonth(fromKey), to = expParseMonth(toKey), rows = [], d, t;
+    if (!from || !to) return rows;
+    if (from > to) { t = from; from = to; to = t; }
+    /* cap the span so the columns stay readable (3 years) */
+    for (d = from; d <= to && rows.length < 36; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      rows.push({ key: expMonthKey(d), y: d.getFullYear(), m: d.getMonth(), income: 0, expense: 0 });
     }
     var map = {};
     rows.forEach(function (r) { map[r.key] = r; });
@@ -7009,7 +7040,7 @@
     rows.forEach(function (r) { r.income = r2(r.income); r.expense = r2(r.expense); });
     return rows;
   }
-  function expBarsSVG(rows) {
+  function expBarsSVG(rows, pick) {
     var W = 640, H = 200, padX = 10, padT = 12, padB = 8;
     var innerW = W - padX * 2, innerH = H - padT - padB, base = padT + innerH;
     var hi = 1;
@@ -7023,19 +7054,26 @@
       var gy = (padT + f * innerH).toFixed(1);
       grid += '<line class="ec-grid" x1="' + padX + '" y1="' + gy + '" x2="' + (W - padX) + '" y2="' + gy + '" vector-effect="non-scaling-stroke"/>';
     });
-    var bars = '';
+    var hits = '', bars = '';
     rows.forEach(function (r, i) {
       var cx = padX + slot * i + slot / 2;
       var label = EC_MONTHS[r.m] + ' ' + r.y;
+      var sel = pick === r.key;
       var hIn = (r.income / hi) * innerH, hEx = (r.expense / hi) * innerH;
+      /* a full-height invisible hit area makes every column easy to tap */
+      hits += '<rect class="ec-hit" x="' + (padX + slot * i).toFixed(1) + '" y="' + padT +
+        '" width="' + slot.toFixed(1) + '" height="' + innerH +
+        '" data-act="ec-pick" data-id="' + r.key + '"><title>' + esc(label) + '</title></rect>';
       if (hIn > 0.5) {
-        bars += '<rect class="ec-bar-in" x="' + (cx - gap / 2 - bw).toFixed(1) + '" y="' + (base - hIn).toFixed(1) +
-          '" width="' + bw.toFixed(1) + '" height="' + hIn.toFixed(1) + '" rx="' + Math.min(4, bw / 2).toFixed(1) + '" fill="url(#ecIn)">' +
+        bars += '<rect class="ec-bar-in' + (sel ? ' ec-sel' : '') + '" data-act="ec-pick" data-id="' + r.key + '" x="' + (cx - gap / 2 - bw).toFixed(1) +
+          '" y="' + (base - hIn).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hIn.toFixed(1) +
+          '" rx="' + Math.min(4, bw / 2).toFixed(1) + '" fill="url(#ecIn)">' +
           '<title>' + esc(label) + ' income ' + esc(money(r.income)) + '</title></rect>';
       }
       if (hEx > 0.5) {
-        bars += '<rect class="ec-bar-out" x="' + (cx + gap / 2).toFixed(1) + '" y="' + (base - hEx).toFixed(1) +
-          '" width="' + bw.toFixed(1) + '" height="' + hEx.toFixed(1) + '" rx="' + Math.min(4, bw / 2).toFixed(1) + '" fill="url(#ecOut)">' +
+        bars += '<rect class="ec-bar-out' + (sel ? ' ec-sel' : '') + '" data-act="ec-pick" data-id="' + r.key + '" x="' + (cx + gap / 2).toFixed(1) +
+          '" y="' + (base - hEx).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hEx.toFixed(1) +
+          '" rx="' + Math.min(4, bw / 2).toFixed(1) + '" fill="url(#ecOut)">' +
           '<title>' + esc(label) + ' expenses ' + esc(money(r.expense)) + '</title></rect>';
       }
     });
@@ -7047,39 +7085,87 @@
         '<linearGradient id="ecOut" x1="0" y1="1" x2="0" y2="0">' +
           '<stop offset="0%" stop-color="#f43f5e"/><stop offset="55%" stop-color="#f97316"/><stop offset="100%" stop-color="#fbbf24"/>' +
         '</linearGradient>' +
-      '</defs>' + grid + bars +
+      '</defs>' + grid + hits + bars +
       '<line class="ec-base" x1="' + padX + '" y1="' + base + '" x2="' + (W - padX) + '" y2="' + base + '" vector-effect="non-scaling-stroke"/>' +
     '</svg>';
   }
-  function expChartHTML(months) {
-    var n = Number(months);
-    if (n !== 3 && n !== 6 && n !== 12) n = 6;
-    var rows = expMonthly(n), inc = 0, out = 0, peak = 0;
+  function expYearOptions(fromKey) {
+    var d = expParseMonth(fromKey) || new Date();
+    var y = d.getFullYear(), nowY = new Date().getFullYear();
+    var lo = y, hi = Math.max(y, nowY), out = '', i;
+    branchInvoices().forEach(function (b) { lo = Math.min(lo, Number(String(b.date || '').slice(0, 4)) || lo); });
+    branchExpenses().forEach(function (x) { lo = Math.min(lo, Number(String(x.date || '').slice(0, 4)) || lo); });
+    for (i = lo; i <= hi; i++) out += '<option value="' + i + '"' + (i === y ? ' selected' : '') + '>' + i + '</option>';
+    return out;
+  }
+  function expChartHTML(mode) {
+    var range = expRangeFor(mode);
+    var isCustom = mode === 'custom' || range.custom;
+    var rows = expMonthly(range.from, range.to);
+    var inc = 0, out = 0, peak = 0, picked = null, n = rows.length;
     rows.forEach(function (r) {
       inc += r.income; out += r.expense;
       peak = Math.max(peak, r.income, r.expense);
+      if (r.key === ui.ecPick) picked = r;
     });
     inc = r2(inc); out = r2(out);
     var net = r2(inc - out);
     var tabs = [3, 6, 12].map(function (m) {
-      return '<button type="button" class="dc-tab' + (m === n ? ' on' : '') + '" data-act="exp-chart" data-id="' + m + '">' + m + 'M</button>';
-    }).join('');
+      return '<button type="button" class="dc-tab' + (!isCustom && m === Number(mode) ? ' on' : '') + '" data-act="exp-chart" data-id="' + m + '">' + m + 'M</button>';
+    }).join('') + '<button type="button" class="dc-tab' + (isCustom ? ' on' : '') + '" data-act="exp-chart" data-id="custom">Custom</button>';
+    var sub = isCustom
+      ? expLabel(range.from) + ' \u2013 ' + expLabel(range.to)
+      : 'Last ' + n + ' months';
+    sub += ' \u00b7 ' + esc(branchName(ui.branch));
+    var fromD = expParseMonth(range.from) || new Date();
+    var toD = expParseMonth(range.to) || new Date();
+    var monthOpts = function (sel) {
+      return EC_MONTHS.map(function (m, i) {
+        return '<option value="' + i + '"' + (i === sel ? ' selected' : '') + '>' + m + '</option>';
+      }).join('');
+    };
+    var custom = isCustom
+      ? '<div class="ec-range">' +
+          '<label><span>From</span><span class="ec-mp">' +
+            '<select class="inp" data-change="ec-range" data-k="from-m" aria-label="From month">' + monthOpts(fromD.getMonth()) + '</select>' +
+            '<select class="inp" data-change="ec-range" data-k="from-y" aria-label="From year">' + expYearOptions(range.from) + '</select>' +
+          '</span></label>' +
+          '<label><span>To</span><span class="ec-mp">' +
+            '<select class="inp" data-change="ec-range" data-k="to-m" aria-label="To month">' + monthOpts(toD.getMonth()) + '</select>' +
+            '<select class="inp" data-change="ec-range" data-k="to-y" aria-label="To year">' + expYearOptions(range.to) + '</select>' +
+          '</span></label>' +
+          '<span class="ec-hint">Any month of any year \u2014 Nov 2025 to Nov 2026 compares two years. Up to 36 months.</span>' +
+        '</div>'
+      : '';
     var labels = rows.map(function (r) {
-      return '<span>' + EC_MONTHS[r.m] + (r.m === 0 ? ' \u2019' + String(r.y).slice(2) : '') + '</span>';
+      var yr = isCustom || r.m === 0;
+      return '<span>' + EC_MONTHS[r.m] + (yr ? ' \u2019' + String(r.y).slice(2) : '') + '</span>';
     }).join('');
+    var pickLine = picked
+      ? '<div class="ec-pickline">' +
+          '<b>' + expLabel(picked.key) + '</b>' +
+          '<span class="ec-dot in"></span><span>Income <b>' + money(picked.income) + '</b></span>' +
+          '<span class="ec-dot out"></span><span>Expenses <b>' + money(picked.expense) + '</b></span>' +
+          (can('profit.view') ? '<span>Net <b class="' + (picked.income - picked.expense >= 0 ? 'good' : 'bad') + '">' +
+            money(r2(picked.income - picked.expense)) + '</b></span>' : '') +
+          '<button type="button" class="ec-x-btn" data-act="ec-pick" data-id="' + picked.key + '" aria-label="Clear selection">\u00d7</button>' +
+        '</div>'
+      : '<div class="ec-hintline">Tap a column to see its amount</div>';
     return '<div class="exp-chart">' +
       '<div class="dc-head">' +
         '<div><b class="dc-title">Income vs expenses</b>' +
-          '<span class="dc-sub">Last ' + n + ' months \u00b7 ' + esc(branchName(ui.branch)) + '</span></div>' +
+          '<span class="dc-sub">' + sub + '</span></div>' +
         '<div class="dc-toggle" role="group" aria-label="Months to show">' + tabs + '</div>' +
       '</div>' +
+      custom +
       '<div class="ec-legend">' +
         '<span class="ec-key">Income</span>' +
         '<span class="ec-key out">Expenses</span>' +
         '<span class="dc-scale">Peak ' + money(peak) + '</span>' +
       '</div>' +
-      '<div class="ec-wrap">' + expBarsSVG(rows) + '</div>' +
-      '<div class="ec-x" style="grid-template-columns:repeat(' + n + ',1fr)">' + labels + '</div>' +
+      '<div class="ec-wrap">' + expBarsSVG(rows, ui.ecPick) + '</div>' +
+      '<div class="ec-x" style="grid-template-columns:repeat(' + Math.max(1, n) + ',1fr)">' + labels + '</div>' +
+      pickLine +
       (peak ? '' : '<div class="dc-empty">No bills or expenses in these months yet.</div>') +
       '<div class="ec-foot">' +
         '<div><span>Income</span><b>' + money(inc) + '</b></div>' +
@@ -9993,7 +10079,23 @@
       return render();
     }
     if (action === 'exp-chart') {
-      ui.expChart = Number(id) || 6;
+      if (id === 'custom') {
+        if (!ui.expCustom || !expParseMonth(ui.expCustom.from) || !expParseMonth(ui.expCustom.to)) {
+          var nc = new Date();
+          ui.expCustom = {
+            from: expMonthKey(new Date(nc.getFullYear(), nc.getMonth() - 11, 1)),
+            to: expMonthKey(nc)
+          };
+        }
+        ui.expChart = 'custom';
+      } else {
+        ui.expChart = Number(id) || 6;
+      }
+      ui.ecPick = '';
+      return render();
+    }
+    if (action === 'ec-pick') {
+      ui.ecPick = ui.ecPick === id ? '' : id;
       return render();
     }
     if (action === 'dash-custom') {
@@ -12325,6 +12427,18 @@
     }
     if (kind === 'customer') { ui.bill.customerId = el.value; return; }
     if (kind === 'rep-branch') { ui.rep.branch = el.value || 'all'; return render(); }
+    if (kind === 'ec-range') {
+      var rk = el.getAttribute('data-k') || '';
+      var isFrom = rk.indexOf('from') === 0;
+      var baseD = expParseMonth((ui.expCustom || {})[isFrom ? 'from' : 'to']) || new Date();
+      var rY = baseD.getFullYear(), rM = baseD.getMonth();
+      if (rk.slice(-1) === 'm') rM = Number(el.value) || 0;
+      else rY = Number(el.value) || rY;
+      if (!ui.expCustom) ui.expCustom = {};
+      ui.expCustom[isFrom ? 'from' : 'to'] = rY + '-' + (rM + 1 < 10 ? '0' : '') + (rM + 1);
+      ui.ecPick = '';
+      return render();
+    }
     if (kind === 'f-set') {
       var fv3 = el.getAttribute('data-view'), fk3 = el.getAttribute('data-k');
       if (!fv3 || !fk3) return;
