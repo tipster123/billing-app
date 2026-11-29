@@ -5,10 +5,10 @@ application: every screen, what each screen contains, the permission model, the 
 disk, the invoice/PDF pipeline, cloud sync, theming and the conventions you must follow when you
 change something. Read this before touching code.
 
-> Everything below was read from the source in this repository (app version **v163**). Line
+> Everything below was read from the source in this repository (app version **v164**). Line
 > numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
-> before editing. (v162 added the connection watchdog in §9.1, which moved anchors below the
-> cloud section down by roughly 150 lines; v163 added the physical stock count in §4.1.)
+> before editing. (v162 added the connection watchdog in §9.1; v163 added physical stock count in
+> §4.1; v164 added owner-review stock count requests so staff can count but not apply corrections.)
 
 ---
 
@@ -41,12 +41,12 @@ authorisation — **all permission checks are client-side conveniences, not secu
 
 | File | Lines (v162) | Role |
 | --- | --- | --- |
-| `index.html` | ~119 | App shell: sidebar, topbar, `#view` (all screens mount here), FAB, bottom nav, login card, `<dialog id="modal">`, `#print`, toast. Loads the three libs + `store.js` + `app.js`. |
-| `store.js` | ~848 | `window.Store` (S): schema/defaults, load/save, login/session, permissions, stock helpers, money/date/format helpers, bill maths (`compute`), theme persistence. |
-| `app.js` | ~12040 | `window.App`: all screens, all modals, all actions, PDF/print, cloud sync, the connection watchdog, theme application, event delegation. One big IIFE. |
+| `index.html` | ~121 | App shell: sidebar, topbar, `#view` (all screens mount here), FAB, bottom nav, login card, `<dialog id="modal">`, `#print`, toast. Loads the three libs + `store.js` + `app.js`. |
+| `store.js` | ~855 | `window.Store` (S): schema/defaults, load/save, login/session, permissions, stock helpers, money/date/format helpers, bill maths (`compute`), theme persistence. |
+| `app.js` | ~12280 | `window.App`: all screens, all modals, all actions, PDF/print, cloud sync, the connection watchdog, theme application, event delegation. One big IIFE. |
 | `styles.css` | ~1987 | Base component styles (cards, buttons, lists, bill paper, print rules). |
 | `redesign.css` | ~1950 | Design tokens + the newer visual system, including the **dark theme token block** and broad dark overrides. |
-| `sw.js` | ~90 | Service worker: caches the app shell by `VERSION`, network-first online, cache fallback offline. |
+| `sw.js` | ~64 | Service worker: caches the app shell by `VERSION`, network-first online, cache fallback offline. |
 | `manifest.json` | — | PWA manifest (standalone, portrait, icons). |
 | `supabase-schema.sql` | — | SQL the owner pastes into Supabase once (tables used by cloud sync). |
 | `qrcode.min.js`, `jspdf.umd.min.js`, `html2canvas.min.js` | — | Vendored libs (no CDN, CSP forbids it). |
@@ -139,36 +139,42 @@ ever a `TABS` id. The sidebar (`#nav`), the phone bottom bar (`#bnav`) and the p
 | `bin` | Bin | `settings` | `viewBin` ~244 | Soft-deleted bills, items, parties, expenses and more for 7 days (`TRASH_DAYS`), with restore and "empty bin". |
 | `settings` | Settings | `settings` | `viewSettings` ~6469 | Four sub-tabs — **Company**, **Invoice / billing**, **Activity**, **Cloud** — see §6. |
 
-### 4.1 Physical stock count (v163)
+### 4.1 Physical stock count (v163, v164 review flow)
 
 A shelf-to-system count, reached from the **Stock count** button in the Items page head
 (`data-act="stock-count"`). It is not a top-level tab; it replaces the Items page body while
 `ui.scOpen` is true and keeps `ui.itmCount` (the draft) in memory.
 
-- **Permission:** `stock.count` (or `stock.edit`) to open and apply; owner always. Cashier and
-  manager role presets include it; an existing staff record gains it only when the owner ticks
-  "Take physical stock count" in Staff & access.
+- **Permission:** `stock.count` lets staff take the count and submit mismatches for review.
+  Applying corrections requires `stock.edit` or owner. Owner always can do both. Cashier and
+  manager role presets include `stock.count`; an existing staff record gains it only when the
+  owner ticks "Take physical stock count" in Staff & access.
 - **Branch:** the count belongs to `ui.branch` when it is started and applies to that branch
   (`draft.branchId`), even if the active branch is switched later. `S.visibleBranches()` is
-  checked before applying.
+  checked before applying/sending.
 - **Draft:** `localStorage['billing.stockcount.v1']` holds `{branchId, rows:{itemId:'count'},
   q, cat, only, step, note, startedAt}`. Rows hold the typed string, so `""` = not counted and
   `"0"` = counted zero. `scSaveDraft()` runs on every edit; `scReadDraft()` (boot) drops a draft
   whose branch the signed-in staff cannot see. The Items page shows an "Unfinished stock count"
   banner with Resume / Discard.
-- **Screens** (`viewStockCount` ~5783): step 1 is the count sheet — progress bar, match/short/extra
+- **Screens** (`viewStockCount`): step 1 is the count sheet — progress bar, match/short/extra
   counts, search, category chips, "Only uncounted", one row per active item with the system
   quantity, a numeric input (`data-input="sc-count"`) and a `=` button that copies the system
   quantity. Typing patches the row badge and the summary in place (`scRefreshRow`,
   `scRefreshStats`) instead of re-rendering, so the caret never jumps. Step 2 is the review —
   only the differences, `in app → counted`, the delta, the value at cost (only with
-  `profit.view`), a reason/note field, Keep counting / Apply / Discard.
-- **Applying** (`scApply` ~5873): only differing rows move. Each one calls `S.addStock` and pushes
-  a `damages` entry with `adjust:true, adjusted:true, stockMoved:delta, reason:<note or "Physical
-  stock count">`, the same record the manual Adjust stock modal writes, so item history, the damage
-  list, reports and cloud sync need no new code. One `logActivity(..., 'stock')` line summarises
-  the count, the draft is cleared, and the toast offers **Undo**, which sets every touched item's
-  stock back and removes the entries. A count where everything matches still logs and closes.
+  `profit.view`), a reason/note field, Keep counting / Apply or Send to owner / Discard.
+- **Applying** (`scApply`): only `stock.edit`/owner can apply corrections directly. Each
+  corrected row calls `S.addStock` and pushes a `damages` entry with `adjust:true, adjusted:true,
+  stockMoved:delta, reason:<note or "Physical stock count">`, the same record the manual Adjust
+  stock modal writes, so item history, the damage list, reports and cloud sync need no new code.
+  A count where everything matches still logs and closes. Staff with only `stock.count` see
+  "Send to owner" when there are mismatches.
+- **Send to owner** (`scSend`): creates a `db.stockcounts` pending request with mismatch details
+  (item, in-app qty, counted qty, delta, cost), clears the draft, logs activity, and toasts the
+  sender. Owner/stock.edit users see a dashboard "Needs attention" alert and an Items-page banner;
+  opening it shows `scReqModal` with per-item **Adjust** buttons, **Apply all remaining**, and
+  **Dismiss**. Each applied item updates stock and writes the same adjustment record.
 - **FAB:** `fabFor('items')` returns `null` while a count is open.
 - CSS: the `.sc-*` block in `redesign.css` (tokens only, so dark mode follows automatically).
 
@@ -213,8 +219,9 @@ ALL_PERMS = ['dashboard','bill','invoices','returns','purchases','damage','compl
   `tabAllowed`): `purchases` also opens for `purchase.entry`/`purchase.edit`; `damage` opens for
   any `damage.*`.
 - Action permissions: `price.edit` (change price), `discount` (give discounts), `invoice.delete`
-  (edit/delete bills), `stock.edit`, `stock.count` (take a physical stock count and apply it —
-  see §4.1), `expense.edit`, `purchase.edit`, `purchase.entry`
+  (edit/delete bills), `stock.edit`, `stock.count` (take a physical stock count and send
+  mismatches for review; applying corrections requires `stock.edit`/owner — see §4.1),
+  `expense.edit`, `purchase.edit`, `purchase.entry`
   (create purchase / submit for approval), `purchase.pay` (record purchase payment),
   `damage.entry` / `damage.settle` / `damage.delete`, `profit.view` (see cost, purchase prices,
   profit, supplier & staff ledgers).
@@ -269,6 +276,8 @@ db = {
                 linkedBills[] } ],   // paid = settled part; balance = amount - paid
   staffLedger: [ { id, staffId, date, type, debit, credit, note } ],
   activity: [ { text, type, who, branch, date, at } ],        // newest first, capped on read (80)
+  stockcounts: [ { id, date, branchId, staffId, byName, note, status:'pending'|'applied'|'dismissed',
+                items:[{itemId,name,have,counted,delta,cost,applied}], counted, total } ],
   cats: [],                                                    // item categories
   counter: 1040, ecounter: 100, tcounter: 100, pcounter: 200, rcounter: 300, ccomp: 1,
   seeded: true
@@ -409,7 +418,7 @@ retries when the internet comes back.
   a few searchable columns and keeps the full object in `data`:
   `branches, staff, items, customers, suppliers, invoices, estimates, purchases, sreturns,
   preturns, transfers, damages, complaints, expenses, staffLedger → staff_ledger, activity`,
-  plus a single `app_settings` row. `supabase-schema.sql` must contain them all (the owner pastes
+  plus `stockcounts` and a single `app_settings` row. `supabase-schema.sql` must contain them all (the owner pastes
   it once in the SQL editor).
 - Rows are scoped by a **shop code** column (the "password" shared by devices) — there are no
   Supabase auth users, so anyone with URL + anon key + shop code can read that shop.
@@ -473,13 +482,13 @@ Behaviour rules to keep:
 ## 11. PWA, caching, versioning
 
 - `manifest.json`: standalone, portrait, `start_url ./index.html`, icons 192/512 (+maskable).
-- `sw.js`: `VERSION` names the cache (`bill-app-v163`); install pre-caches `CORE`; fetch is
+- `sw.js`: `VERSION` names the cache (`bill-app-v164`); install pre-caches `CORE`; fetch is
   network-first online, cache fallback offline; activate deletes old `bill-app-*` caches and
   claims clients.
 - **Bumping the version is a release step, not optional.** When app files change:
   1. `APP_VERSION` in `app.js` (~12),
   2. `VERSION` in `sw.js`,
-  3. the `?v=` query strings in `index.html` (currently `bill-count163` on two stylesheets and
+  3. the `?v=` query strings in `index.html` (currently `bill-count164` on two stylesheets and
      `app.js`).
   Without this, phones keep serving the old CSS/JS from cache.
 - CSP (in `index.html`) forbids inline scripts and third-party origins; everything is bundled
@@ -496,8 +505,7 @@ Behaviour rules to keep:
 | Add an action inside a screen | `data-act="my-act"` in the view HTML + a branch in `act()` (~8872) |
 | Add a form/modal | `data-form="kind"` + a branch in `submit()` (~10158); open with `openModal` |
 | Add a permission | `ALL_PERMS`, `PERM_LABELS`, `PERM_GROUPS`, `ROLE_PERMS` in store.js (~39) |
-| Change the stock count sheet | `viewStockCount` (~5783), the `sc*` helpers next to it, the `sc-*` actions in `act()`, and the `.sc-*` block in `redesign.css` |
-| Change the stock count sheet | `viewStockCount` (~5783), `sc*` helpers, `sc-*` actions in `act()`, `.sc-*` styles in `redesign.css` |
+| Change the stock count sheet | `viewStockCount`/`scSend`/`scReqModal`, `sc-*` and `sc-req-*` actions in `act()`, and the `.sc-*` block in `redesign.css` |
 | Add a database collection | `defaults()` + `normalize()` in store.js, a `view` that reads it, and `CLOUD_TABLES` + SQL if it must sync |
 | Change bill maths | `computeRaw` in store.js — update every caller through `Store.compute` |
 | Change what prints | `billDocHTML` (~7989) + the print switches in `settings` and the invoice settings tab |

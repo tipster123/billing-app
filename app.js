@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v163';
+  var APP_VERSION = 'v164';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -941,6 +941,11 @@
       } },
     { key: 'activity', table: 'activity', row: function (a) {
         return { id: a.id, at: Number(a.at) || 0, date: a.date || '', type: a.type || '', text: a.text || '', who: a.who || '', data: a };
+      } },
+    { key: 'stockcounts', table: 'stockcounts', row: function (sc) {
+        var items = Array.isArray(sc.items) ? sc.items : [];
+        var pending = items.filter(function (it) { return !it.applied; }).length;
+        return { id: sc.id, date: sc.date || '', branch_id: sc.branchId || '', staff_id: sc.staffId || '', status: sc.status || 'pending', pending_items: pending, data: sc };
       } }
   ];
 
@@ -1033,7 +1038,7 @@
   }
 
   var CLOUD_DELETE_TABLES = ['app_settings', 'branches', 'staff', 'items', 'customers', 'suppliers',
-    'invoices', 'estimates', 'purchases', 'sreturns', 'preturns', 'transfers', 'damages', 'complaints', 'expenses', 'staff_ledger', 'activity'];
+    'invoices', 'estimates', 'purchases', 'sreturns', 'preturns', 'transfers', 'damages', 'complaints', 'expenses', 'staff_ledger', 'activity', 'stockcounts'];
 
   function cloudWipeAll() {
     if (!cloudReady()) return Promise.resolve({ ok: false, error: 'Cloud is not set up' });
@@ -2024,6 +2029,9 @@
     var dmgPend = pendingDamages(ui.branch);
     var purchPend = pendingPurchaseApprovals();
     var purchNotices = myPurchaseApprovalNotices();
+    var scPend = (db.stockcounts || []).filter(function (r) {
+      return r && r.status === 'pending' && r.branchId === ui.branch;
+    });
     var purchApproved = (typeof visiblePurchases === 'function' ? visiblePurchases() : [])
       .filter(function (p) { return purchaseStatus(p) === 'approved'; });
     var purchPaid = r2(purchApproved.reduce(function (s, p) {
@@ -2119,6 +2127,16 @@
       } else if (purchNotices.length) {
         rows += alertRow('ok', 'Purchases approved',
           purchNotices.length + ' approved \u2014 tap to view', purchNotices.length, 'purchases');
+      }
+      if ((S.isOwner() || can('stock.edit')) && scPend.length) {
+        var scNames = scPend.map(function (r) { return r.byName || 'Staff'; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+        rows += '<button type="button" class="dash-alert" data-act="sc-req-open" data-id="' + esc(scPend[0].id) + '">' +
+          '<span class="dot warn"></span>' +
+          '<span class="grow"><b>Stock count to review</b><span class="sub">' +
+            scPend.length + ' count' + (scPend.length === 1 ? '' : 's') + ' from ' + esc(scNames.join(', ')) +
+            ' \u2014 mismatches need your approval</span></span>' +
+          '<span class="dash-count">' + scPend.length + '</span>' +
+          '<span class="dash-go">\u203a</span></button>';
       }
       if (pend.length) rows += alertRow('warn', 'Stock transfers to accept',
         'Waiting for ' + branchName(ui.branch), pend.length, 'transfers');
@@ -5820,8 +5838,13 @@
             <input class="inp" data-input="sc-note" value="${esc(d.note)}" placeholder="Monthly count, shelf check…" autocomplete="off"></div>
           <div class="row-actions" style="margin-top:16px">
             <button type="button" class="btn" data-act="sc-back">← Keep counting</button>
-            <button type="button" class="btn primary" data-act="sc-apply">${diffs.length ? 'Apply ' + diffs.length + ' correction' + (diffs.length > 1 ? 's' : '') : 'Finish count'}</button>
+            ${(can('stock.edit') || S.isOwner())
+              ? `<button type="button" class="btn primary" data-act="sc-apply">${diffs.length ? 'Apply ' + diffs.length + ' correction' + (diffs.length > 1 ? 's' : '') : 'Finish count'}</button>`
+              : (diffs.length
+                ? `<button type="button" class="btn primary" data-act="sc-send">Send ${diffs.length} mismatch${diffs.length > 1 ? 'es' : ''} to owner</button>`
+                : `<button type="button" class="btn primary" data-act="sc-apply">Finish count</button>`)}
           </div>
+          ${(!can('stock.edit') && !S.isOwner() && diffs.length) ? '<div class="sc-sub" style="margin-top:10px">You can count stock, but corrections are sent to the owner to review and apply.</div>' : ''}
           <div class="sc-discard-wrap"><button type="button" class="sc-link" data-act="sc-discard">Discard this count</button></div>
         </div>
       </div>`;
@@ -5873,11 +5896,13 @@
   function scApply() {
     var d = ui.itmCount;
     if (!d) return;
-    if (!can('stock.count') && !can('stock.edit')) return toast('You do not have permission to change stock');
-    var allowed = S.visibleBranches().some(function (b) { return b.id === d.branchId; });
-    if (!allowed) return toast('You cannot change stock in ' + branchName(d.branchId));
     var diffs = scDiffs();
     var st = scStats();
+    var canApply = S.isOwner() || can('stock.edit');
+    if (diffs.length && !canApply) return toast('You can count stock, but only the owner can apply corrections. Send it for review.');
+    if (!canApply && !can('stock.count')) return toast('You do not have permission to count stock');
+    var allowed = S.visibleBranches().some(function (b) { return b.id === d.branchId; });
+    if (!allowed) return toast('You cannot change stock in ' + branchName(d.branchId));
     var me = S.currentStaff();
     var reason = String(d.note || '').trim() || 'Physical stock count';
     var undoRows = [];
@@ -5918,6 +5943,209 @@
     } } } : null);
   }
 
+  /* Staff with counting permission can submit mismatches for owner review;
+     only stock.edit / owner can apply corrections directly. */
+  function scSend() {
+    var d = ui.itmCount;
+    if (!d) return;
+    if (!can('stock.count') && !can('stock.edit') && !S.isOwner()) return toast('You do not have permission to count stock');
+    var allowed = S.visibleBranches().some(function (b) { return b.id === d.branchId; });
+    if (!allowed) return toast('You cannot count stock in ' + branchName(d.branchId));
+    var diffs = scDiffs();
+    var st = scStats();
+    if (!diffs.length) return scApply();
+    var me = S.currentStaff();
+    var reason = String(d.note || '').trim();
+    if (!db.stockcounts) db.stockcounts = [];
+    var req = {
+      id: uid(), date: today(), created: Date.now(),
+      branchId: d.branchId,
+      staffId: me ? me.id : '',
+      byName: me ? me.name : 'Staff',
+      note: reason,
+      status: 'pending',
+      counted: st.counted,
+      total: st.total,
+      items: diffs.map(function (x) {
+        var it = itemById(x.id);
+        return {
+          itemId: x.id, name: x.name,
+          have: x.have, counted: x.counted, delta: x.delta,
+          cost: it ? Number(it.cost) || 0 : 0,
+          applied: false, appliedAt: 0, appliedByName: ''
+        };
+      })
+    };
+    db.stockcounts.unshift(req);
+    logActivity((me ? me.name : 'Staff') + ' sent stock count for ' + branchName(d.branchId) + ' for owner review — ' +
+      diffs.length + ' mismatch' + (diffs.length === 1 ? '' : 'es'), 'stock');
+    ui.itmCount = null;
+    ui.scOpen = false;
+    scSaveDraft();
+    save(); render();
+    return toast('Sent to owner for review — ' + diffs.length + ' mismatch' + (diffs.length === 1 ? '' : 'es'));
+  }
+
+  function scReqById(id) {
+    return (db.stockcounts || []).filter(function (r) { return r.id === id; })[0] || null;
+  }
+  function scPendingReqs() {
+    var bids = {};
+    S.visibleBranches().forEach(function (b) { bids[b.id] = 1; });
+    return (db.stockcounts || []).filter(function (r) { return r && r.status === 'pending' && bids[r.branchId]; })
+      .sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
+  }
+  function scReqModal(id) {
+    var req = scReqById(id);
+    if (!req) return toast('Stock count request not found');
+    var pending = scPendingReqs();
+    var idx = pending.findIndex(function (r) { return r.id === req.id; });
+    var showVal = can('profit.view');
+    var canApply = S.isOwner() || can('stock.edit');
+    var items = Array.isArray(req.items) ? req.items : [];
+    var remaining = items.filter(function (it) { return !it.applied; });
+    var picker = pending.length > 1
+      ? '<div class="row-actions" style="margin-bottom:12px;flex-wrap:wrap;gap:6px">' +
+          pending.map(function (r, i) {
+            var on = r.id === req.id;
+            var nm = (r.byName || 'Staff') + ' · ' + fmtDate(r.date);
+            return '<button type="button" class="cust-chip' + (on ? ' on' : '') + '" data-act="sc-req-open" data-id="' + esc(r.id) + '">' + esc(nm) + '</button>';
+          }).join('') +
+        '</div>'
+      : '';
+    var rows = items.map(function (it) {
+      var cur = itemById(it.itemId);
+      var curStock = cur ? r2(S.stockOf(cur, req.branchId)) : null;
+      var moved = curStock != null && r2(curStock - it.have) !== 0;
+      var deltaTxt = (it.delta > 0 ? '+' : '−') + num(Math.abs(it.delta));
+      var status = it.applied
+        ? '<span class="badge ok">Applied</span>'
+        : (!canApply ? '<span class="badge">Pending</span>'
+          : '<button type="button" class="btn sm primary" data-act="sc-req-apply-one" data-id="' + esc(req.id) + '" data-item="' + esc(it.itemId) + '">Adjust</button>');
+      return '<div class="sc-row">' +
+        '<div class="sc-main">' +
+          '<b>' + esc(it.name) + '</b>' +
+          '<span>in app ' + num(it.have) + ' → counted ' + num(it.counted) +
+            (curStock != null && moved ? ' · now ' + num(curStock) : '') +
+          '</span>' +
+        '</div>' +
+        '<div class="sc-side">' +
+          '<span class="sc-var ' + (it.delta < 0 ? 'short' : 'extra') + '">' + deltaTxt + '</span>' +
+          (showVal ? '<span class="sc-val">' + money(Math.abs(it.delta) * (Number(it.cost) || 0)) + '</span>' : '') +
+          status +
+        '</div>' +
+      '</div>';
+    }).join('');
+    var head = '<div class="sc-sub" style="margin-bottom:12px">' +
+      esc(req.byName || 'Staff') + ' counted ' + num(req.counted || items.length) + ' of ' + num(req.total || items.length) +
+      ' items at <b>' + esc(branchName(req.branchId)) + '</b> on ' + esc(fmtDate(req.date)) + '.' +
+      (req.note ? '<br>Note: ' + esc(req.note) : '') +
+    '</div>';
+    var actions = '';
+    if (canApply) {
+      actions = '<div class="row-actions" style="margin-top:16px">' +
+        (remaining.length ? '<button type="button" class="btn primary" data-act="sc-req-apply-all" data-id="' + esc(req.id) + '">Apply ' + remaining.length + ' remaining</button>' : '') +
+        '<button type="button" class="btn" data-act="sc-req-dismiss" data-id="' + esc(req.id) + '">' + (remaining.length ? 'Dismiss' : 'Close') + '</button>' +
+      '</div>';
+    } else {
+      actions = '<div class="row-actions" style="margin-top:16px"><button type="button" class="btn" data-act="close-modal">Close</button></div>';
+    }
+    var body = picker + head +
+      '<div class="sc-list cust-list">' + (rows || '<div class="empty"><b>No mismatches</b></div>') + '</div>' +
+      (movedAny(req) ? '<div class="sc-sub" style="margin-top:10px">“Now” shows current stock when it changed after this count. Applying uses the counted difference from this report.</div>' : '') +
+      actions;
+    openModal(req.status === 'pending' ? 'Stock count review' : 'Stock count', body);
+  }
+  function movedAny(req) {
+    return (req.items || []).some(function (it) {
+      var cur = itemById(it.itemId);
+      return cur && r2(S.stockOf(cur, req.branchId) - it.have) !== 0;
+    });
+  }
+  function scReqApplyOne(reqId, itemId) {
+    if (!S.isOwner() && !can('stock.edit')) return toast('You do not have permission to change stock');
+    var req = scReqById(reqId);
+    if (!req) return toast('Stock count request not found');
+    var row = (req.items || []).filter(function (it) { return it.itemId === itemId; })[0];
+    if (!row) return toast('Item not found');
+    if (row.applied) return toast('Already applied');
+    var it = itemById(row.itemId);
+    if (!it) return toast('Item no longer exists');
+    var me = S.currentStaff();
+    var reason = (req.note ? req.note + ' · ' : '') + 'Physical stock count by ' + (req.byName || 'staff');
+    S.addStock(it, req.branchId, row.delta);
+    db.damages.push({
+      id: uid(), date: today(), created: Date.now(), branchId: req.branchId,
+      itemId: it.id, name: it.name, qty: Math.abs(row.delta),
+      costValue: r2((row.delta < 0 ? -row.delta : 0) * (Number(it.cost) || 0)),
+      responsible: '', reason: reason,
+      byName: me ? me.name : '', staffId: me ? me.id : '',
+      adjusted: true, adjustedAt: Date.now(), adjustedByName: me ? me.name : '',
+      adjust: true, stockMoved: row.delta
+    });
+    row.applied = true;
+    row.appliedAt = Date.now();
+    row.appliedByName = me ? me.name : '';
+    if ((req.items || []).every(function (x) { return x.applied; })) {
+      req.status = 'applied';
+      req.appliedAt = Date.now();
+      req.appliedBy = me ? me.id : '';
+      req.appliedByName = me ? me.name : '';
+    }
+    logActivity('Applied stock count correction: ' + it.name + ' (' + (row.delta > 0 ? '+' : '−') + num(Math.abs(row.delta)) + ') at ' + branchName(req.branchId), 'stock');
+    save(); scReqModal(req.id); render();
+    toast('Stock adjusted for ' + it.name);
+  }
+  function scReqApplyAll(reqId) {
+    if (!S.isOwner() && !can('stock.edit')) return toast('You do not have permission to change stock');
+    var req = scReqById(reqId);
+    if (!req) return toast('Stock count request not found');
+    var remaining = (req.items || []).filter(function (it) { return !it.applied; });
+    if (!remaining.length) { req.status = 'applied'; save(); closeModal(); render(); return; }
+    var me = S.currentStaff();
+    var reasonBase = (req.note ? req.note + ' · ' : '') + 'Physical stock count by ' + (req.byName || 'staff');
+    var applied = 0;
+    remaining.forEach(function (row) {
+      var it = itemById(row.itemId);
+      if (!it) return;
+      S.addStock(it, req.branchId, row.delta);
+      db.damages.push({
+        id: uid(), date: today(), created: Date.now(), branchId: req.branchId,
+        itemId: it.id, name: it.name, qty: Math.abs(row.delta),
+        costValue: r2((row.delta < 0 ? -row.delta : 0) * (Number(it.cost) || 0)),
+        responsible: '', reason: reasonBase,
+        byName: me ? me.name : '', staffId: me ? me.id : '',
+        adjusted: true, adjustedAt: Date.now(), adjustedByName: me ? me.name : '',
+        adjust: true, stockMoved: row.delta
+      });
+      row.applied = true;
+      row.appliedAt = Date.now();
+      row.appliedByName = me ? me.name : '';
+      applied += 1;
+    });
+    if ((req.items || []).every(function (x) { return x.applied; })) {
+      req.status = 'applied';
+      req.appliedAt = Date.now();
+      req.appliedBy = me ? me.id : '';
+      req.appliedByName = me ? me.name : '';
+    }
+    logActivity('Applied ' + applied + ' stock count correction' + (applied === 1 ? '' : 's') + ' at ' + branchName(req.branchId) + ' (from ' + (req.byName || 'staff') + ')', 'stock');
+    save(); scReqModal(req.id); render();
+    toast('Applied ' + applied + ' correction' + (applied === 1 ? '' : 's'));
+  }
+  function scReqDismiss(reqId) {
+    if (!S.isOwner() && !can('stock.edit')) return toast('You do not have permission');
+    var req = scReqById(reqId);
+    if (!req) return toast('Stock count request not found');
+    req.status = req.items.every(function (x) { return x.applied; }) ? 'applied' : 'dismissed';
+    req.dismissedAt = Date.now();
+    var me = S.currentStaff();
+    req.dismissedByName = me ? me.name : '';
+    logActivity('Dismissed stock count request from ' + (req.byName || 'staff') + ' at ' + branchName(req.branchId), 'stock');
+    save(); closeModal(); render();
+    toast(req.status === 'applied' ? 'Stock count closed' : 'Stock count request dismissed');
+  }
+
   function viewItems() {
     if (ui.scOpen && ui.itmCount) return viewStockCount();
     var open = ui.itemOpen ? itemById(ui.itemOpen) : null;
@@ -5927,6 +6155,19 @@
     var activeItemCount = db.items.filter(function (it) { return !it.discontinued; }).length;
     var scDraft = ui.itmCount;
     var scSt = scDraft ? scStats() : null;
+    var scPendBanner = '';
+    (function () {
+      var pend = (db.stockcounts || []).filter(function (r) { return r && r.status === 'pending' && r.branchId === ui.branch; });
+      if (!pend.length || (!can('stock.count') && !can('stock.edit') && !S.isOwner())) return;
+      var canApplySc = S.isOwner() || can('stock.edit');
+      var names = pend.map(function (r) { return r.byName || 'Staff'; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      var nPend = pend.reduce(function (s, r) { return s + (r.items || []).filter(function (it) { return !it.applied; }).length; }, 0);
+      scPendBanner = '<div class="sc-resume">' +
+        '<div class="sc-resume-text"><b>' + (canApplySc ? 'Stock count to review' : 'Stock count sent for review') + '</b><span>' +
+        esc(names.join(', ')) + ' · ' + nPend + ' mismatch' + (nPend === 1 ? '' : 'es') + ' waiting' + (canApplySc ? ' for your approval' : ' for owner') + '</span></div>' +
+        (canApplySc ? '<button type="button" class="btn sm primary" data-act="sc-req-open" data-id="' + esc(pend[0].id) + '">Review</button>' : '') +
+      '</div>';
+    })();
     return `<div class="cust-page itm-page">
       <div class="cust-top">
         <h2 class="cust-title">${discView ? 'Discontinued items' : 'Items'} <span class="cust-count">${discView ? db.items.length - activeItemCount : activeItemCount}</span></h2>
@@ -5940,6 +6181,7 @@
         <button type="button" class="btn sm primary" data-act="stock-count">Resume</button>
         <button type="button" class="sc-link" data-act="sc-discard">Discard</button>
       </div>` : ''}
+      ${scPendBanner}
       <div class="cust-search">${ico('search')}
         <input class="inp" data-input="f-q" data-view="items" placeholder="Search name, SKU or category"
           value="${esc(qv)}" autocomplete="off" aria-label="Search items">
@@ -10055,6 +10297,11 @@
       return render();
     }
     if (action === 'sc-apply') return scApply();
+    if (action === 'sc-send') return scSend();
+    if (action === 'sc-req-open') return scReqModal(id);
+    if (action === 'sc-req-apply-one') return scReqApplyOne(id, el && el.getAttribute('data-item'));
+    if (action === 'sc-req-apply-all') return scReqApplyAll(id);
+    if (action === 'sc-req-dismiss') return scReqDismiss(id);
     if (action === 'item-new') { ui.resumePurchaseAfterItem = (el && el.getAttribute('data-ctx') === 'purchase') || !!(typeof pDraft !== 'undefined' && pDraft && typeof purchaseModal === 'function' && document.querySelector('.p-form')); return itemModal(null); }
     if (action === 'item-cat-pick' || action === 'item-cat-add') {
       var catName = String((el && el.getAttribute('data-name')) || '').trim();

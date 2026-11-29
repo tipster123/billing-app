@@ -251,3 +251,17 @@ create table if not exists public.complaints (
 alter table public.complaints enable row level security;
 drop policy if exists "app all" on public.complaints;
 create policy "app all" on public.complaints for all to anon using (true) with check (true);
+
+create table if not exists public.stockcounts (
+  id text primary key,
+  date text,
+  branch_id text,
+  staff_id text,
+  status text,
+  pending_items integer,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.stockcounts enable row level security;
+drop policy if exists "app all" on public.stockcounts;
+create policy "app all" on public.stockcounts for all to anon using (true) with check (true);
