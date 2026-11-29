@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v168';
+  var APP_VERSION = 'v170';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2015,10 +2015,76 @@
     if (changed) save();
   }
 
+  /* ------------------------------------------------------ dashboard layout */
+  /* Every staff member keeps their own dashboard switches on their staff record:
+     `staff.dash = { show:{sectionId:bool}, cards:{cardId:bool} }`. Only the
+     switches a person actually touched are stored, so the shop-wide
+     settings.dashboard stays the default and new sections still show up for
+     everybody who has not turned them off. */
+  var DASH_SECTIONS = [
+    { id:'kpis', label:'Summary card', sub:'Sales today, this month, expenses, unpaid and purchases' },
+    { id:'chart', label:'Sales & profit trend', sub:'Last month vs this month' },
+    { id:'eod', label:'End-of-day reminder', sub:'Shown after 8 PM' },
+    { id:'btargets', label:'Targets', sub:'Your target and branch targets' },
+    { id:'attention', label:'Needs attention', sub:'Approvals, stock counts and pending work' },
+    { id:'complaints', label:'Open complaints' },
+    { id:'collect', label:'Who to collect from' },
+    { id:'recent', label:'Recent bills' },
+    { id:'low', label:'Low stock' }
+  ];
+  var DASH_CARDS = [
+    { id:'salesToday', label:'Sales today', sub:'Big number at the top' },
+    { id:'salesMonth', label:'This month' },
+    { id:'expensesMonth', label:'Expenses' },
+    { id:'unpaid', label:'Unpaid' },
+    { id:'myTarget', label:'My target' },
+    { id:'purchases', label:'Purchases row' }
+  ];
+  function dashMine(st) {
+    var d = (st && st.dash && typeof st.dash === 'object') ? st.dash : {};
+    return {
+      show: (d.show && typeof d.show === 'object') ? d.show : {},
+      cards: (d.cards && typeof d.cards === 'object') ? d.cards : {}
+    };
+  }
+  function dashShop() { return (db.settings && db.settings.dashboard) || {}; }
+  function dashOn(id) {
+    var mine = dashMine(S.currentStaff());
+    if (mine.show.hasOwnProperty(id)) return mine.show[id] !== false;
+    var row = (dashShop().sections || []).filter(function (x) { return x.id === id; })[0];
+    return !row || row.on !== false;
+  }
+  function dashCardOn(id) {
+    var mine = dashMine(S.currentStaff());
+    if (mine.cards.hasOwnProperty(id)) return mine.cards[id] !== false;
+    return (dashShop().cards || {})[id] !== false;
+  }
+  function dashPrefListHTML() {
+    var row = function (kind, id, label, sub) {
+      var on = kind === 'sec' ? dashOn(id) : dashCardOn(id);
+      return '<label class="dpref-row"><span class="grow"><b>' + esc(label) + '</b>' +
+        (sub ? '<span class="sub">' + esc(sub) + '</span>' : '') + '</span>' +
+        '<input type="checkbox" data-change="dash-pref" data-kind="' + kind + '" data-id="' + id + '"' +
+        (on ? ' checked' : '') + '></label>';
+    };
+    return '<div class="dpref-hint">Saved to your own login, so every staff member can pick a different dashboard.</div>' +
+      '<div class="dpref-head">Sections</div>' +
+      '<div class="dpref">' + DASH_SECTIONS.map(function (x) { return row('sec', x.id, x.label, x.sub); }).join('') + '</div>' +
+      '<div class="dpref-head">Inside the summary card</div>' +
+      '<div class="dpref">' + DASH_CARDS.map(function (x) { return row('card', x.id, x.label, x.sub); }).join('') + '</div>' +
+      '<div class="row-actions" style="margin-top:12px"><button class="btn sm" type="button" data-act="dash-reset">Reset to shop default</button></div>';
+  }
+
   /* --------------------------------------------------------------- dashboard */
   function viewDashboard() {
-    var dc = (db.settings && db.settings.dashboard) || { view:'compact', cards:{salesToday:true,salesMonth:true,expensesMonth:true,unpaid:true,myTarget:true}, sections:[{id:'eod',on:true},{id:'kpis',on:true},{id:'target',on:true},{id:'attention',on:true},{id:'complaints',on:true},{id:'collect',on:true},{id:'recent',on:true},{id:'low',on:true}], limits:{recent:40,low:4,collect:3} };
-    var secOn = function(id){ var x = (dc.sections||[]).filter(function(s){return s.id===id;})[0]; return !x || x.on !== false; };
+    var shopDash = dashShop();
+    var dc = {
+      view: shopDash.view || 'compact',
+      cards: shopDash.cards || { salesToday:true, salesMonth:true, expensesMonth:true, unpaid:true, myTarget:true, purchases:true },
+      sections: shopDash.sections || [{id:'eod',on:true},{id:'kpis',on:true},{id:'target',on:true},{id:'attention',on:true},{id:'complaints',on:true},{id:'collect',on:true},{id:'recent',on:true},{id:'low',on:true}],
+      limits: shopDash.limits || { recent:40, low:4, collect:3 }
+    };
+    var secOn = dashOn;
     var secOrder = (dc.sections||[]).map(function(s){return s.id;});
     ['eod','kpis','target','btargets','attention','complaints','collect','recent','low'].forEach(function(id){ if(secOrder.indexOf(id)<0) secOrder.push(id); });
     if (secOrder.indexOf('chart') < 0) {
@@ -2030,7 +2096,10 @@
       secOrder.splice(secOrder.indexOf('collect'), 0, 'complaints');
     }
     var lim = dc.limits || {recent:4,low:4,collect:3};
-    var cards = dc.cards || {};
+    var cards = {}, _ck;
+    for (_ck in dc.cards) if (dc.cards.hasOwnProperty(_ck)) cards[_ck] = dc.cards[_ck];
+    var _myCards = dashMine(S.currentStaff()).cards;
+    for (_ck in _myCards) if (_myCards.hasOwnProperty(_ck)) cards[_ck] = _myCards[_ck];
 
     var secHead = function(label, actHtml){
       return '<div class="dash-sec"><h3>' + label + '</h3>' + (actHtml || '') + '</div>';
@@ -2356,6 +2425,7 @@
           <div class="dash-menu-panel">
             <button type="button" data-act="new-bill">New bill</button>
             <button type="button" data-act="eod-open">EOD report</button>
+            <button type="button" data-act="dash-custom">Customise dashboard</button>
             ${can('reports') ? '<button type="button" data-act="tab" data-id="reports">Reports</button>' : ''}
           </div>
         </details>
@@ -7422,6 +7492,11 @@
         </div>
       </div>
 
+      <div class="card"><h3>My dashboard</h3>
+        <div class="sub" style="margin-bottom:4px">Choose what you want to see on your dashboard.</div>
+        ${dashPrefListHTML()}
+      </div>
+
       <div class="card"><h3>Business details</h3><form data-form="settings">
         <div class="grid2">
           <div class="field"><label>Business name</label><input class="inp" name="business" value="${esc(s.business)}" required></div>
@@ -9809,6 +9884,20 @@
       ui.dashMetric = id === 'profit' ? 'profit' : 'sales';
       return render();
     }
+    if (action === 'dash-custom') {
+      openModal('My dashboard', dashPrefListHTML() +
+        '<div class="row-actions" style="margin-top:14px"><button class="btn primary" type="button" data-act="close-modal">Done</button></div>');
+      return;
+    }
+    if (action === 'dash-reset') {
+      var meDash = S.currentStaff();
+      if (!meDash) return;
+      delete meDash.dash;
+      save();
+      toast('Dashboard reset to the shop default');
+      closeModal();
+      return render();
+    }
     if (action === 'f-open') {
       var fv = el && el.getAttribute('data-view');
       if (!fv) return;
@@ -12133,6 +12222,18 @@
     }
     if (kind === 'inv-status') { invState().status = el.value || 'all'; invState().page = 1; var it = $('#invTable'); if (it) it.innerHTML = invoiceTable(); return; }
     if (kind === 'logo-upload') { handleLogoUpload(el.files && el.files[0]); return; }
+    if (kind === 'dash-pref') {
+      var mePref = S.currentStaff();
+      if (!mePref) return;
+      if (!mePref.dash || typeof mePref.dash !== 'object') mePref.dash = {};
+      var pk = el.getAttribute('data-kind') === 'card' ? 'cards' : 'show';
+      if (!mePref.dash[pk] || typeof mePref.dash[pk] !== 'object') mePref.dash[pk] = {};
+      mePref.dash[pk][el.getAttribute('data-id')] = !!el.checked;
+      save();
+      var tb2 = el.closest ? el.closest('.dpref-row') : null;
+      if (tb2) tb2.classList.toggle('off', !el.checked);
+      return;
+    }
     if (kind === 'bill-charge') {
       var bc = (ui.bill.charges || [])[Number(el.getAttribute('data-id'))];
       if (bc) bc.on = !!el.checked;

@@ -8,7 +8,7 @@ change something. Read this before touching code.
 > Everything below was read from the source in this repository (app version **v168**). Line
 > numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
 > before editing. (v162 added the connection watchdog in §9.1; v163 added physical stock count in
-> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically; v168 added the month-over-month sales/profit trend chart under that card.)
+> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically; v168 added the month-over-month sales/profit trend chart under that card; v170 lets every staff member choose their own dashboard sections and summary-card numbers — Settings → **My dashboard** (or the dashboard ⋮ menu), stored per staff in `staff.dash` and merged over `settings.dashboard`.)
 
 ---
 
@@ -122,7 +122,7 @@ ever a `TABS` id. The sidebar (`#nav`), the phone bottom bar (`#bnav`) and the p
 
 | id | Nav label | Permission | View fn | Screen contents |
 | --- | --- | --- | --- | --- |
-| `dashboard` | Dashboard | `dashboard` | `viewDashboard` ~1828 | Gradient "Sales today" summary (month, expenses, unpaid, purchases paid/pending), a month-over-month **Sales trend** chart with a Sales/Profit switch for `profit.view` (inline SVG, `dash-metric` action, `ui.dashMetric`), configurable KPI cards, EOD (end-of-day) block, staff target progress, "needs attention", open complaints, who to collect from, recent bills, low stock. Section order/visibility and limits come from `settings.dashboard` (`sections[]`, `cards{}`, `limits{}`, `view`). |
+| `dashboard` | Dashboard | `dashboard` | `viewDashboard` ~1828 | Gradient "Sales today" summary (month, expenses, unpaid, purchases paid/pending), a month-over-month **Sales trend** chart with a Sales/Profit switch for `profit.view` (inline SVG, `dash-metric` action, `ui.dashMetric`), configurable KPI cards, EOD (end-of-day) block, staff target progress, "needs attention", open complaints, who to collect from, recent bills, low stock. Section order/visibility come from `settings.dashboard` (`sections[]`, `cards{}`, `limits{}`, `view`) merged with the signed-in staff member's own overrides in `staff.dash` (`show{}` / `cards{}`), so each person can hide or show sections (`dash-custom` modal, `dash-pref` checkboxes, `dash-reset`). |
 | `bill` | New bill | `bill` | `viewBill` ~2183 | The sale screen: customer picker, item search + bottom sheet, cart lines (qty, price, discount, description, IMEI/serial), extra charges, custom bill fields, multi-mode payments + EMI, customer note and internal narration, live totals, sticky save bar. Also used for **editing a bill** and for **estimates** (`ui.bill.kind === 'estimate'`). |
 | `invoices` | Invoices | `invoices` | `viewInvoices` ~3258 | Two sub-tabs: **Invoices** and **Estimates**; search, status chips, paging (`ui.inv {status,page,per}`), per-row menu. Estimate rows can be opened/printed and **converted to a bill**. Invoice row → preview modal. |
 | `returns` | Sales returns | `returns` | `viewReturns` ~3951 | List of sales returns; a return is started from a bill (`sr-start`, `data-form="sreturn"`): pick returned lines/qty and refund method; the lines go back into the branch stock (`Store.addStock`) and the return is stored against the invoice + customer. |
@@ -250,7 +250,8 @@ db = {
   settings: { … },            // see below
   branches: [ { id, name, address, phone } ],
   staff:    [ { id, name, username, password(+hash), pin, role, branchId, active,
-                perms:[], target, created } ],
+                perms:[], target, created,
+                dash?{ show:{sectionId:bool}, cards:{cardId:bool} } } ],
   items:    [ { id, name, sku, category, price, cost, reorder, stock:{branchId:qty},
                 discontinued?, created } ],
   customers:[ { id, name, phone, email, address, opening?, created } ],
@@ -302,7 +303,8 @@ Key `settings` groups (all editable from Settings):
   `printAcknowledgement`, `printPageNumbers`.
 - Banking: `bankName`, `bankAccountName`, `bankAccount`, `bankIfsc`, `upiId`,
   `showBankOnInvoice`, `showUpiQrOnInvoice`.
-- Behaviour: `stockPolicy` (`warn`|…), `dashboard { view, cards{}, sections[], limits{} }`,
+- Behaviour: `stockPolicy` (`warn`|…), `dashboard { view, cards{}, sections[], limits{} }` (shop
+  default; each staff record's own `dash` is merged over it),
   `appearance { mode:'light'|'dark', color }`, `cloud { url, key, shop, auto, syncedAt, lastError }`.
 
 **Other localStorage / sessionStorage keys**
@@ -334,7 +336,14 @@ string comparison is the date comparison used throughout.
 
 ### Company
 - Business logo (upload as data URL `data-change="logo-upload"`, remove).
-- Appearance: light/dark mode and accent colour, dashboard density/section toggles.
+- Appearance: light/dark mode and accent colour.
+- **My dashboard**: per-staff switches for every dashboard section (summary card, trend chart, EOD,
+  targets, needs attention, complaints, collect, recent bills, low stock) and for the numbers inside
+  the summary card (sales today, this month, expenses, unpaid, my target, purchases). Each change
+  writes straight to `staff.dash` for the signed-in person (`data-change="dash-pref"`), with
+  **Reset to shop default** (`dash-reset`) clearing it. The same list opens from the dashboard
+  ⋮ menu (`dash-custom`), so staff without the `settings` permission can still arrange their own
+  dashboard. Missing switches fall back to `settings.dashboard`.
 - Business details (`data-form="settings"`): name, address, phone, email, GSTIN, currency, tax
   rate, prefix, terms, bank/UPI details.
 - Branches: list, add (`data-form="branch"`), edit, archive/delete.
