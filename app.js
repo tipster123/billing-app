@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v170';
+  var APP_VERSION = 'v171';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -24,7 +24,7 @@
     inv: { status: 'all', page: 1, per: 12 },
     rep: { from: '', to: '' }, repMore: {}, bill: null, transfer: null,
     settingsTab: 'company', scCharges: null, scTerms: null, scFields: null, pdf: null, previewStyle: '',
-    expLink: { q: '', ids: [] },
+    expLink: { q: '', ids: [] }, expChart: 6,
     bin: { q: '', kind: 'all', sort: 'new' },
     net: { online: true, at: 0 }
   };
@@ -6982,6 +6982,113 @@
 
   /* ----------------------------------------------------------------- expenses */
   var EXP_CATS = ['Rent', 'Salary', 'Electricity', 'Water', 'Transport', 'Supplies', 'Maintenance', 'Marketing', 'Other'];
+  /* ------------------------------------------- expenses: income vs expenses */
+  /* Colour column chart on the Expenses page. Income is the branch's billed
+     total per month; expenses use the recorded amount (paid + outstanding),
+     the same figures the page summary reports. */
+  var EC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function expMonthly(n) {
+    var rows = [], now = new Date(), k, d, key;
+    for (k = n - 1; k >= 0; k--) {
+      d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+      rows.push({
+        key: d.getFullYear() + '-' + (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1),
+        y: d.getFullYear(), m: d.getMonth(), income: 0, expense: 0
+      });
+    }
+    var map = {};
+    rows.forEach(function (r) { map[r.key] = r; });
+    branchInvoices().forEach(function (b) {
+      var r = map[String(b.date || '').slice(0, 7)];
+      if (r) r.income += Number(b.total) || 0;
+    });
+    branchExpenses().forEach(function (x) {
+      var r = map[String(x.date || '').slice(0, 7)];
+      if (r) r.expense += Number(x.amount) || 0;
+    });
+    rows.forEach(function (r) { r.income = r2(r.income); r.expense = r2(r.expense); });
+    return rows;
+  }
+  function expBarsSVG(rows) {
+    var W = 640, H = 200, padX = 10, padT = 12, padB = 8;
+    var innerW = W - padX * 2, innerH = H - padT - padB, base = padT + innerH;
+    var hi = 1;
+    rows.forEach(function (r) { hi = Math.max(hi, r.income, r.expense); });
+    hi = hi * 1.1;
+    var slot = innerW / Math.max(1, rows.length);
+    var bw = Math.max(5, Math.min(20, slot * 0.26));
+    var gap = Math.max(3, Math.min(7, slot * 0.08));
+    var grid = '';
+    [0, 0.5, 1].forEach(function (f) {
+      var gy = (padT + f * innerH).toFixed(1);
+      grid += '<line class="ec-grid" x1="' + padX + '" y1="' + gy + '" x2="' + (W - padX) + '" y2="' + gy + '" vector-effect="non-scaling-stroke"/>';
+    });
+    var bars = '';
+    rows.forEach(function (r, i) {
+      var cx = padX + slot * i + slot / 2;
+      var label = EC_MONTHS[r.m] + ' ' + r.y;
+      var hIn = (r.income / hi) * innerH, hEx = (r.expense / hi) * innerH;
+      if (hIn > 0.5) {
+        bars += '<rect class="ec-bar-in" x="' + (cx - gap / 2 - bw).toFixed(1) + '" y="' + (base - hIn).toFixed(1) +
+          '" width="' + bw.toFixed(1) + '" height="' + hIn.toFixed(1) + '" rx="' + Math.min(4, bw / 2).toFixed(1) + '" fill="url(#ecIn)">' +
+          '<title>' + esc(label) + ' income ' + esc(money(r.income)) + '</title></rect>';
+      }
+      if (hEx > 0.5) {
+        bars += '<rect class="ec-bar-out" x="' + (cx + gap / 2).toFixed(1) + '" y="' + (base - hEx).toFixed(1) +
+          '" width="' + bw.toFixed(1) + '" height="' + hEx.toFixed(1) + '" rx="' + Math.min(4, bw / 2).toFixed(1) + '" fill="url(#ecOut)">' +
+          '<title>' + esc(label) + ' expenses ' + esc(money(r.expense)) + '</title></rect>';
+      }
+    });
+    return '<svg class="ec-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Monthly income and expenses">' +
+      '<defs>' +
+        '<linearGradient id="ecIn" x1="0" y1="1" x2="0" y2="0">' +
+          '<stop offset="0%" stop-color="#0ea5e9"/><stop offset="55%" stop-color="#22c55e"/><stop offset="100%" stop-color="#a3e635"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="ecOut" x1="0" y1="1" x2="0" y2="0">' +
+          '<stop offset="0%" stop-color="#f43f5e"/><stop offset="55%" stop-color="#f97316"/><stop offset="100%" stop-color="#fbbf24"/>' +
+        '</linearGradient>' +
+      '</defs>' + grid + bars +
+      '<line class="ec-base" x1="' + padX + '" y1="' + base + '" x2="' + (W - padX) + '" y2="' + base + '" vector-effect="non-scaling-stroke"/>' +
+    '</svg>';
+  }
+  function expChartHTML(months) {
+    var n = Number(months);
+    if (n !== 3 && n !== 6 && n !== 12) n = 6;
+    var rows = expMonthly(n), inc = 0, out = 0, peak = 0;
+    rows.forEach(function (r) {
+      inc += r.income; out += r.expense;
+      peak = Math.max(peak, r.income, r.expense);
+    });
+    inc = r2(inc); out = r2(out);
+    var net = r2(inc - out);
+    var tabs = [3, 6, 12].map(function (m) {
+      return '<button type="button" class="dc-tab' + (m === n ? ' on' : '') + '" data-act="exp-chart" data-id="' + m + '">' + m + 'M</button>';
+    }).join('');
+    var labels = rows.map(function (r) {
+      return '<span>' + EC_MONTHS[r.m] + (r.m === 0 ? ' \u2019' + String(r.y).slice(2) : '') + '</span>';
+    }).join('');
+    return '<div class="exp-chart">' +
+      '<div class="dc-head">' +
+        '<div><b class="dc-title">Income vs expenses</b>' +
+          '<span class="dc-sub">Last ' + n + ' months \u00b7 ' + esc(branchName(ui.branch)) + '</span></div>' +
+        '<div class="dc-toggle" role="group" aria-label="Months to show">' + tabs + '</div>' +
+      '</div>' +
+      '<div class="ec-legend">' +
+        '<span class="ec-key">Income</span>' +
+        '<span class="ec-key out">Expenses</span>' +
+        '<span class="dc-scale">Peak ' + money(peak) + '</span>' +
+      '</div>' +
+      '<div class="ec-wrap">' + expBarsSVG(rows) + '</div>' +
+      '<div class="ec-x" style="grid-template-columns:repeat(' + n + ',1fr)">' + labels + '</div>' +
+      (peak ? '' : '<div class="dc-empty">No bills or expenses in these months yet.</div>') +
+      '<div class="ec-foot">' +
+        '<div><span>Income</span><b>' + money(inc) + '</b></div>' +
+        '<div><span>Expenses</span><b>' + money(out) + '</b></div>' +
+        (can('profit.view') ? '<div><span>Net</span><b class="' + (net >= 0 ? 'good' : 'bad') + '">' + money(net) + '</b></div>' : '') +
+      '</div>' +
+    '</div>';
+  }
+
   function viewExpenses() {
     var all = branchExpenses().slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
     var list = fApply('expenses', all);
@@ -6997,6 +7104,7 @@
         ${can('expense.edit') ? '<button type="button" class="cust-add" data-act="exp-new">+ Add expense</button>' : ''}
       </div>
       <div class="sub" style="margin-bottom:10px">${esc(branchName(ui.branch))} · ${money(monthPaid)} paid this month${monthDue > 0.009 ? ' · <b style="color:#dc2626">' + money(monthDue) + ' balance</b>' : ''} · ${money(total)} recorded</div>
+      ${expChartHTML(ui.expChart)}
       ${fBar('expenses')}
       <div id="expTable">${expTable(list)}</div>
     </div>`;
@@ -9882,6 +9990,10 @@
 
     if (action === 'dash-metric') {
       ui.dashMetric = id === 'profit' ? 'profit' : 'sales';
+      return render();
+    }
+    if (action === 'exp-chart') {
+      ui.expChart = Number(id) || 6;
       return render();
     }
     if (action === 'dash-custom') {
