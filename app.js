@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v173';
+  var APP_VERSION = 'v174';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -17,7 +17,7 @@
     tab: 'dashboard', branch: '',
     q: '', qInv: '', qItems: '', qCust: '', qExp: '', qStaff: '', supQ: '', custOpen: '', f: {},
     custFilter: 'all', custSort: 'name', custMore: '', custSortMenu: false,
-    invMore: '',
+    invMore: '', geoSheet: '',
     staffMore: '',
     staffOpen: '',
     itemOpen: '', itemMore: '', itemHist: 'all', itmAll: false, purchMenu: '', purchMore: 0, partyTab: 'customers', supMenu: '', supFilter: 'all',
@@ -3679,6 +3679,7 @@
       ${st.open ? fPanelHTML('invoices') : ''}
       ${fChipsHTML('invoices')}
       <div id="invTable">${invoiceListHTML()}</div>
+      ${ui.geoSheet ? deliverySheetHTML(invById(ui.geoSheet)) : ''}
     </div>`;
   }
 
@@ -3717,6 +3718,124 @@
     }).join('')}</div>`;
   }
 
+  /* ------------------------------------------------------ delivery pin */
+  /* One GPS point + a typed landmark per invoice, captured when the goods
+     actually reach the customer. Coordinates only: turning them into a street
+     address needs a geocoding service and a wider CSP, so the label field
+     carries the human-readable part. The Maps link needs no API key. */
+  function geoLink(g) {
+    if (!g || g.lat == null || g.lng == null) return '';
+    return 'https://www.google.com/maps?q=' + Number(g.lat).toFixed(6) + ',' + Number(g.lng).toFixed(6);
+  }
+  function geoText(g) {
+    if (!g || g.lat == null || g.lng == null) return '';
+    return Number(g.lat).toFixed(5) + ', ' + Number(g.lng).toFixed(5);
+  }
+  function geoWhen(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    try {
+      return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short' }) + ' ' +
+        d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return ''; }
+  }
+  function geoCapture(id) {
+    var inv = invById(id);
+    if (!inv) return;
+    if (!navigator.geolocation) return toast('This browser cannot read the location');
+    toast('Getting your location…');
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var inv2 = invById(id);
+      if (!inv2) return;
+      var co = pos.coords || {};
+      var me2 = S.currentStaff();
+      inv2.geo = {
+        lat: Number(Number(co.latitude).toFixed(6)),
+        lng: Number(Number(co.longitude).toFixed(6)),
+        acc: Math.round(Number(co.accuracy) || 0),
+        at: new Date().toISOString(),
+        byName: me2 ? me2.name : '',
+        label: (inv2.geo && inv2.geo.label) || ''
+      };
+      save();
+      logActivity('Delivery location saved on ' + inv2.no, 'edit');
+      render();
+      toast('Location saved');
+    }, function (err) {
+      var code = err && err.code;
+      if (code === 1) return toast('Location is blocked — allow it for this site in the browser settings');
+      if (code === 3) return toast('No GPS fix in 12 seconds — try again near a window');
+      toast('Could not read the location');
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+  }
+  function geoShare(id) {
+    var inv = invById(id);
+    if (!inv) return;
+    var c = findCust(inv.customerId);
+    var g = inv.geo;
+    var due = r2(Number(inv.total || 0) - Number(inv.paid || 0));
+    var msg = 'Bill ' + inv.no + (c ? ' for ' + c.name : '') + ' — ' + money(inv.total) +
+      (due > 0.009 ? ' (' + money(due) + ' due)' : ' — paid') + '.';
+    msg += g
+      ? '\n\nDelivery location' + (g.label ? ' — ' + g.label : '') + ':\n' + geoLink(g)
+      : '\n\nDelivery location is not saved on this bill yet.';
+    msg += '\n\n— ' + (db.settings.business || 'Our shop') +
+      (db.settings.phone ? ' · ' + db.settings.phone : '');
+    var num2 = String((c && c.phone) || '').replace(/[^0-9]/g, '');
+    try {
+      window.open('https://wa.me/' + (num2.length >= 8 ? num2 : '') + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+    } catch (e) {}
+    toast('Opening WhatsApp');
+  }
+  function deliverySheetHTML(inv) {
+    if (!inv) return '';
+    var c = findCust(inv.customerId);
+    var g = inv.geo || null;
+    var loc = g
+      ? `<div class="geo-card">
+          <div class="geo-row"><span class="geo-coords">${esc(geoText(g))}</span>
+            ${Number(g.acc) ? `<span class="sub">±${num(Math.round(Number(g.acc)))} m</span>` : ''}</div>
+          <div class="sub">${esc(geoWhen(g.at))}${g.byName ? ' · ' + esc(g.byName) : ''}</div>
+          <div class="geo-actions">
+            <a class="btn sm" href="${esc(geoLink(g))}" target="_blank" rel="noopener">Open in Maps</a>
+            <button class="btn sm" type="button" data-act="geo-get" data-id="${inv.id}">Update</button>
+            <button class="btn sm" type="button" data-act="geo-clear" data-id="${inv.id}">Remove</button>
+          </div>
+        </div>`
+      : `<div class="geo-card">
+          <div class="sub">No pin on this bill yet. Stand where the goods are handed over and tap below — the phone records latitude, longitude and accuracy, and needs no internet.</div>
+          <button class="btn primary geo-get-btn" type="button" data-act="geo-get" data-id="${inv.id}">📍 Use my current location</button>
+        </div>`;
+    return `<div class="sheet-overlay open" data-act="geo-close">
+      <div class="sheet-panel geo-panel" data-stop-sheet="1">
+        <div class="sheet-head">
+          <div><b>Delivery · ${esc(inv.no)}</b>
+            <div class="sub">${esc(c ? c.name : 'Walk-in customer')} · ${esc(fmtDate(inv.date))} · ${money(inv.total)}</div></div>
+          <button class="icon-btn" type="button" data-act="geo-close" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-list">
+          <label class="geo-check">
+            <input type="checkbox" data-change="inv-delivered" data-id="${inv.id}"${inv.delivered ? ' checked' : ''}>
+            <span><b>Product delivered</b>
+              <span class="sub">${inv.delivered
+                ? 'Marked delivered' + (inv.deliveredBy ? ' by ' + esc(inv.deliveredBy) : '') + (inv.deliveredAt ? ' · ' + esc(geoWhen(inv.deliveredAt)) : '')
+                : 'Tick when the goods reach the customer.'}</span></span>
+          </label>
+          ${loc}
+          ${g ? `<div class="field" style="margin-top:12px"><label>Landmark / address note</label>
+            <input class="inp" data-input="geo-label" data-change="geo-label" data-id="${inv.id}" value="${esc(g.label || '')}" placeholder="e.g. Behind the temple, 2nd gate" autocomplete="off">
+            <div class="sub" style="margin-top:4px">Saved with the pin — coordinates alone mean little to the next person delivering.</div></div>` : ''}
+        </div>
+        <div class="sheet-foot">
+          <button class="btn sheet-btn-light" type="button" data-act="geo-wa" data-id="${inv.id}">${g ? 'Share location on WhatsApp' : 'Share bill on WhatsApp'}</button>
+          <span class="sheet-foot-spacer"></span>
+          <button class="btn primary" type="button" data-act="geo-close">Done</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
   function invoiceListHTML() {
     var st = invState();
     var all = filteredInvoices();
@@ -3746,12 +3865,13 @@
           <span class="inv-amt${amtCls}">${money(amtShown)}</span>
           <span class="inv-subrow"><span class="inv-date">${esc(fmtDate(i.date))}</span>
             ${isEmiBill(i) ? '<span class="inv-st emi">EMI</span>' : ''}
-            <span class="inv-st ${stCls}">${stTxt}</span></span>
+            <span class="inv-st ${stCls}">${stTxt}</span>${i.delivered ? '<span class="inv-del" title="Product delivered">✓ Delivered</span>' : ''}</span>
         </span>
         <button type="button" class="cust-dots" data-act="inv-more" data-id="${i.id}" aria-label="Actions for ${esc(i.no)}">⋮</button>
         ${ui.invMore === i.id ? `<div class="cust-menu cust-rowmenu">
           <button type="button" data-act="inv-view" data-id="${i.id}">View</button>
           <button type="button" data-act="inv-print" data-id="${i.id}">Print</button>
+          <button type="button" data-act="inv-delivery" data-id="${i.id}">Delivery${i.delivered ? ' · done' : (i.geo ? ' · pinned' : '')}</button>
           ${can('invoice.delete') ? `<button type="button" data-act="inv-edit" data-id="${i.id}">Edit</button>` : ''}
         </div>` : ''}
       </div>`;
@@ -10053,6 +10173,27 @@
       var it = $('#invTable'); if (it) it.innerHTML = invoiceListHTML();
       return;
     }
+    if (action === 'inv-delivery') {
+      ui.invMore = '';
+      ui.geoSheet = id;
+      return render();
+    }
+    if (action === 'geo-close') {
+      ui.geoSheet = '';
+      return render();
+    }
+    if (action === 'geo-get') return geoCapture(id);
+    if (action === 'geo-wa') return geoShare(id);
+    if (action === 'geo-clear') {
+      var ginv = invById(id);
+      if (!ginv || !ginv.geo) return;
+      if (!confirm('Remove the saved delivery location?')) return;
+      delete ginv.geo;
+      save();
+      logActivity('Delivery location removed from ' + ginv.no, 'edit');
+      render();
+      return toast('Location removed');
+    }
     if (action === 'staff-more') {
       ui.staffMore = ui.staffMore === id ? '' : id;
       return render();
@@ -12089,6 +12230,11 @@
   function onInput(el) {
     var kind = el.getAttribute('data-input');
     if (!kind) return;
+    if (kind === 'geo-label') {
+      var gli = invById(el.getAttribute('data-id'));
+      if (gli && gli.geo) gli.geo.label = el.value;
+      return;
+    }
     if (kind === 'adj-counted') { adjStockPreview(); return; }
     if (kind === 'sc-count') {
       var sdc = ui.itmCount;
@@ -12415,6 +12561,24 @@
   function onChange(el) {
     var kind = el.getAttribute('data-change');
     if (!kind) return;
+    if (kind === 'inv-delivered') {
+      var dv = invById(el.getAttribute('data-id'));
+      if (!dv) return;
+      var meD = S.currentStaff();
+      dv.delivered = !!el.checked;
+      dv.deliveredAt = el.checked ? new Date().toISOString() : '';
+      dv.deliveredBy = el.checked && meD ? meD.name : '';
+      save();
+      logActivity((el.checked ? 'Marked ' : 'Unmarked ') + dv.no + ' delivered', 'edit');
+      return render();
+    }
+    if (kind === 'geo-label') {
+      var gl = invById(el.getAttribute('data-id'));
+      if (!gl || !gl.geo) return;
+      gl.geo.label = String(el.value || '').trim();
+      save();
+      return;
+    }
     if (kind === 'bin-kind') { binState().kind = el.value || 'all'; return render(); }
     if (kind === 'bin-sort') { binState().sort = el.value || 'new'; return render(); }
     if (kind === 'exp-paid-flag') { updateExpBalHint(); return; }
@@ -12628,6 +12792,7 @@
         var a = el.getAttribute('data-act');
         if (a === 'close-item-sheet' && el.classList && el.classList.contains('sheet-overlay') && t.closest('.sheet-panel')) return;
         if (a === 'close-p-item-sheet' && el.classList && el.classList.contains('sheet-overlay') && t.closest('.sheet-panel')) return;
+        if (a === 'geo-close' && el.classList && el.classList.contains('sheet-overlay') && t.closest('.sheet-panel')) return;
         if (a === 'item-sheet-toggle' && t.closest('.sheet-qty')) return;
         if (a === 'p-item-sheet-toggle' && t.closest('.sheet-qty')) return;
         act(a, el.getAttribute('data-id'), el); return;

@@ -2198,3 +2198,21 @@ html[data-theme="dark"] .ec-pickline b.bad{color:#f87171}
 .ec-x-btn{margin-left:auto;border:0;background:transparent;color:var(--muted-2);font-size:16px;
   line-height:1;cursor:pointer;padding:2px 7px;border-radius:6px}
 .ec-x-btn:hover{background:var(--surface);color:var(--text)}
+
+/* ---------- delivery pin (invoice row menu → bottom sheet) ---------- */
+.geo-panel .sheet-list{padding:12px 14px 14px}
+.geo-check{display:flex;align-items:flex-start;gap:10px;padding:12px;
+  border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  margin-bottom:12px;cursor:pointer;color:var(--text)}
+.geo-check input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--brand);flex:none}
+.geo-check b{display:block;font-size:14px;line-height:1.35;color:var(--text)}
+.geo-card{border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  padding:12px;display:grid;gap:8px}
+.geo-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.geo-coords{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;font-size:14px}
+.geo-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.geo-actions .btn{min-width:0}
+.geo-get-btn{width:100%;justify-content:center;margin-top:2px}
+.inv-del{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:700;
+  padding:1px 6px;border-radius:999px;background:var(--brand-soft);color:var(--brand-ink);
+  white-space:nowrap}
