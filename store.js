@@ -9,28 +9,42 @@ window.Store = (function () {
   var KEY = 'billing.app.v2';
   var THEME_KEY = 'billing.theme.v1';
   var SESSION_KEY = 'billing.session.v2';
+  var REMEMBER_KEY = 'billing.remember.v1';
 
   var db = null;
   var sessionStaffId = '';
   var loadedEmpty = false;
 
-  /* The sign-in is kept in localStorage so it survives closing the tab, the
-     browser or the phone — the app only signs out when the user asks it to.
-     Older builds kept it in sessionStorage, which the browser drops on every
-     close, so a stored id found there is moved over once. */
+  /* "Remember me" controls where the session lives: localStorage keeps the staff
+     signed in across browser closes, sessionStorage signs them out when the tab
+     closes. Older installs always kept the session in localStorage, so a stored
+     localStorage session is still honoured; sessionStorage is only migrated when
+     the remember preference is on. */
+  function rememberPref() {
+    try { var v = localStorage.getItem(REMEMBER_KEY); return v !== '0'; } catch (e) { return true; }
+  }
+  function setRememberPref(on) {
+    try { localStorage.setItem(REMEMBER_KEY, on ? '1' : '0'); } catch (e) {}
+  }
   function readSession() {
     var id = '';
     try { id = localStorage.getItem(SESSION_KEY) || ''; } catch (e) { id = ''; }
-    if (!id) {
-      try { id = sessionStorage.getItem(SESSION_KEY) || ''; } catch (e2) { id = ''; }
-      if (id) { try { localStorage.setItem(SESSION_KEY, id); } catch (e3) {} }
+    if (id) { try { sessionStorage.removeItem(SESSION_KEY); } catch (e0) {} return id; }
+    try { id = sessionStorage.getItem(SESSION_KEY) || ''; } catch (e2) { id = ''; }
+    if (id && rememberPref()) {
+      try { localStorage.setItem(SESSION_KEY, id); } catch (e3) {}
+      try { sessionStorage.removeItem(SESSION_KEY); } catch (e4) {}
     }
-    try { sessionStorage.removeItem(SESSION_KEY); } catch (e4) {}
     return id;
   }
-  function writeSession(id) {
-    try { localStorage.setItem(SESSION_KEY, id); } catch (e) {}
-    try { sessionStorage.removeItem(SESSION_KEY); } catch (e2) {}
+  function writeSession(id, remember) {
+    var keep = remember == null ? rememberPref() : !!remember;
+    setRememberPref(keep);
+    clearSession();
+    try {
+      if (keep) localStorage.setItem(SESSION_KEY, id);
+      else sessionStorage.setItem(SESSION_KEY, id);
+    } catch (e) {}
   }
   function clearSession() {
     try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
@@ -664,9 +678,10 @@ window.Store = (function () {
     return c;
   }
 
-  function login(username, password) {
+  function login(username, password, remember) {
     var u = String(username || '').trim().toLowerCase();
     var p = String(password || '');
+    var keep = remember == null ? rememberPref() : !!remember;
     var s = db.staff.filter(function (x) {
       return String(x.username || '').toLowerCase() === u && x.active !== false;
     })[0];
@@ -685,12 +700,12 @@ window.Store = (function () {
           delete s.pin;
           try { save(); } catch (e) {}
           sessionStaffId = s.id;
-          writeSession(s.id);
+          writeSession(s.id, keep);
           return { staff: s, changedDefault: needsPasswordChange(s) };
         });
       }
       sessionStaffId = s.id;
-      writeSession(s.id);
+      writeSession(s.id, keep);
       return { staff: s, changedDefault: needsPasswordChange(s) };
     });
   }
@@ -832,7 +847,7 @@ window.Store = (function () {
     ROLE_LABEL: ROLE_LABEL, ROLE_PERMS: ROLE_PERMS,
     load: load, save: save, saveError: saveError, reset: reset, importData: importData, wasEmpty: wasEmpty,
     get: function () { return db; },
-    login: login, logout: logout, currentStaff: currentStaff, isOwner: isOwner, can: can,
+    login: login, logout: logout, rememberLogin: rememberPref, currentStaff: currentStaff, isOwner: isOwner, can: can,
     hashPassword: hashPassword, verifyPassword: verifyPassword, setPassword: setPassword,
     needsPasswordChange: needsPasswordChange, staffHashedCopy: staffHashedCopy, isHashed: isHashed,
     branchById: branchById, branchName: branchName, myBranchId: myBranchId, staffBranchIds: staffBranchIds,

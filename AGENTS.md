@@ -5,10 +5,10 @@ application: every screen, what each screen contains, the permission model, the 
 disk, the invoice/PDF pipeline, cloud sync, theming and the conventions you must follow when you
 change something. Read this before touching code.
 
-> Everything below was read from the source in this repository (app version **v164**). Line
+> Everything below was read from the source in this repository (app version **v165**). Line
 > numbers are anchors, not contracts — they drift as the file grows, so confirm with a search
 > before editing. (v162 added the connection watchdog in §9.1; v163 added physical stock count in
-> §4.1; v164 added owner-review stock count requests so staff can count but not apply corrections.)
+> §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control so staff can count but not apply corrections.)
 
 ---
 
@@ -482,13 +482,13 @@ Behaviour rules to keep:
 ## 11. PWA, caching, versioning
 
 - `manifest.json`: standalone, portrait, `start_url ./index.html`, icons 192/512 (+maskable).
-- `sw.js`: `VERSION` names the cache (`bill-app-v164`); install pre-caches `CORE`; fetch is
+- `sw.js`: `VERSION` names the cache (`bill-app-v165`); install pre-caches `CORE`; fetch is
   network-first online, cache fallback offline; activate deletes old `bill-app-*` caches and
   claims clients.
 - **Bumping the version is a release step, not optional.** When app files change:
   1. `APP_VERSION` in `app.js` (~12),
   2. `VERSION` in `sw.js`,
-  3. the `?v=` query strings in `index.html` (currently `bill-count164` on two stylesheets and
+  3. the `?v=` query strings in `index.html` (currently `bill-count165` on two stylesheets and
      `app.js`).
   Without this, phones keep serving the old CSS/JS from cache.
 - CSP (in `index.html`) forbids inline scripts and third-party origins; everything is bundled

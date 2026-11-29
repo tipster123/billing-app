@@ -12,8 +12,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Billing">
-<link rel="stylesheet" href="styles.css?v=bill-count164">
-<link rel="stylesheet" href="redesign.css?v=bill-count164">
+<link rel="stylesheet" href="styles.css?v=bill-count165">
+<link rel="stylesheet" href="redesign.css?v=bill-count165">
 </head>
 <body>
 <div class="app" id="app">
@@ -81,20 +81,28 @@
 <!-- sign-in screen -->
 <div class="login" id="login" hidden>
   <div class="login-card">
-    <div class="logo big" aria-hidden="true">▣</div>
-    <h2 id="loginBiz">My Store</h2>
-    <p class="sub">Sign in to continue</p>
+    <div class="login-brand">
+      <div class="login-mark" aria-hidden="true">▣</div>
+      <div>
+        <h2 id="loginBiz">My Store</h2>
+        <p class="login-sub">Sign in to your account</p>
+      </div>
+    </div>
     <form id="loginForm" autocomplete="on">
       <div class="field">
         <label for="loginUser">User ID</label>
-        <input class="inp" id="loginUser" name="username" autocomplete="username" required>
+        <input class="inp" id="loginUser" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
       </div>
       <div class="field">
         <label for="loginPass">Password</label>
         <input class="inp" id="loginPass" name="password" type="password" autocomplete="current-password" required>
       </div>
-      <button class="btn primary block" type="submit">Sign in</button>
-      <div class="hint" id="loginHint" style="margin-top:10px;text-align:center"></div>
+      <label class="login-remember" for="loginRemember">
+        <input type="checkbox" id="loginRemember" name="remember" checked>
+        <span>Remember me</span>
+      </label>
+      <button class="btn primary block login-submit" type="submit">Sign in</button>
+      <div class="hint login-hint" id="loginHint"></div>
     </form>
   </div>
 </div>
@@ -116,6 +124,6 @@
 
 <script src="qrcode.min.js"></script>
 <script src="store.js"></script>
-<script src="app.js?v=bill-count164"></script>
+<script src="app.js?v=bill-count165"></script>
 </body>
 </html>

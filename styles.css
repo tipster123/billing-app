@@ -480,18 +480,33 @@ html[data-theme="dark"] .toast{background:#e8eefb;color:#0f172a}
 
 /* ---------- sign in ---------- */
 .login{
-  position:fixed;inset:0;z-index:150;display:grid;place-items:center;padding:20px;
-  background:radial-gradient(720px 340px at 50% -10%, color-mix(in srgb,var(--brand) 14%, transparent), transparent), var(--bg);
+  position:fixed;inset:0;z-index:150;display:grid;place-items:center;padding:24px;
+  background:var(--bg);
   overflow:auto;
 }
 .login-card{
-  width:min(380px,100%);background:var(--surface);border:1px solid var(--line);
-  border-radius:var(--r-xl);box-shadow:var(--shadow-md);
-  padding:26px 22px;text-align:center;
+  width:min(400px,100%);background:var(--card, var(--surface));border:1px solid var(--line);
+  border-radius:12px;box-shadow:none;
+  padding:28px;
 }
-.login-card h2{font-size:19px;font-weight:650;letter-spacing:-.02em}
-.login-card .sub{margin:2px 0 18px}
+.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+.login-mark{
+  width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:0 0 auto;
+  background:var(--primary-soft, var(--brand-soft));color:var(--primary, var(--brand));
+  font-size:20px;font-weight:700;line-height:1;
+}
+.login-card h2{font-size:20px;font-weight:650;letter-spacing:-.02em;margin:0;color:var(--text)}
+.login-sub{margin:2px 0 0;font-size:13px;color:var(--muted)}
 .login-card form{text-align:left}
+.login-card .field label{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.login-card .inp{height:42px;border-radius:8px;background:var(--surface);border:1px solid var(--line);box-shadow:none}
+.login-card .inp:focus{border-color:var(--primary, var(--brand));box-shadow:0 0 0 3px color-mix(in srgb, var(--primary, var(--brand)) 12%, transparent)}
+.login-remember{display:inline-flex;align-items:center;gap:8px;margin:2px 0 18px;font-size:13px;color:var(--text);cursor:pointer;user-select:none}
+.login-remember input{width:16px;height:16px;margin:0;accent-color:var(--primary, var(--brand))}
+.login-submit{height:42px;border-radius:8px;font-size:14px;font-weight:600;box-shadow:none}
+.login-submit:hover:not(:disabled){filter:none;opacity:.92}
+.login-hint{margin-top:14px;text-align:center;font-size:12px;color:var(--muted);line-height:1.4}
+.login-hint b{color:var(--text);font-weight:600}
 
 /* ---------- permissions ---------- */
 .perm-group{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:10px}
@@ -876,19 +891,13 @@ html[data-theme="dark"] .tot.big b, html[data-theme="dark"] .bill-no{color:#dfe4
 }
 html[data-theme="dark"] .toast{background:linear-gradient(135deg,#e8eefb,#c7d2fe); color:#111827}
 
-/* login */
-.login{
-  background:
-    radial-gradient(900px 420px at 10% -10%, rgba(99,102,241,.22), transparent 55%),
-    radial-gradient(700px 360px at 100% 0%, rgba(236,72,153,.18), transparent 55%),
-    radial-gradient(600px 300px at 50% 120%, rgba(14,165,233,.14), transparent 55%),
-    var(--bg);
-}
+/* login - flat */
+.login{background:var(--bg)}
 .login-card{
-  border-color:color-mix(in srgb,var(--brand) 18%, var(--line));
-  box-shadow:0 24px 60px -30px rgba(79,70,229,.45);
+  border-color:var(--line);
+  box-shadow:none;
 }
-.login-card .logo.big{background:linear-gradient(145deg,#6366f1,#8b5cf6 55%,#ec4899)}
+.login-mark{background:var(--primary-soft, var(--brand-soft));color:var(--primary, var(--brand))}
 
 /* status accents in dashboard lists (generic) */
 #view .tot span:first-child{color:var(--muted)}
@@ -1751,7 +1760,7 @@ dialog{width:min(96vw,560px);border-radius:18px}
 
 /* Login mobile */
 .login{padding:16px}
-.login-card{width:min(100%,420px);border-radius:20px;padding:20px 16px}
+.login-card{width:min(100%,400px);border-radius:12px;padding:24px 20px}
 
 /* Compact dashboard tweaks harmonize */
 .section-title{font-weight:700;color:var(--muted)}

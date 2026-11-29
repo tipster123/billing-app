@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v164';
+  var APP_VERSION = 'v165';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1486,10 +1486,11 @@
 
   function doLogin(e) {
     e.preventDefault();
-    var uEl = $('#loginUser'), pEl = $('#loginPass');
+    var uEl = $('#loginUser'), pEl = $('#loginPass'), remEl = $('#loginRemember');
     var btn = document.querySelector('#loginForm button[type="submit"]');
+    var remember = remEl ? !!remEl.checked : true;
     if (btn) { btn.disabled = true; btn.textContent = 'Signing in…'; }
-    S.login(uEl ? uEl.value : '', pEl ? pEl.value : '').then(function (res) {
+    S.login(uEl ? uEl.value : '', pEl ? pEl.value : '', remember).then(function (res) {
       if (btn) { btn.disabled = false; btn.textContent = 'Sign in'; }
       if (!res || res.error) { toast((res && res.error) || 'Could not sign in'); return; }
       db = S.get();
@@ -1543,6 +1544,7 @@
       : 'Ask the owner for your user ID and password.';
     var u = $('#loginUser'); if (u) { u.value = ''; u.focus(); }
     var p = $('#loginPass'); if (p) p.value = '';
+    var rem = $('#loginRemember'); if (rem) rem.checked = S.rememberLogin ? S.rememberLogin() : true;
   }
 
   function newBill(opts) {
