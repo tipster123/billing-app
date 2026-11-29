@@ -2004,13 +2004,13 @@ html[data-theme="dark"] .dc-total-row.recv b{color:var(--text)}
   border-color:transparent;color:#fff;
   box-shadow:0 12px 26px -16px color-mix(in srgb, var(--brand,#4f46e5) 75%, transparent);
 }
-#view .dash-hero .k{color:rgba(255,255,255,.8)}
+#view .dash-hero .k{color:rgba(255,255,255,.85)}
 #view .dash-hero .v{color:#fff}
 #view .dash-hero .meta{color:rgba(255,255,255,.82)}
 #view .dash-hero .dash-strip{border-top-color:rgba(255,255,255,.24)}
-#view .dash-hero .dash-strip span{color:rgba(255,255,255,.72)}
+#view .dash-hero .dash-strip span{color:rgba(255,255,255,.82)}
 #view .dash-hero .dash-strip b{color:#fff}
-#view .dash-hero .dash-strip b.bad{color:#ffe7ad}
+#view .dash-hero .dash-strip b.bad{color:#ffd43b}
 #view .dash-hero .dash-list{margin-top:12px;background:transparent;border:0;border-radius:0;overflow:visible}
 #view .dash-hero .dash-alert{
   background:rgba(255,255,255,.14);border:0;border-radius:10px;
@@ -2023,8 +2023,25 @@ html[data-theme="dark"] .dc-total-row.recv b{color:var(--text)}
 #view .dash-hero .dash-alert .dot.info{background:#bfdbfe}
 #view .dash-hero .dash-alert .dot.bad{background:#fecaca}
 #view .dash-hero .dash-alert .dot.ok{background:#bbf7d0}
-#view .dash-hero .dash-purch-due{color:#ffe7ad}
+#view .dash-hero .dash-purch-due{color:#ffd43b}
 #view .dash-hero .dash-go{color:rgba(255,255,255,.85)}
+/* dark theme: the brand tokens are pale here, so mix them into a deep base
+   instead of glowing pastel, and dim the small labels for contrast */
+html[data-theme="dark"] #view .dash-hero{
+  background:linear-gradient(135deg,
+    color-mix(in srgb, var(--brand,#8b93fb) 40%, #0a1020) 0%,
+    color-mix(in srgb, var(--brand,#8b93fb) 26%, #0a1020) 55%,
+    color-mix(in srgb, var(--brand-2,#a5b4fc) 22%, #0a1020) 100%);
+  border:1px solid color-mix(in srgb, var(--brand,#8b93fb) 24%, #1c2740);
+  box-shadow:0 16px 36px -26px rgba(0,0,0,.85);
+}
+html[data-theme="dark"] #view .dash-hero .k{color:rgba(226,232,255,.62)}
+html[data-theme="dark"] #view .dash-hero .meta{color:rgba(226,232,255,.6)}
+html[data-theme="dark"] #view .dash-hero .dash-strip{border-top-color:rgba(255,255,255,.14)}
+html[data-theme="dark"] #view .dash-hero .dash-strip span{color:rgba(226,232,255,.6)}
+html[data-theme="dark"] #view .dash-hero .dash-alert{background:rgba(255,255,255,.07)}
+html[data-theme="dark"] #view .dash-hero .dash-alert:hover{background:rgba(255,255,255,.12)}
+html[data-theme="dark"] #view .dash-hero .dash-alert .sub{color:rgba(226,232,255,.64)}
 html[data-theme="dark"] #view .dash-hero .dash-strip b.bad,
 html[data-theme="dark"] #view .dash-hero .dash-purch-due{color:#fde68a}
 
