@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v175';
+  var APP_VERSION = 'v176';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1228,6 +1228,7 @@
     fresh.ecounter = cnt.ecounter;
     fresh.ccomp = cnt.ccomp;
     db = S.importData(fresh);
+    syncSession();
     cloudEnsureUniqueNos();
     db.settings.cloud = keep;
     S.save();
@@ -1511,6 +1512,28 @@
     try { S.save(); } catch (e) {}
   }
 
+  /* A cloud copy or a live row can change the person signed in on this device:
+     with several staff and branches, the owner switches an account off, takes
+     a permission away or closes a branch from another phone. Apply that before
+     the redraw, so a switched-off login cannot keep billing — and drop a branch
+     that no longer exists instead of showing an empty screen for it. */
+  function syncSession() {
+    if (S.revalidateSession()) {
+      showLogin();
+      toast('Signed out — this account was switched off on another device');
+      return false;
+    }
+    var me = S.currentStaff();
+    if (me && ui.branch) {
+      var ok = false;
+      try {
+        ok = S.visibleBranches().some(function (b) { return b.id === ui.branch; });
+      } catch (e) { ok = false; }
+      if (!ok) ui.branch = startBranchId();
+    }
+    return !!me;
+  }
+
   function rtQueueRender(n) {
     rt.changed += Math.max(1, Number(n) || 1);
     if (rt.renderTimer) return;
@@ -1601,6 +1624,9 @@
     }
 
     cloudSaveSync(sync);
+    /* this row may be the person signed in here or one of the branches: settle
+       the session before the redraw (a switched-off login is caught at once) */
+    if (changed && (t.key === 'staff' || t.key === 'branches')) syncSession();
     if (!changed) return;
     rtPersist();
     rtQueueRender(1);

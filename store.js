@@ -720,6 +720,21 @@ window.Store = (function () {
     return db.staff.filter(function (s) { return s.id === sessionStaffId; })[0] || null;
   }
 
+  /* The owner can switch a staff member off or delete them from another phone,
+     and a cloud copy or a live update replaces `db` without going through
+     load(). Re-check the signed-in person so a stale login cannot keep billing.
+     Returns true when the session had to be cleared. */
+  function revalidateSession() {
+    if (!sessionStaffId) return false;
+    var still = db && db.staff ? db.staff.some(function (s) {
+      return s.id === sessionStaffId && s.active;
+    }) : false;
+    if (still) return false;
+    sessionStaffId = '';
+    clearSession();
+    return true;
+  }
+
   function isOwner() {
     var s = currentStaff();
     return !!s && s.role === 'owner';
@@ -847,7 +862,8 @@ window.Store = (function () {
     ROLE_LABEL: ROLE_LABEL, ROLE_PERMS: ROLE_PERMS,
     load: load, save: save, saveError: saveError, reset: reset, importData: importData, wasEmpty: wasEmpty,
     get: function () { return db; },
-    login: login, logout: logout, rememberLogin: rememberPref, currentStaff: currentStaff, isOwner: isOwner, can: can,
+    login: login, logout: logout, rememberLogin: rememberPref, currentStaff: currentStaff,
+    revalidateSession: revalidateSession, isOwner: isOwner, can: can,
     hashPassword: hashPassword, verifyPassword: verifyPassword, setPassword: setPassword,
     needsPasswordChange: needsPasswordChange, staffHashedCopy: staffHashedCopy, isHashed: isHashed,
     branchById: branchById, branchName: branchName, myBranchId: myBranchId, staffBranchIds: staffBranchIds,
