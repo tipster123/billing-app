@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v177';
+  var APP_VERSION = 'v178';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -741,7 +741,7 @@
     ui.cloud.at = Date.now();
     var el = document.querySelector('#cloudStatus');
     if (el) el.innerHTML = cloudStatusHTML();
-    netPaint(state === 'busy' ? 'sync' : (netState().online ? 'on' : 'off'));
+    netPaint();
   }
 
   function cloudStatusHTML() {
@@ -791,20 +791,28 @@
     return ui.net;
   }
 
-  function netPaint(state) {
-    state = state || (netState().online ? 'on' : 'off');
+  /* The header pill says one of two things: **Live** while this device is
+     hearing the changes other devices save, **Offline** when it is not (no
+     internet, or the live socket is not running). The reason goes in the
+     title/aria-label so the header stays one short word. */
+  function netPaint() {
     var pill = document.querySelector('#netPill');
     var txt = document.querySelector('#netTxt');
     if (!pill) return;
-    pill.classList.toggle('is-off', state === 'off');
-    pill.classList.toggle('is-sync', state === 'sync');
-    var label = state === 'off' ? 'Offline' : state === 'sync' ? 'Syncing' : 'Online';
+    var online = !!netState().online;
+    var live = online && !!rt && rt.state === 'live';
+    var label = live ? 'Live' : 'Offline';
+    pill.classList.toggle('is-live', live);
+    pill.classList.toggle('is-off', !live);
     if (txt) txt.textContent = label;
-    pill.setAttribute('aria-label', 'Internet: ' + label);
-    pill.title = state === 'off'
-      ? 'No internet. Billing still works — changes sync when you are back online.'
-      : state === 'sync' ? 'Sending changes to Supabase…'
-      : 'Connected. Changes are saved to Supabase.';
+    pill.setAttribute('aria-label', 'Live updates: ' + label);
+    pill.title = live
+      ? 'Live — a bill, item or payment saved on another device appears here by itself.'
+      : !online
+        ? 'Offline — no internet. Billing still works; changes go up when you are back online.'
+        : !cloudReady()
+          ? 'Offline — cloud sync is not set up on this device, so it works on its own.'
+          : 'Offline — live updates are not connected. Changes made here still save and upload normally.';
   }
 
   /* a real request: HEAD is not handled by the service worker, so this can
@@ -841,14 +849,14 @@
     st.online = !!ok;
     st.at = Date.now();
     if (!ok) {
-      netPaint('off');
+      netPaint();
       if (cloudReady()) cloudSetStatus('error', 'No internet — changes are saved here and will sync later');
       if (!opts.quiet && (before || first || opts.manual)) {
         toast('No internet — billing still works. Changes sync when you are back online.');
       }
       return false;
     }
-    netPaint('on');
+    netPaint();
     netOffToasted = false;
     /* the live socket usually dies with the connection: open it again and
        read whatever changed on the other devices while this one was offline */
@@ -875,7 +883,7 @@
     }
     if (!first) toast('Internet is back — sending ' + pending + ' change' + (pending === 1 ? '' : 's') + ' to the cloud…');
     cloudSetStatus('busy', 'Sending changes made while offline…');
-    cloudPush(true).then(function (done) { netPaint(done ? 'on' : 'off'); });
+    cloudPush(true).then(function () { netPaint(); });
     return true;
   }
 
@@ -900,7 +908,7 @@
       if (!ok) return false;
       var c = cloudConf();
       if (c.auto && cloudReady() && !cloudBusy && netPendingCount() > 0) {
-        cloudPush(true).then(function (done) { netPaint(done ? 'on' : 'off'); });
+        cloudPush(true).then(function () { netPaint(); });
       }
       return true;
     });
@@ -1401,6 +1409,7 @@
   function rtPaint() {
     var el = document.getElementById('rtStatus');
     if (el) el.innerHTML = rtStatusHTML();
+    netPaint();   /* the header word follows the live socket */
   }
 
   function rtStop() {
