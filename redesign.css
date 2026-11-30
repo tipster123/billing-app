@@ -1531,16 +1531,12 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
    DASHBOARD — shortcut tiles and the drag handle in My dashboard
    ------------------------------------------------------------------------- */
 @media screen{
-  /* one panel holds all five shortcuts — the buttons themselves are borderless */
+  /* one panel holds all five shortcuts — the buttons themselves are borderless.
+     Press and hold the panel to choose them, so it carries no title or Edit link. */
   .qk-card{
-    margin-top:14px;padding:12px 12px 6px;
+    margin-top:14px;padding:6px;
     background:var(--surface);border:1px solid var(--line);border-radius:14px;
-  }
-  .qk-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
-  .qk-title{font-size:13.5px;font-weight:650;color:var(--text)}
-  .qk-edit{
-    border:0;background:transparent;padding:2px 0;cursor:pointer;
-    color:var(--brand);font:inherit;font-size:12px;font-weight:650;
+    -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
   }
   .qk-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
   .qk{
@@ -1603,7 +1599,7 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 }
 
 @media (min-width:720px){
-  .qk-card{padding:14px 16px 8px}
+  .qk-card{padding:8px}
   .qk-row{gap:8px}
   .qk{flex-direction:row;justify-content:center;gap:9px;padding:9px 6px}
   .qk-t{height:auto;font-size:12px;text-align:left;overflow:visible}

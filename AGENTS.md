@@ -10,7 +10,9 @@ change something. Read this before touching code.
 > before editing. (v162 added the connection watchdog in §9.1; v163 added physical stock count in
 > §4.1; v164 added owner-review stock count requests; v165 redesigned the login screen with flat UI and remember-me session control; v166 restyled the Items page as a card list, gave the dashboard summary card a gradient (with a deep, accent-derived gradient in dark mode), and made every reload sync with the cloud automatically; v168 added the month-over-month sales/profit trend chart under that card; v170 lets every staff member choose their own dashboard sections and summary-card numbers — Settings → **My dashboard** (or the dashboard ⋮ menu), stored per staff in `staff.dash` and merged over `settings.dashboard`; v171 puts a colour **Income vs expenses** column chart at the top of the Expenses page with a 3M / 6M / 12M range filter plus a **Custom** range (any month of any year via month + year selects, up to 36 months) and tap-to-show amounts on the columns; v174 adds a **Delivery** entry to each invoice row's ⋮ menu — a bottom sheet with a *Product delivered* tick, a GPS pin from the phone (`geo {lat,lng,acc,at,byName,label}`, no geocoding service or CSP change), an *Open in Maps* link and **Share location on WhatsApp**; v175 adds **live updates** — a Supabase Realtime websocket per device, so a bill saved on another phone appears without a reload, and the Cloud card shows a *Live* badge; v176 keeps several staff and branches straight while live — an account switched off or deleted on another phone is signed out here at once, and a branch that is no longer visible falls back to one this person can see; v177 publishes the tables with one plain `alter publication supabase_realtime set table …` statement, because the Supabase SQL editor rejects the `do $$ … foreach … $$` block that v175 shipped; v178 shows the live state as one word in the header — **Live** or **Offline**, dot removed; v179 fixes a bill that could vanish a few moments after it was saved: sync now uploads ~300 ms after a save instead of 2500 ms, retries a failed upload on its own, never drops a save that lands mid-upload, keeps going when one table fails, pages the cloud read, and turns the reload pull into a **merge** instead of a replace, so a bill that has not reached Supabase yet can no longer be wiped by a refresh; v180 makes that waiting state visible — a **"N bills waiting"** pill sits next to Live/Offline while anything saved on this device has not reached Supabase, and disappears once it has; v181 adds a **Shortcuts** card to the dashboard — five colourful tiles (New bill, Purchase, Expense, …) that each staff member picks from `QK_ITEMS`, stored in `staff.dash.shortcuts` — and makes every dashboard section **reorderable by drag** in Settings → My dashboard / the ⋮ menu, stored in
 `staff.dash.order`; v182 draws those shortcuts in **one panel** (`.qk-card`, one bordered card with
-five borderless buttons inside and an *Edit* link in its head) instead of five separate tiles.)
+five borderless buttons inside) instead of five separate tiles; v183 drops the panel's title and
+*Edit* link — **press and hold** the panel to choose the five shortcuts (Settings → My dashboard →
+*Choose shortcuts* still works too) — and bumps nothing else.)
 
 ---
 
@@ -355,10 +357,13 @@ string comparison is the date comparison used throughout.
   checkbox never toggles by accident. `dashOrder()` reads the person's list, then the shop list,
   then `DASH_ORDER`, and appends any section this build added, so a new card never hides at the
   bottom for someone with a saved order.
-- **Choose shortcuts** (`qk-pick`, also the *Edit* link on the Shortcuts card): a checklist of the
-  `QK_ITEMS` catalogue, five at most, in the order ticked. The dashboard shows them inside one
-  Shortcuts panel (`.qk-card`: title + *Edit* link, then a five-column `.qk-row` of borderless
-  buttons, each an icon chip in its tone colour over the label). Each entry carries the action it runs
+- **Choose shortcuts** (`qk-pick`; on the dashboard it opens from a **press and hold** on the
+  Shortcuts panel — `qkHoldStart`/`qkHoldMove`/`qkHoldEnd` in app.js, 500 ms, cancelled by a move
+  of more than 10 px, and the `qkHold.fired` flag swallows the click that follows so the held
+  shortcut does not also run): a checklist of the `QK_ITEMS` catalogue, five at most, in the order
+  ticked. The dashboard shows them inside one panel (`.qk-card`: a five-column `.qk-row` of
+  borderless buttons, each an icon chip in its tone colour over the label, **no title or Edit
+  link** — that is what the hold is for). Each entry carries the action it runs
   (`data-act` / `data-id`) and the tab it needs, so `qkCatalog()` hides entries the person cannot
   reach; tiles therefore always open a screen that already exists. Changing a box saves
   `staff.dash.shortcuts` and redraws the dashboard behind the sheet (`qk-reset` clears it).
@@ -594,7 +599,7 @@ rtPersist/rtQueueRender/rtFlush/rtResyncSoon/rtResync`).
 | Add a form/modal | `data-form="kind"` + a branch in `submit()` (~10158); open with `openModal` |
 | Add a permission | `ALL_PERMS`, `PERM_LABELS`, `PERM_GROUPS`, `ROLE_PERMS` in store.js (~39) |
 | Change the stock count sheet | `viewStockCount`/`scSend`/`scReqModal`, `sc-*` and `sc-req-*` actions in `act()`, and the `.sc-*` block in `redesign.css` |
-| Add or change a dashboard shortcut | `QK_ITEMS` (+ `QK_ICONS`, its `tone`, `tab` and `need`) and the `.qk-*` block in `redesign.css` (`.qk-card` panel → `.qk-row` grid → `.qk` buttons); defaults are `QK_DEFAULT` |
+| Add or change a dashboard shortcut | `QK_ITEMS` (+ `QK_ICONS`, its `tone`, `tab` and `need`) and the `.qk-*` block in `redesign.css` (`.qk-card` panel, opened for editing by a long press → `.qk-row` grid → `.qk` buttons); defaults are `QK_DEFAULT` |
 | Change the dashboard section order | `DASH_ORDER` / `dashOrder()` in app.js; each person’s own drag order is `staff.dash.order` |
 | Add a database collection | `defaults()` + `normalize()` in store.js, a `view` that reads it, and `CLOUD_TABLES` + SQL if it must sync |
 | Change bill maths | `computeRaw` in store.js — update every caller through `Store.compute` |

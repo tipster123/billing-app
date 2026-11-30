@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v182';
+  var APP_VERSION = 'v183';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2790,6 +2790,33 @@
         '<button class="btn primary" type="button" data-act="close-modal">Done</button></div>';
   }
 
+  /* Press and hold the Shortcuts panel to choose its five buttons. The panel has no
+     title or Edit link, so the picker opens from a 500 ms hold; the shortcut under the
+     finger must not also run when it is released, hence qkHold.fired. */
+  var qkHold = { timer: 0, x: 0, y: 0, fired: false };
+  function qkHoldCancel() { clearTimeout(qkHold.timer); qkHold.timer = 0; }
+  function qkHoldStart(e) {
+    if (!e.target || !e.target.closest || !e.target.closest('.qk-card')) return;
+    qkHold.fired = false;
+    qkHold.x = e.clientX; qkHold.y = e.clientY;
+    qkHoldCancel();
+    qkHold.timer = setTimeout(function () {
+      qkHold.timer = 0;
+      qkHold.fired = true;
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+      openModal('Dashboard shortcuts', qkPickHTML());
+    }, 500);
+  }
+  function qkHoldMove(e) {
+    if (!qkHold.timer) return;
+    if (Math.abs(e.clientX - qkHold.x) > 10 || Math.abs(e.clientY - qkHold.y) > 10) qkHoldCancel();
+  }
+  function qkHoldEnd() {
+    qkHoldCancel();
+    /* clear the flag after the click that follows this release has been swallowed */
+    if (qkHold.fired) setTimeout(function () { qkHold.fired = false; }, 500);
+  }
+
   /* Dragging a section row. Pointer events, so it works with a finger and with a
      mouse: the DOM moves during the drag and the order is saved on release. */
   var dprefDrag = null;
@@ -3182,10 +3209,8 @@
     sec.shortcuts = function(){
       var ids = qkShown();
       if (!ids.length) return '';
-      /* one panel for all five shortcuts, not a card per shortcut */
-      return '<div class="qk-card">' +
-        '<div class="qk-head"><b class="qk-title">Shortcuts</b>' +
-          '<button type="button" class="qk-edit" data-act="qk-pick">Edit</button></div>' +
+      /* one panel for all five shortcuts, no title: press and hold to choose them */
+      return '<div class="qk-card" title="Press and hold to choose shortcuts">' +
         '<div class="qk-row">' + ids.map(function (id) { return qkTile(qkById(id)); }).join('') + '</div>' +
       '</div>';
     };
@@ -13643,11 +13668,17 @@
 
     /* drag the section rows in Settings → My dashboard to change the order */
     document.addEventListener('pointerdown', dprefDragStart, { passive: false });
+    /* press and hold the Shortcuts panel to choose its five buttons */
+    document.addEventListener('pointerdown', qkHoldStart, { passive: true });
+    document.addEventListener('pointermove', qkHoldMove, { passive: true });
+    document.addEventListener('pointerup', qkHoldEnd);
+    document.addEventListener('pointercancel', qkHoldEnd);
 
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
       var el = t.closest('[data-act]');
+      if (el && qkHold.fired && t.closest('.qk-card')) { qkHold.fired = false; return; }
       if (el) {
         var a = el.getAttribute('data-act');
         if (a === 'close-item-sheet' && el.classList && el.classList.contains('sheet-overlay') && t.closest('.sheet-panel')) return;
