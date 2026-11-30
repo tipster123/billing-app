@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v180';
+  var APP_VERSION = 'v181';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2656,6 +2656,7 @@
   var DASH_SECTIONS = [
     { id:'kpis', label:'Summary card', sub:'Sales today, this month, expenses, unpaid and purchases' },
     { id:'chart', label:'Sales & profit trend', sub:'Last month vs this month' },
+    { id:'shortcuts', label:'Shortcuts', sub:'Five quick actions you choose' },
     { id:'eod', label:'End-of-day reminder', sub:'Shown after 8 PM' },
     { id:'btargets', label:'Targets', sub:'Your target and branch targets' },
     { id:'attention', label:'Needs attention', sub:'Approvals, stock counts and pending work' },
@@ -2672,12 +2673,171 @@
     { id:'myTarget', label:'My target' },
     { id:'purchases', label:'Purchases row' }
   ];
+  /* The order the sections are drawn in. A person's own drag order wins, then the
+     shop default, then whatever this build added that neither list knows yet. */
+  var DASH_ORDER = ['eod', 'kpis', 'chart', 'shortcuts', 'attention', 'complaints', 'collect', 'recent', 'low', 'btargets'];
   function dashMine(st) {
     var d = (st && st.dash && typeof st.dash === 'object') ? st.dash : {};
     return {
       show: (d.show && typeof d.show === 'object') ? d.show : {},
-      cards: (d.cards && typeof d.cards === 'object') ? d.cards : {}
+      cards: (d.cards && typeof d.cards === 'object') ? d.cards : {},
+      order: Array.isArray(d.order) ? d.order : [],
+      shortcuts: Array.isArray(d.shortcuts) ? d.shortcuts : []
     };
+  }
+  function dashOrder() {
+    var known = function (id) { return DASH_ORDER.indexOf(id) > -1; };
+    var mine = dashMine(S.currentStaff()).order;
+    var shop = dashShop().order || [];
+    /* a saved order wins; otherwise the built-in default. The shop's
+       settings.dashboard.sections only ever held on/off switches, so its order
+       is not used — that is what keeps a new section near the top instead of
+       appearing at the bottom of every existing dashboard. */
+    var base = mine.length ? mine : (shop.length ? shop : DASH_ORDER);
+    var out = [];
+    base.forEach(function (id) { if (known(id) && out.indexOf(id) < 0) out.push(id); });
+    DASH_ORDER.forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); });
+    return out;
+  }
+
+  /* ---------------------------------------------------- dashboard shortcuts */
+  /* Five app-launcher tiles. Every tile points at an action the app already has,
+     so a shortcut can never open a screen the person is not allowed to see. */
+  var QK_MAX = 5;
+  var QK_DEFAULT = ['bill', 'purchase', 'expense', 'invoices', 'items'];
+  var QK_ICONS = {
+    receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>',
+    doc: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10.5 12h5M10.5 16h3.5"/>',
+    box: '<path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/>',
+    wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.5h18"/><circle cx="16.5" cy="14.8" r="1.2"/>',
+    tag: '<path d="M4 12V5h7l9 9-7 7z"/><circle cx="8" cy="8" r="1.3"/>',
+    user: '<circle cx="12" cy="8" r="3.4"/><path d="M5.5 20c1.5-3.3 3.7-5 6.5-5s5 1.7 6.5 5"/>',
+    truck: '<path d="M3 7h10v9H3z"/><path d="M13 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
+    list: '<path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/>',
+    grid: '<rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/>',
+    chart: '<path d="M4.5 20V4.5M4.5 20H20"/><path d="M8.5 20v-6M12.5 20v-9.5M16.5 20v-4"/>',
+    book: '<path d="M5 4.5h12a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M9.5 8.5h6M9.5 12.5h6"/>',
+    undo: '<path d="M4.5 10h9a4.5 4.5 0 0 1 0 9H8"/><path d="M4.5 10 8 6.5M4.5 10 8 13.5"/>',
+    shuffle: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
+    alert: '<path d="M12 3.5 21 20H3z"/><path d="M12 9.5v4.5M12 17h.01"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/>',
+    clipboard: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="M8.5 11h7M8.5 15h4.5"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6 7.4 7.4M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>'
+  };
+  var QK_ITEMS = [
+    { id:'bill',       label:'New bill',      sub:'Sell an item',        act:'new-bill',      icon:'receipt',   tone:'violet', tab:'bill' },
+    { id:'estimate',   label:'Estimate',      sub:'Quote a customer',    act:'new-estimate',  icon:'doc',       tone:'blue',   tab:'bill' },
+    { id:'purchase',   label:'Purchase',      sub:'Stock from supplier', act:'purchase-new',  icon:'box',       tone:'teal',   tab:'purchases',  need:function(){ return canSubmitPurchase(); } },
+    { id:'expense',    label:'Expense',       sub:'Money paid out',      act:'exp-new',       icon:'wallet',    tone:'rose',   tab:'expenses',   need:function(){ return can('expense.edit') || S.isOwner(); } },
+    { id:'item',       label:'New item',      sub:'Add to catalogue',    act:'item-new',      icon:'tag',       tone:'amber',  tab:'items',      need:function(){ return can('stock.edit'); } },
+    { id:'customer',   label:'Customer',      sub:'Add a party',         act:'cust-new',      icon:'user',      tone:'sky',    tab:'customers' },
+    { id:'supplier',   label:'Supplier',      sub:'Add a supplier',      act:'supplier-new',  icon:'truck',     tone:'indigo', tab:'customers' },
+    { id:'invoices',   label:'Invoices',      sub:'Find a bill',         act:'tab',           arg:'invoices',   icon:'list',      tone:'slate',  tab:'invoices' },
+    { id:'items',      label:'Items',         sub:'Stock and price',     act:'tab',           arg:'items',      icon:'grid',      tone:'green',  tab:'items' },
+    { id:'reports',    label:'Reports',       sub:'Sales and profit',    act:'tab',           arg:'reports',    icon:'chart',     tone:'violet', tab:'reports' },
+    { id:'ledgers',    label:'Ledgers',       sub:'Khata and balances',  act:'tab',           arg:'ledgers',    icon:'book',      tone:'blue',   tab:'ledgers' },
+    { id:'returns',    label:'Sales return',  sub:'Take items back',     act:'tab',           arg:'returns',    icon:'undo',      tone:'rose',   tab:'returns' },
+    { id:'transfer',   label:'Transfer',      sub:'Move stock',          act:'tr-new',        icon:'shuffle',   tone:'teal',   tab:'transfers',  need:function(){ return can('transfer'); } },
+    { id:'damage',     label:'Damage',        sub:'Record a loss',       act:'dmg-new',       icon:'alert',     tone:'amber',  tab:'damage',     need:function(){ return can('damage.entry'); } },
+    { id:'complaint',  label:'Complaint',     sub:'Log a ticket',        act:'cmp-new',       icon:'chat',      tone:'sky',    tab:'complaints' },
+    { id:'stockcount', label:'Stock count',   sub:'Count the shelf',     act:'stock-count',   icon:'clipboard', tone:'indigo', tab:'items',      need:function(){ return can('stock.count'); } },
+    { id:'eod',        label:'Day report',    sub:'Today at a glance',   act:'eod-open',      icon:'sun',       tone:'green' }
+  ];
+  function qkById(id) {
+    return QK_ITEMS.filter(function (x) { return x.id === id; })[0] || null;
+  }
+  function qkCatalog() {
+    return QK_ITEMS.filter(function (it) {
+      if (it.tab && !tabAllowed(it.tab)) return false;
+      if (it.need && !it.need()) return false;
+      return true;
+    });
+  }
+  function qkList() {
+    var mine = dashMine(S.currentStaff()).shortcuts;
+    var shop = dashShop().shortcuts || [];
+    var raw = mine.length ? mine : (shop.length ? shop : QK_DEFAULT);
+    var out = [];
+    raw.forEach(function (id) { if (qkById(id) && out.indexOf(id) < 0) out.push(id); });
+    return out.slice(0, QK_MAX);
+  }
+  function qkShown() {
+    var cat = qkCatalog().map(function (x) { return x.id; });
+    var out = qkList().filter(function (id) { return cat.indexOf(id) > -1; });
+    if (!out.length) out = QK_DEFAULT.filter(function (id) { return cat.indexOf(id) > -1; });
+    return out.slice(0, QK_MAX);
+  }
+  function qkTile(it) {
+    if (!it) return '';
+    return '<button type="button" class="qk" data-act="' + esc(it.act) + '"' +
+      (it.arg ? ' data-id="' + esc(it.arg) + '"' : '') + ' title="' + esc(it.label) + '">' +
+      '<span class="qk-ic ' + esc(it.tone) + '"><svg viewBox="0 0 24 24" aria-hidden="true">' +
+        (QK_ICONS[it.icon] || '') + '</svg></span>' +
+      '<span class="qk-t">' + esc(it.label) + '</span></button>';
+  }
+  function qkPickHTML() {
+    var sel = qkList();
+    var rows = qkCatalog().map(function (it) {
+      var on = sel.indexOf(it.id) > -1;
+      return '<label class="dpref-row' + (on ? '' : ' off') + '"><span class="grow"><b>' + esc(it.label) + '</b>' +
+        (it.sub ? '<span class="sub">' + esc(it.sub) + '</span>' : '') + '</span>' +
+        '<input type="checkbox" data-change="qk-pick" data-id="' + esc(it.id) + '"' + (on ? ' checked' : '') + '></label>';
+    }).join('');
+    return '<div class="dpref-hint">Pick up to ' + QK_MAX + '. They sit on your dashboard in the order you tick them.</div>' +
+      '<div class="dpref">' + rows + '</div>' +
+      '<div class="row-actions" style="margin-top:14px">' +
+        '<button class="btn sm" type="button" data-act="qk-reset">Use the shop default</button>' +
+        '<button class="btn primary" type="button" data-act="close-modal">Done</button></div>';
+  }
+
+  /* Dragging a section row. Pointer events, so it works with a finger and with a
+     mouse: the DOM moves during the drag and the order is saved on release. */
+  var dprefDrag = null;
+  function dprefDragStart(e) {
+    if (!e.target || !e.target.closest) return;
+    var handle = e.target.closest('[data-drag]');
+    if (!handle) return;
+    var row = handle.closest('.dpref-row');
+    if (!row || !row.parentNode) return;
+    e.preventDefault();
+    dprefDrag = { row: row, list: row.parentNode, moved: false };
+    row.classList.add('dragging');
+    document.addEventListener('pointermove', dprefDragMove, { passive: false });
+    document.addEventListener('pointerup', dprefDragEnd);
+    document.addEventListener('pointercancel', dprefDragEnd);
+  }
+  function dprefDragMove(e) {
+    if (!dprefDrag) return;
+    e.preventDefault();
+    dprefDrag.moved = true;
+    var list = dprefDrag.list, row = dprefDrag.row;
+    var rows = Array.prototype.slice.call(list.children).filter(function (r) { return r !== row; });
+    var before = null, i, b;
+    for (i = 0; i < rows.length; i++) {
+      b = rows[i].getBoundingClientRect();
+      if (e.clientY < b.top + b.height / 2) { before = rows[i]; break; }
+    }
+    if (before) list.insertBefore(row, before);
+    else list.appendChild(row);
+  }
+  function dprefDragEnd() {
+    if (!dprefDrag) return;
+    var row = dprefDrag.row, list = dprefDrag.list, moved = dprefDrag.moved;
+    document.removeEventListener('pointermove', dprefDragMove, { passive: false });
+    document.removeEventListener('pointerup', dprefDragEnd);
+    document.removeEventListener('pointercancel', dprefDragEnd);
+    dprefDrag = null;
+    if (row && row.classList) row.classList.remove('dragging');
+    if (!moved) return;
+    var ids = Array.prototype.slice.call(list.children).map(function (r) { return r.getAttribute('data-sec'); })
+      .filter(function (id) { return !!id; });
+    var st = S.currentStaff();
+    if (!st || !ids.length) return;
+    if (!st.dash || typeof st.dash !== 'object') st.dash = {};
+    st.dash.order = ids;
+    save();
+    toast('Dashboard order saved');
+    render();
   }
   function dashShop() { return (db.settings && db.settings.dashboard) || {}; }
   function dashOn(id) {
@@ -2692,18 +2852,30 @@
     return (dashShop().cards || {})[id] !== false;
   }
   function dashPrefListHTML() {
-    var row = function (kind, id, label, sub) {
-      var on = kind === 'sec' ? dashOn(id) : dashCardOn(id);
+    var cardRow = function (id, label, sub) {
+      var on = dashCardOn(id);
       return '<label class="dpref-row"><span class="grow"><b>' + esc(label) + '</b>' +
         (sub ? '<span class="sub">' + esc(sub) + '</span>' : '') + '</span>' +
-        '<input type="checkbox" data-change="dash-pref" data-kind="' + kind + '" data-id="' + id + '"' +
+        '<input type="checkbox" data-change="dash-pref" data-kind="card" data-id="' + id + '"' +
+        (on ? ' checked' : '') + '></label>';
+    };
+    var secRow = function (id) {
+      var meta = DASH_SECTIONS.filter(function (x) { return x.id === id; })[0] || {};
+      var on = dashOn(id);
+      return '<label class="dpref-row' + (on ? '' : ' off') + '" data-sec="' + esc(id) + '">' +
+        '<span class="dpref-drag" data-drag="' + esc(id) + '" aria-hidden="true">' +
+          '<svg viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></span>' +
+        '<span class="grow"><b>' + esc(meta.label || id) + '</b>' +
+          (meta.sub ? '<span class="sub">' + esc(meta.sub) + '</span>' : '') + '</span>' +
+        '<input type="checkbox" data-change="dash-pref" data-kind="sec" data-id="' + id + '"' +
         (on ? ' checked' : '') + '></label>';
     };
     return '<div class="dpref-hint">Saved to your own login, so every staff member can pick a different dashboard.</div>' +
-      '<div class="dpref-head">Sections</div>' +
-      '<div class="dpref">' + DASH_SECTIONS.map(function (x) { return row('sec', x.id, x.label, x.sub); }).join('') + '</div>' +
+      '<div class="dpref-head">Sections <span class="dpref-note">drag the dots to reorder</span></div>' +
+      '<div class="dpref" id="dashOrderList">' + dashOrder().map(secRow).join('') + '</div>' +
+      '<div class="row-actions" style="margin-top:10px"><button class="btn sm" type="button" data-act="qk-pick">Choose shortcuts</button></div>' +
       '<div class="dpref-head">Inside the summary card</div>' +
-      '<div class="dpref">' + DASH_CARDS.map(function (x) { return row('card', x.id, x.label, x.sub); }).join('') + '</div>' +
+      '<div class="dpref">' + DASH_CARDS.map(function (x) { return cardRow(x.id, x.label, x.sub); }).join('') + '</div>' +
       '<div class="row-actions" style="margin-top:12px"><button class="btn sm" type="button" data-act="dash-reset">Reset to shop default</button></div>';
   }
 
@@ -2717,16 +2889,8 @@
       limits: shopDash.limits || { recent:40, low:4, collect:3 }
     };
     var secOn = dashOn;
-    var secOrder = (dc.sections||[]).map(function(s){return s.id;});
-    ['eod','kpis','target','btargets','attention','complaints','collect','recent','low'].forEach(function(id){ if(secOrder.indexOf(id)<0) secOrder.push(id); });
-    if (secOrder.indexOf('chart') < 0) {
-      var kAt = secOrder.indexOf('kpis');
-      secOrder.splice(kAt < 0 ? 0 : kAt + 1, 0, 'chart');
-    }
-    if (secOrder.indexOf('complaints') > secOrder.indexOf('recent') && secOrder.indexOf('collect') >= 0) {
-      secOrder.splice(secOrder.indexOf('complaints'), 1);
-      secOrder.splice(secOrder.indexOf('collect'), 0, 'complaints');
-    }
+    /* the person's own drag order, then the shop default, then anything new */
+    var secOrder = dashOrder();
     var lim = dc.limits || {recent:4,low:4,collect:3};
     var cards = {}, _ck;
     for (_ck in dc.cards) if (dc.cards.hasOwnProperty(_ck)) cards[_ck] = dc.cards[_ck];
@@ -3013,6 +3177,13 @@
         : '';
       return secHead('Complaints pending<span class="dash-sec-sub">' + openComplaints.length + ' open</span>', more) +
         '<div class="dash-list">' + rows + '</div>';
+    };
+    /* quick actions: five tiles the person picked in Settings → My dashboard */
+    sec.shortcuts = function(){
+      var ids = qkShown();
+      if (!ids.length) return '';
+      return secHead('Shortcuts', '<button type="button" data-act="qk-pick">Edit</button>') +
+        '<div class="qk-grid">' + ids.map(function (id) { return qkTile(qkById(id)); }).join('') + '</div>';
     };
     sec.recent = function(){
       var list = recent;
@@ -10877,6 +11048,19 @@
         '<div class="row-actions" style="margin-top:14px"><button class="btn primary" type="button" data-act="close-modal">Done</button></div>');
       return;
     }
+    if (action === 'qk-pick') {
+      openModal('Dashboard shortcuts', qkPickHTML());
+      return;
+    }
+    if (action === 'qk-reset') {
+      var meQkR = S.currentStaff();
+      if (!meQkR) return;
+      if (meQkR.dash) delete meQkR.dash.shortcuts;
+      save();
+      toast('Shortcuts reset to the shop default');
+      closeModal();
+      return render();
+    }
     if (action === 'dash-reset') {
       var meDash = S.currentStaff();
       if (!meDash) return;
@@ -13253,6 +13437,31 @@
     }
     if (kind === 'inv-status') { invState().status = el.value || 'all'; invState().page = 1; var it = $('#invTable'); if (it) it.innerHTML = invoiceTable(); return; }
     if (kind === 'logo-upload') { handleLogoUpload(el.files && el.files[0]); return; }
+    if (kind === 'qk-pick') {
+      var meQk = S.currentStaff();
+      if (!meQk) return;
+      if (!meQk.dash || typeof meQk.dash !== 'object') meQk.dash = {};
+      var selQk = Array.isArray(meQk.dash.shortcuts) && meQk.dash.shortcuts.length
+        ? meQk.dash.shortcuts.slice() : qkList();
+      var qid = el.getAttribute('data-id');
+      if (el.checked) {
+        if (selQk.length >= QK_MAX) {
+          el.checked = false;
+          return toast('Only ' + QK_MAX + ' shortcuts fit \u2014 untick one first');
+        }
+        if (selQk.indexOf(qid) < 0) selQk.push(qid);
+      } else {
+        selQk = selQk.filter(function (x) { return x !== qid; });
+      }
+      meQk.dash.shortcuts = selQk;
+      save();
+      var qrow = el.closest ? el.closest('.dpref-row') : null;
+      if (qrow) qrow.classList.toggle('off', !el.checked);
+      /* the dashboard is behind the picker; redraw it now so the tiles are
+         already right when the sheet is closed */
+      render();
+      return;
+    }
     if (kind === 'dash-pref') {
       var mePref = S.currentStaff();
       if (!mePref) return;
@@ -13427,6 +13636,9 @@
     });
     window.addEventListener('pagehide', flushCloud);
     netStart();
+
+    /* drag the section rows in Settings → My dashboard to change the order */
+    document.addEventListener('pointerdown', dprefDragStart, { passive: false });
 
     document.addEventListener('click', function (e) {
       var t = e.target;

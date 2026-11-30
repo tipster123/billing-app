@@ -1528,6 +1528,82 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 }
 
 /* ---------------------------------------------------------------------------
+   DASHBOARD — shortcut tiles and the drag handle in My dashboard
+   ------------------------------------------------------------------------- */
+@media screen{
+  .qk-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  .qk{
+    display:flex;flex-direction:column;align-items:center;gap:7px;
+    padding:11px 3px 9px;min-width:0;
+    border:1px solid var(--line);border-radius:14px;background:var(--surface);
+    color:var(--text);font:inherit;cursor:pointer;
+    transition:transform .12s ease,border-color .12s ease;
+  }
+  .qk:hover{border-color:var(--brand)}
+  .qk:active{transform:scale(.96)}
+  .qk-ic{
+    width:34px;height:34px;flex:0 0 auto;border-radius:11px;
+    display:grid;place-items:center;
+  }
+  .qk-ic svg{
+    width:19px;height:19px;fill:none;stroke:currentColor;
+    stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+  }
+  .qk-t{
+    width:100%;height:2.4em;overflow:hidden;
+    font-size:10.5px;font-weight:600;line-height:1.2;text-align:center;
+    color:var(--muted);
+  }
+  .qk-ic.violet{background:#eef0ff;color:#4338ca}
+  .qk-ic.blue{background:#e7f1ff;color:#1d4ed8}
+  .qk-ic.teal{background:#e2faf3;color:#0f766e}
+  .qk-ic.rose{background:#ffeaef;color:#be123c}
+  .qk-ic.amber{background:#fff3df;color:#b45309}
+  .qk-ic.sky{background:#e5f6ff;color:#0369a1}
+  .qk-ic.indigo{background:#ecebff;color:#4f46e5}
+  .qk-ic.green{background:#e6fbf0;color:#047857}
+  .qk-ic.slate{background:#eef1f6;color:#475569}
+  html[data-theme="dark"] .qk-ic.violet{background:#221f47;color:#c9cbff}
+  html[data-theme="dark"] .qk-ic.blue{background:#12233f;color:#93c5fd}
+  html[data-theme="dark"] .qk-ic.teal{background:#0d2a26;color:#5eead4}
+  html[data-theme="dark"] .qk-ic.rose{background:#321722;color:#fda4b8}
+  html[data-theme="dark"] .qk-ic.amber{background:#2d2210;color:#fcd34d}
+  html[data-theme="dark"] .qk-ic.sky{background:#0c2434;color:#7dd3fc}
+  html[data-theme="dark"] .qk-ic.indigo{background:#1e1b45;color:#c7c7ff}
+  html[data-theme="dark"] .qk-ic.green{background:#0e2a20;color:#6ee7b7}
+  html[data-theme="dark"] .qk-ic.slate{background:#1b2231;color:#a9b6c9}
+
+  /* the drag handle of a section row in Settings → My dashboard */
+  .dpref-drag{
+    flex:0 0 auto;width:24px;height:30px;margin-left:-6px;
+    display:grid;place-items:center;
+    color:var(--muted-2);cursor:grab;touch-action:none;
+    -webkit-user-select:none;user-select:none;
+  }
+  .dpref-drag svg{
+    width:18px;height:18px;fill:none;stroke:currentColor;
+    stroke-width:2.6;stroke-linecap:round;
+  }
+  .dpref-row.dragging{opacity:.72;background:var(--surface-2);border-radius:10px}
+  .dpref-note{
+    font-size:10.5px;font-weight:600;letter-spacing:0;text-transform:none;
+    color:var(--muted-2);margin-left:6px;
+  }
+}
+
+@media (min-width:720px){
+  .qk-grid{gap:10px}
+  .qk{flex-direction:row;justify-content:flex-start;gap:10px;padding:12px 12px}
+  .qk-t{height:auto;font-size:12px;text-align:left;overflow:visible}
+}
+
+@media (max-width:360px){
+  .qk-grid{gap:6px}
+  .qk{padding:9px 2px 8px}
+  .qk-ic{width:30px;height:30px}
+}
+
+/* ---------------------------------------------------------------------------
    REPORTS — compact layout
    ------------------------------------------------------------------------- */
 @media screen{
