@@ -17,6 +17,11 @@ segments divided by faint hairlines, a 32px tinted icon chip over a 10.5px label
 soft shadow — one calm strip instead of five loud tiles; v193 finally spaces that panel properly: a
 44px tinted icon tile (34px on very narrow phones, 40px on wide screens) over a two-line 11px label,
 equal fifths with the same padding all round, so the icons sit on one even line at every width.
+v194 rebuilds **My profile** around a clean identity header, a three-number strip and five tabs
+(**Ledger**, **Sales**, **Purchases**, **Damage**, **Account**), where each tab is one paginated
+list (`PROF_PER` 12 a page, **Load more** raises the slice) and every row opens its own detail —
+the bill preview for a sale, `purchaseView` for a purchase, a damage sheet, a statement for any
+other ledger entry; details, target and password moved into the **Account** tab.
 v190 adds **My profile** (`viewProfile`) — a
 page every signed-in person gets, from the sidebar, the who-chip or `data-act="tab" data-id="profile"`,
 with no permission required: their details, this month's sales against their target, their own staff
@@ -153,7 +158,7 @@ ever a `TABS` id. The sidebar (`#nav`), the phone bottom bar (`#bnav`) and the p
 | `staff` | Staff & access | `staff` | `viewStaff` ~6378 | People list (name, role, branches, bills, target %), add/edit staff, enable/disable, delete, per-staff ledger, `viewStaffDetail` ~6426 with the permission checklist (`PERM_GROUPS`). |
 | `bin` | Bin | `settings` | `viewBin` ~244 | Soft-deleted bills, items, parties, expenses and more for 7 days (`TRASH_DAYS`), with restore and "empty bin". |
 | `settings` | Settings | `settings` | `viewSettings` ~6469 | Four sub-tabs — **Company**, **Invoice / billing**, **Activity**, **Cloud** — see §6. |
-| `profile` | My profile | none (any signed-in person) | `viewProfile` | The signed-in person's own page: card with initials, name, `@user ID`, role and an Active badge; KPI cards for **sales this month** (with bill count), **my target** (% done and amount left) and **my ledger** balance; target progress bar; the last 10 entries of their own staff ledger (`staffEntries` + `signed`), read-only details (user ID, role, branches, joined date, access list) and **Change my password** (`data-form="profile-password"`: current + new ×2, checked with `S.verifyPassword`, then `S.setPassword`). `tabAllowed('profile')` always returns true, so it needs no permission entry. |
+| `profile` | My profile | none (any signed-in person) | `viewProfile` | The signed-in person's own page (v194): a hero card (initials tile, name, `@user ID` · role, Active badge), a three-column strip (**this month** with bill count, **target** %, **ledger** balance) and **five tabs** — **Ledger**, **Sales**, **Purchases**, **Damage**, **Account** — each holding one paginated list (`profState()` → `ui.prof {tab, limit}`, `profListHTML`). Only the first page of `PROF_PER` (12) rows is drawn; **Load more** raises `ui.prof.limit` (a tab change resets it), so a long ledger never renders at once. Rows are `.prow` buttons with a `.ptile` icon (`.plist` is `minmax(0,1fr)` so long titles ellipsis instead of widening the page) that each open their own detail: a ledger sale opens the bill preview (`inv-view`), a purchase `purchaseView()` (`purchase-view`), a damage entry a read-only sheet (`prof-damage` → `profDamageView`), any other ledger row a small statement modal (`prof-entry` → `profEntryView`; `staffEntries` now carries `recType`/`recId` for this). Sales/purchases/damage lists follow the usual scoping (`visiblePurchases()`, visible branches, own `staffId`) and hide amounts without `profit.view`/purchase rights. **Account** holds the target progress bar, read-only details (user ID, role, branches, joined date, access) and **Change my password** (`data-form="profile-password"`: current + new ×2, checked with `S.verifyPassword`, then `S.setPassword`). `tabAllowed('profile')` always returns true, so it needs no permission entry. |
 
 ### 4.1 Physical stock count (v163, v164 review flow)
 
@@ -617,7 +622,7 @@ rtPersist/rtQueueRender/rtFlush/rtResyncSoon/rtResync`).
 | Add a form/modal | `data-form="kind"` + a branch in `submit()` (~10158); open with `openModal` |
 | Add a permission | `ALL_PERMS`, `PERM_LABELS`, `PERM_GROUPS`, `ROLE_PERMS` in store.js (~39) |
 | Change the stock count sheet | `viewStockCount`/`scSend`/`scReqModal`, `sc-*` and `sc-req-*` actions in `act()`, and the `.sc-*` block in `redesign.css` |
-| Change the profile page, or what a person can change about themselves | `viewProfile` + `data-form="profile-password"` in `submit()` in app.js, the `profile` row in `TABS` (`tabAllowed` allows it for everyone), `.prof-*` in `redesign.css` |
+| Change the profile page, or what a person can change about themselves | `viewProfile` + `profState()`/`profLedgerTab`/`profSalesTab`/`profPurchasesTab`/`profDamageTab`/`profAccountTab`, `profEntryView`/`profDamageView`, the `prof-tab`/`prof-more`/`prof-entry`/`prof-damage` actions in `act()`, `data-form="profile-password"` in `submit()`, the `profile` row in `TABS` (`tabAllowed` allows it for everyone), `.prof-*`/`.plist`/`.prow`/`.ptile` in `redesign.css` |
 | Change the logo cropper | `handleLogoUpload` → `logoCropOpen`/`logoCropWire`/`logoCropApply`, `.lc-*` in `redesign.css` |
 | Add or change a dashboard shortcut | `QK_ITEMS` (+ `QK_ICONS`, its `tone`, `tab` and `need`) and the `.qk-*` block in `redesign.css` (`.qk-card` panel, opened for editing by a long press → `.qk-row` grid → `.qk` buttons); defaults are `QK_DEFAULT` |
 | Change the dashboard section order | `DASH_ORDER` / `dashOrder()` in app.js; each person’s own drag order is `staff.dash.order` |

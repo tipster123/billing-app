@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v193';
+  var APP_VERSION = 'v194';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -26,6 +26,7 @@
     settingsTab: 'company', scCharges: null, scTerms: null, scFields: null, pdf: null, previewStyle: '',
     expLink: { q: '', ids: [] }, expChart: 6, expCustom: null, ecPick: '',
     bin: { q: '', kind: 'all', sort: 'new' },
+    prof: { tab: 'ledger', limit: 12 },
     net: { online: true, at: 0 }
   };
 
@@ -4784,7 +4785,7 @@
       out.push({
         date: e.date, created: e.created || 0, kind: kind,
         label: e.note ? String(e.note) : kindName(kind),
-        ref: e.id,
+        ref: e.id, recType: 'ledger', recId: e.id,
         debit: kind === 'advance' ? Number(e.amount) || 0 : 0,
         credit: kind === 'advance' ? 0 : Number(e.amount) || 0
       });
@@ -4796,7 +4797,7 @@
       out.push({
         date: inv.date, created: inv.created || 0, kind: 'sale',
         label: inv.no + (shown ? ' · ' + shown : ''),
-        ref: inv.no, debit: 0, credit: 0, info: r2(inv.total)
+        ref: inv.no, recType: 'invoice', recId: inv.id, debit: 0, credit: 0, info: r2(inv.total)
       });
     });
     if (staff) {
@@ -4809,7 +4810,7 @@
         out.push({
           date: x.date, created: x.created || 0, kind: 'salary',
           label: (x.method || 'Cash') + (x.note ? ' · ' + x.note : ''),
-          ref: '', debit: 0, credit: 0, info: r2(x.amount)
+          ref: '', recType: 'expense', recId: x.id, debit: 0, credit: 0, info: r2(x.amount)
         });
       });
     }
@@ -4818,7 +4819,7 @@
       out.push({
         date: d.date, created: d.created || 0, kind: 'damage',
         label: d.name + ' x' + num(d.qty) + (d.adjusted ? '' : ' · not adjusted yet'),
-        ref: '', debit: Number(d.costValue) || 0, credit: 0
+        ref: '', recType: 'damage', recId: d.id, debit: Number(d.costValue) || 0, credit: 0
       });
     });
     if (staff) {
@@ -4827,7 +4828,7 @@
         out.push({
           date: r.date, created: r.created || 0, kind: 'return',
           label: r.no + ' · ' + (r.lines || []).slice(0, 3).map(function (l) { return l.name + ' x' + num(l.qty); }).join(', '),
-          ref: r.no, debit: 0, credit: 0, info: r2(r.total)
+          ref: r.no, recType: 'sreturn', recId: r.id, debit: 0, credit: 0, info: r2(r.total)
         });
       });
     }
@@ -8551,71 +8552,188 @@
   /* Everyone's own page: who they are, this month's sales against their target,
      their own staff ledger and their login password. Nothing here needs a
      permission beyond being signed in. */
-  function viewProfile() {
-    var me = S.currentStaff();
-    if (!me) return '';
-    var tg = Number(me.target) || 0;
-    var sold = staffSales(me.id);
-    var pct = tg > 0 ? Math.min(100, Math.round(sold / tg * 100)) : 0;
-    var rem = tg > 0 ? Math.max(0, tg - sold) : 0;
-    var monthStart = S.monthStart();
-    var monthBills = db.invoices.filter(function (i) {
-      return i.staffId === me.id && i.date >= monthStart && i.date <= today();
-    }).length;
-    var entries = staffEntries(me.id).sort(function (a, b) {
+  /* --------------------------------------------------------------------------
+     MY PROFILE (v194)
+     A clean header, three numbers, then tabs that each hold one paginated list.
+     Every row opens its own detail: a bill preview, a purchase, a damage entry
+     or a ledger entry. Nothing here needs a permission beyond being signed in.
+     ------------------------------------------------------------------------ */
+  var PROF_PER = 12;
+
+  function profState() {
+    if (!ui.prof) ui.prof = { tab: 'ledger', limit: PROF_PER };
+    if (['ledger', 'sales', 'purchases', 'damage', 'account'].indexOf(ui.prof.tab) < 0) ui.prof.tab = 'ledger';
+    if (!(ui.prof.limit > 0)) ui.prof.limit = PROF_PER;
+    return ui.prof;
+  }
+
+  function profIco(name) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      (ICON[name] || ICON.book) + '</svg>';
+  }
+
+  /* one row of any tab; o.amt is already formatted HTML (money() or a status) */
+  function profRow(o) {
+    return `<button type="button" class="prow" data-act="${o.act}" data-id="${esc(o.id)}">
+        <span class="ptile ${esc(o.tone || '')}">${profIco(o.icon || 'book')}</span>
+        <span class="prow-main">
+          <span class="prow-t">${esc(o.title)}</span>
+          <span class="prow-s">${esc(o.sub)}</span>
+        </span>
+        ${o.amt ? `<span class="prow-amt${o.bad ? ' bad' : ''}">${o.amt}${o.amtSub ? `<small>${esc(o.amtSub)}</small>` : ''}</span>` : ''}
+        <span class="prow-chev" aria-hidden="true">›</span>
+      </button>`;
+  }
+
+  /* the list plus its "load more": only the first page is ever drawn */
+  function profListHTML(rows, total, shown, empty) {
+    if (!total) return `<div class="empty">${empty}</div>`;
+    if (total <= shown) return `<div class="plist">${rows}</div><div class="pmore"><span class="sub">${total === 1 ? 'Only 1 entry' : 'Showing all ' + total}</span></div>`;
+    return `<div class="plist">${rows}</div>
+      <div class="pmore">
+        <button type="button" class="btn sm" data-act="prof-more">Load ${Math.min(PROF_PER, total - shown)} more</button>
+        <span class="sub">Showing ${shown} of ${total}</span>
+      </div>`;
+  }
+
+  function profEntryList(me) {
+    return staffEntries(me.id).sort(function (a, b) {
       return String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0);
     });
-    var bal = sumSigned('staff', entries);
-    var rows = entries.slice(0, 10).map(function (e) {
+  }
+
+  function profBranchIds() {
+    return (S.visibleBranches() || []).map(function (b) { return b.id; });
+  }
+
+  function profInvoiceList(me) {
+    var vis = profBranchIds();
+    return db.invoices.filter(function (i) {
+      if (i.staffId !== me.id) return false;
+      return S.isOwner() || vis.indexOf(i.branchId) > -1;
+    }).sort(function (a, b) {
+      return String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0);
+    });
+  }
+
+  function profPurchaseList() {
+    return visiblePurchases().slice().sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
+  }
+
+  function profDamageList(me) {
+    var vis = profBranchIds();
+    return db.damages.filter(function (d) {
+      if (d.staffId !== me.id) return false;
+      return S.isOwner() || vis.indexOf(d.branchId) > -1;
+    }).sort(function (a, b) {
+      return String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0);
+    });
+  }
+
+  function profLedgerRows(entries) {
+    var tone = { sale: 'sale', advance: 'advance', deduction: 'bad', repayment: 'ok', salary: 'ok', damage: 'bad', return: 'info' };
+    var icon = { sale: 'invoice', advance: 'money', deduction: 'warn', repayment: 'money', salary: 'money', damage: 'warn', return: 'back' };
+    return entries.map(function (e) {
       var amt = signed('staff', e);
       /* a sale carries its own total in info and moves no money on the ledger */
       var shown = Math.abs(amt) > 0.009
         ? (amt < -0.009 ? '−' : '+') + money(Math.abs(amt))
         : money(Number(e.info) || 0);
-      return '<div class="rrow"><div class="grow">' +
-          '<div class="title">' + esc(e.label) + '</div>' +
-          '<div class="sub">' + esc(fmtDate(e.date)) + ' · ' + esc(kindName(e.kind)) + '</div></div>' +
-        '<div class="amt' + (amt < -0.009 ? ' bad' : '') + '">' + shown + '</div></div>';
+      return profRow({
+        act: 'prof-entry', id: (e.recType || 'x') + ':' + (e.recId || ''),
+        tone: tone[e.kind] || '', icon: icon[e.kind] || 'book',
+        title: e.label, sub: fmtDate(e.date) + ' · ' + kindName(e.kind),
+        amt: esc(shown), bad: amt < -0.009
+      });
     }).join('');
+  }
+
+  function profLedgerTab(entries) {
+    var st = profState();
+    var shown = Math.min(st.limit, entries.length);
+    return `<div class="prof-sec"><b>My ledger</b><span>${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}</span></div>
+      ${profListHTML(profLedgerRows(entries.slice(0, shown)), entries.length, shown,
+        '<b>Nothing on your ledger yet</b>Salary, advances and deductions show up here.')}`;
+  }
+
+  function profSalesTab(me) {
+    var st = profState();
+    var list = profInvoiceList(me);
+    var shown = Math.min(st.limit, list.length);
+    var rows = list.slice(0, shown).map(function (i) {
+      var c = findCust(i.customerId);
+      var due = r2(i.total - i.paid);
+      var state = due < 0.01 ? 'Paid' : (i.paid > 0 ? 'Part paid' : 'Unpaid');
+      return profRow({
+        act: 'inv-view', id: i.id, tone: due < 0.01 ? 'sale' : 'advance', icon: 'invoice',
+        title: i.no + ' · ' + (c ? c.name : 'Walk-in customer'),
+        sub: fmtDate(i.date) + ' · ' + state,
+        amt: money(i.total), amtSub: state, bad: due > 0.009
+      });
+    }).join('');
+    return `<div class="prof-sec"><b>My sales</b><span>${list.length} ${list.length === 1 ? 'bill' : 'bills'}</span></div>
+      ${profListHTML(rows, list.length, shown,
+        '<b>No bills yet</b>Bills you save in this shop appear here.')}`;
+  }
+
+  function profPurchasesTab() {
+    var st = profState();
+    var list = profPurchaseList();
+    var showMoney = S.isOwner() || can('purchase.edit') || can('purchase.pay');
+    var shown = Math.min(st.limit, list.length);
+    var rows = list.slice(0, shown).map(function (p) {
+      var sup = supplierById(p.supplierId);
+      var isPending = purchaseStatus(p) === 'pending';
+      var paidAmt = typeof p.paid === 'number' ? p.paid : (p.paid ? Number(p.total || 0) : 0);
+      var dueAmt = r2(Number(p.total || 0) - paidAmt);
+      var state = isPending ? 'Pending' : dueAmt <= 0.009 ? 'Paid' : paidAmt > 0 ? 'Part paid' : 'Unpaid';
+      return profRow({
+        act: 'purchase-view', id: p.id,
+        tone: isPending ? 'advance' : 'info', icon: 'cart',
+        title: p.no + ' · ' + (sup ? sup.name : 'Supplier'),
+        sub: fmtDate(p.date) + ' · ' + state + ' · ' + p.lines.length + ' item' + (p.lines.length === 1 ? '' : 's'),
+        amt: showMoney ? money(p.total) : esc(state), amtSub: showMoney ? state : '',
+        bad: showMoney && !isPending && dueAmt > 0.009
+      });
+    }).join('');
+    return `<div class="prof-sec"><b>My purchases</b><span>${list.length} ${list.length === 1 ? 'entry' : 'entries'}</span></div>
+      ${profListHTML(rows, list.length, shown,
+        '<b>No purchases yet</b>Purchase bills you add appear here.')}`;
+  }
+
+  function profDamageTab(me) {
+    var st = profState();
+    var list = profDamageList(me);
+    var showMoney = S.isOwner() || can('profit.view');
+    var shown = Math.min(st.limit, list.length);
+    var rows = list.slice(0, shown).map(function (d) {
+      return profRow({
+        act: 'prof-damage', id: d.id, tone: 'bad', icon: 'warn',
+        title: (d.name || 'Damage') + (d.qty ? ' × ' + num(d.qty) : ''),
+        sub: fmtDate(d.date) + ' · ' + (d.adjusted ? 'Settled' : 'Pending') + (d.responsible ? ' · ' + d.responsible : ''),
+        amt: showMoney ? money(d.costValue) : '', amtSub: showMoney ? (d.adjusted ? 'Settled' : 'Pending') : ''
+      });
+    }).join('');
+    return `<div class="prof-sec"><b>My damage entries</b><span>${list.length} ${list.length === 1 ? 'entry' : 'entries'}</span></div>
+      ${profListHTML(rows, list.length, shown,
+        '<b>No damage entries</b>Losses you record appear here with their details.')}`;
+  }
+
+  function profAccountTab(me, tg, sold, pct, rem) {
     var perms = (S.isOwner() ? S.ALL_PERMS.slice() : (me.perms || []).slice());
-    var permText = perms.length
-      ? perms.map(function (k) { return esc(S.PERM_LABELS[k] || k); }).join(', ')
-      : 'None';
-    var initials = String(me.name || '?').trim().split(/\s+/).slice(0, 2)
-      .map(function (w) { return w.charAt(0); }).join('').toUpperCase();
+    var permText = S.isOwner()
+      ? 'Everything — owner'
+      : (perms.length ? perms.map(function (k) { return esc(S.PERM_LABELS[k] || k); }).join(', ') : 'None');
     var joined = me.created ? fmtDate(new Date(me.created).toISOString().slice(0, 10)) : '—';
-
-    return `<div class="prof-page">
-      <div class="page-head"><div><h2>My profile</h2>
-        <div class="sub">Your details, target, ledger and password.</div></div></div>
-
-      <div class="prof-card">
-        <div class="prof-av">${esc(initials)}</div>
-        <div class="grow"><b class="prof-name">${esc(me.name)}</b>
-          <div class="sub">@${esc(me.username)} · ${esc(S.ROLE_LABEL[me.role] || me.role)}</div></div>
-        ${me.active !== false ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}
+    return `<div class="prof-sec"><b>My target</b><span>${tg > 0 ? pct + '% done' : 'Not set'}</span></div>
+      <div class="card" style="margin-bottom:12px">
+        ${tg > 0
+          ? `<div class="sub">${money(sold)} of ${money(tg)} · ${money(rem)} left this month</div><div class="bar" style="margin-top:8px"><span style="width:${pct}%"></span></div>`
+          : '<div class="sub">The owner has not set a monthly target for you.</div>'}
       </div>
 
-      <div class="kpi-grid" style="margin-top:12px">
-        <div class="kpi"><div class="k">Sales this month</div><div class="v">${money(sold)}</div>
-          <div class="sub">${monthBills} bill${monthBills === 1 ? '' : 's'}</div></div>
-        <div class="kpi"><div class="k">My target</div><div class="v">${tg > 0 ? money(tg) : '—'}</div>
-          <div class="sub">${tg > 0 ? pct + '% done · ' + money(rem) + ' left' : 'The owner has not set one'}</div></div>
-        <div class="kpi"><div class="k">Ledger</div><div class="v">${money(Math.abs(bal))}</div>
-          <div class="sub">${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</div></div>
-      </div>
-
-      ${tg > 0 ? `<div class="card" style="margin-top:12px"><div class="sub" style="margin-bottom:6px">Target · ${money(sold)} of ${money(tg)} (${pct}%)</div><div class="bar"><span style="width:${pct}%"></span></div></div>` : ''}
-
-      <div class="section-title">My ledger</div>
-      <div class="card">
-        ${entries.length
-          ? `<div class="row-list">${rows}</div>` + (entries.length > 10 ? `<div class="sub" style="margin-top:8px">Showing the last 10 of ${entries.length} entries.</div>` : '')
-          : '<div class="empty"><b>Nothing on your ledger yet</b>Salary, advances and deductions show up here.</div>'}
-      </div>
-
-      <div class="section-title">My details</div>
-      <div class="card"><div class="prof-rows">
+      <div class="prof-sec"><b>My details</b><span>Read only</span></div>
+      <div class="card" style="margin-bottom:12px"><div class="prof-rows">
         <div class="prof-row"><span>User ID</span><b>@${esc(me.username)}</b></div>
         <div class="prof-row"><span>Role</span><b>${esc(S.ROLE_LABEL[me.role] || me.role)}</b></div>
         <div class="prof-row"><span>Branches</span><b>${esc(staffBranchesLabel(me))}</b></div>
@@ -8624,7 +8742,7 @@
       </div>
       <div class="note" style="margin-top:10px">Only an owner can change your name, role, branches or access.</div></div>
 
-      <div class="section-title">Change my password</div>
+      <div class="prof-sec"><b>Change my password</b><span>Private</span></div>
       <div class="card"><form data-form="profile-password">
         <div class="field"><label>Current password</label>
           <input class="inp" type="password" name="current" required autocomplete="current-password"></div>
@@ -8635,8 +8753,108 @@
             <input class="inp" type="password" name="pass2" required minlength="4" autocomplete="new-password"></div>
         </div>
         <div class="row-actions" style="margin-top:12px"><button class="btn primary" type="submit">Change password</button></div>
-      </form></div>
+      </form></div>`;
+  }
+
+  function viewProfile() {
+    var me = S.currentStaff();
+    if (!me) return '';
+    var st = profState();
+    var tg = Number(me.target) || 0;
+    var sold = staffSales(me.id);
+    var pct = tg > 0 ? Math.min(100, Math.round(sold / tg * 100)) : 0;
+    var rem = tg > 0 ? Math.max(0, tg - sold) : 0;
+    var monthStart = S.monthStart();
+    var monthBills = db.invoices.filter(function (i) {
+      return i.staffId === me.id && i.date >= monthStart && i.date <= today();
+    }).length;
+    var entries = profEntryList(me);
+    var bal = sumSigned('staff', entries);
+    var initials = String(me.name || '?').trim().split(/\s+/).slice(0, 2)
+      .map(function (w) { return w.charAt(0); }).join('').toUpperCase();
+    var meta = ['@' + me.username, S.ROLE_LABEL[me.role] || me.role].join(' · ');
+    var tabs = [
+      { id: 'ledger', label: 'Ledger' },
+      { id: 'sales', label: 'Sales' },
+      { id: 'purchases', label: 'Purchases' },
+      { id: 'damage', label: 'Damage' },
+      { id: 'account', label: 'Account' }
+    ];
+
+    return `<div class="prof-page">
+      <div class="page-head"><div><h2>My profile</h2>
+        <div class="sub">Your details, activity and password.</div></div></div>
+
+      <div class="prof-hero">
+        <div class="prof-av">${esc(initials)}</div>
+        <div class="prof-hero-main">
+          <b class="prof-name">${esc(me.name)}</b>
+          <span class="prof-meta">${esc(meta)}</span>
+        </div>
+        ${me.active !== false ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}
+      </div>
+
+      <div class="prof-stats">
+        <div class="prof-stat"><span>This month</span><b>${money(sold)}</b><i>${monthBills} bill${monthBills === 1 ? '' : 's'}</i></div>
+        <div class="prof-stat"><span>Target</span><b>${tg > 0 ? pct + '%' : '—'}</b><i>${tg > 0 ? money(rem) + ' to go' : 'Not set'}</i></div>
+        <div class="prof-stat"><span>Ledger</span><b>${money(Math.abs(bal))}</b><i>${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</i></div>
+      </div>
+
+      <div class="prof-tabs">${tabs.map(function (t) {
+        return `<button type="button" data-act="prof-tab" data-id="${t.id}" class="${st.tab === t.id ? 'on' : ''}">${t.label}</button>`;
+      }).join('')}</div>
+
+      ${st.tab === 'ledger' ? profLedgerTab(entries) : ''}
+      ${st.tab === 'sales' ? profSalesTab(me) : ''}
+      ${st.tab === 'purchases' ? profPurchasesTab() : ''}
+      ${st.tab === 'damage' ? profDamageTab(me) : ''}
+      ${st.tab === 'account' ? profAccountTab(me, tg, sold, pct, rem) : ''}
     </div>`;
+  }
+
+  /* a ledger row: a sale opens its bill, a damage entry its details,
+     anything else a small statement of the entry itself */
+  function profEntryView(key) {
+    var me = S.currentStaff();
+    if (!me) return;
+    var entries = profEntryList(me);
+    var e = entries.filter(function (x) { return ((x.recType || 'x') + ':' + (x.recId || '')) === key; })[0];
+    if (!e) return;
+    if (e.kind === 'sale' && e.recType === 'invoice') { openBillPreview(invById(e.recId)); return; }
+    if (e.kind === 'damage' && e.recType === 'damage') { profDamageView(e.recId); return; }
+    var amt = signed('staff', e);
+    var amtTxt = Math.abs(amt) > 0.009
+      ? (amt < -0.009 ? '−' : '+') + money(Math.abs(amt))
+      : money(Number(e.info) || 0);
+    var rows = `<div class="prof-row"><span>Date</span><b>${esc(fmtDate(e.date))}</b></div>
+      <div class="prof-row"><span>Type</span><b>${esc(kindName(e.kind))}</b></div>
+      <div class="prof-row"><span>Amount</span><b>${esc(amtTxt)}</b></div>
+      ${e.ref ? `<div class="prof-row"><span>Reference</span><b>${esc(e.ref)}</b></div>` : ''}
+      <div class="prof-row"><span>Details</span><b>${esc(e.label)}</b></div>`;
+    openModal(kindName(e.kind) + ' entry', `
+      <div class="prof-rows">${rows}</div>
+      <div class="row-actions" style="justify-content:flex-end;margin-top:14px">
+        <button class="btn" type="button" data-act="close-modal">Close</button></div>`);
+  }
+
+  function profDamageView(id) {
+    var d = db.damages.filter(function (x) { return x.id === id; })[0];
+    if (!d) return;
+    var showMoney = S.isOwner() || can('profit.view');
+    openModal('Damage entry', `
+      <div class="prof-rows">
+        <div class="prof-row"><span>Item</span><b>${esc(d.name || '—')}</b></div>
+        <div class="prof-row"><span>Quantity</span><b>${esc(num(d.qty))}</b></div>
+        ${showMoney ? `<div class="prof-row"><span>Value</span><b>${money(d.costValue)}</b></div>` : ''}
+        <div class="prof-row"><span>Date</span><b>${esc(fmtDate(d.date))}</b></div>
+        <div class="prof-row"><span>Branch</span><b>${esc(branchName(d.branchId))}</b></div>
+        <div class="prof-row"><span>Responsible</span><b>${esc(d.responsible || '—')}</b></div>
+        <div class="prof-row"><span>Reason</span><b>${esc(d.reason || '—')}</b></div>
+        <div class="prof-row"><span>Recorded by</span><b>${esc(d.byName || '—')}</b></div>
+        <div class="prof-row"><span>Status</span><b>${d.adjusted ? 'Settled' : 'Pending'}</b></div>
+      </div>
+      <div class="row-actions" style="justify-content:flex-end;margin-top:14px">
+        <button class="btn" type="button" data-act="close-modal">Close</button></div>`);
   }
 
   /* ----------------------------------------------------------------- settings */
@@ -11388,6 +11606,16 @@
       ui.pickNewCustomer = true;
       return customerModal(null);
     }
+    if (action === 'prof-tab') {
+      var pst = profState();
+      pst.tab = (id === 'sales' || id === 'purchases' || id === 'damage' || id === 'account') ? id : 'ledger';
+      pst.limit = PROF_PER;
+      return render();
+    }
+    if (action === 'prof-more') { profState().limit += PROF_PER; return render(); }
+    if (action === 'prof-entry') return profEntryView(id);
+    if (action === 'prof-damage') return profDamageView(id);
+
     if (action === 'settings-tab') {
       ui.settingsTab = (id === 'invoice' || id === 'activity' || id === 'cloud') ? id : 'company';
       ui.scCharges = null; ui.scTerms = null; ui.scFields = null;
