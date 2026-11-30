@@ -1635,7 +1635,8 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 /* ---------------------------------------------------------------------------
    MY PROFILE — header, numbers and tabs (v194)
    ------------------------------------------------------------------------- */
-.prof-hero{display:flex;align-items:center;gap:13px;padding:15px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-xs)}
+.prof-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow-xs);overflow:hidden}
+.prof-hero{display:flex;align-items:center;gap:13px;padding:15px}
 .prof-hero-main{flex:1 1 auto;min-width:0}
 .prof-av{
   width:54px;height:54px;flex:0 0 auto;border-radius:17px;
@@ -1647,14 +1648,15 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 .prof-name{display:block;font-size:17px;font-weight:650;letter-spacing:-.015em;line-height:1.25;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prof-meta{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-.prof-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden}
+.prof-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--surface-2);border-top:1px solid var(--line-soft);overflow:hidden}
 .prof-stat{min-width:0;padding:11px 12px 12px;border-left:1px solid var(--line-soft)}
 .prof-stat:first-child{border-left:0}
 .prof-stat span{display:block;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prof-stat b{display:block;margin-top:4px;font-size:15px;font-weight:700;letter-spacing:-.02em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prof-stat i{display:block;margin-top:1px;font-style:normal;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.prof-tabs{display:flex;gap:2px;margin:15px 0 12px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;border-bottom:1px solid var(--line)}
+.prof-tabbar{position:relative;display:flex;align-items:center;gap:6px;margin:14px 0 12px;border-bottom:1px solid var(--line)}
+.prof-tabs{display:flex;gap:2px;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .prof-tabs::-webkit-scrollbar{display:none}
 .prof-tabs button{
   position:relative;flex:0 0 auto;border:0;background:transparent;cursor:pointer;
@@ -1666,6 +1668,46 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 .prof-tabs button.on{color:var(--text);font-weight:700}
 .prof-tabs button.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--brand)}
 .prof-tabs button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+
+/* the search button at the right of the tab strip; it unfolds into a field
+   over the tabs, so the list keeps its full width while typing */
+.prof-search{flex:0 0 auto;align-self:stretch;display:flex;align-items:center}
+.prof-search-btn{
+  width:32px;height:30px;margin-bottom:3px;display:grid;place-items:center;
+  border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;
+  transition:color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease);
+}
+.prof-search-btn svg{width:17px;height:17px}
+.prof-search-btn:hover{color:var(--text);background:var(--surface-2)}
+.prof-search-btn:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.prof-search-field{
+  position:absolute;left:0;right:0;top:0;bottom:0;z-index:2;
+  display:flex;align-items:center;gap:7px;
+  padding:0;background:var(--surface);
+  transform-origin:right center;
+}
+.prof-search.anim .prof-search-field{animation:profFieldIn .24s cubic-bezier(.22,.7,.3,1) both}
+@keyframes profFieldIn{from{opacity:.25;clip-path:inset(0 0 0 90%)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+.prof-search-ico{flex:0 0 auto;display:grid;place-items:center;width:17px;height:17px;margin-left:3px;color:var(--muted-2)}
+.prof-search-ico svg{width:16px;height:16px}
+.prof-q{
+  flex:1 1 auto;min-width:0;width:100%;height:32px;
+  padding:0 10px;font:inherit;font-size:13px;color:var(--text);
+  background:var(--surface-2);border:1px solid var(--line);border-radius:9px;
+  -webkit-appearance:none;appearance:none;
+  transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease);
+}
+.prof-q::placeholder{color:var(--muted-2)}
+.prof-q:focus{outline:none;border-color:var(--brand);background:var(--surface)}
+.prof-q::-webkit-search-cancel-button,.prof-q::-webkit-search-decoration{-webkit-appearance:none;display:none}
+.prof-search-x{
+  flex:0 0 auto;width:30px;height:30px;display:grid;place-items:center;
+  border:0;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;
+  transition:color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease);
+}
+.prof-search-x svg{width:15px;height:15px}
+.prof-search-x:hover{color:var(--text);background:var(--surface-2)}
+.prof-search-x:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 
 .prof-sec{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 8px}
 .prof-sec b{font-size:13px;font-weight:650;letter-spacing:-.01em;color:var(--text)}
@@ -1717,17 +1759,21 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
   .prof-av{width:48px;height:48px;border-radius:15px;font-size:16px}
   .prof-name{font-size:16px}
   .prof-tabs{gap:0}
-  .prof-tabs button{padding:8px 9px 11px;font-size:12px}
+  .prof-tabs button{padding:8px 7px 11px;font-size:11.5px}
+  .prof-search-btn{width:30px}
   .prof-stat{padding:10px 9px 11px}
   .prof-stat span{font-size:8.5px;letter-spacing:.04em}
   .prof-stat b{font-size:13.5px}
 }
 @media (min-width:720px){
   .prof-hero{padding:18px}
-  .prof-stats{margin-top:12px}
   .prof-stat{padding:13px 16px 14px}
   .prof-stat b{font-size:16px}
   .prof-tabs button{font-size:13px;padding:9px 14px 12px}
+  /* wide screens have room for both: the field grows beside the tabs instead
+     of covering them, so a search can hop to another tab without closing */
+  .prof-search-field{position:static;flex:0 0 auto;width:236px;margin-bottom:3px}
+  .prof-q{height:34px}
 }
 
 /* ---------------------------------------------------------------------------

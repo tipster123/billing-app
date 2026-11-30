@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v194';
+  var APP_VERSION = 'v195';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -8561,10 +8561,28 @@
   var PROF_PER = 12;
 
   function profState() {
-    if (!ui.prof) ui.prof = { tab: 'ledger', limit: PROF_PER };
+    if (!ui.prof) ui.prof = { tab: 'ledger', limit: PROF_PER, q: '', open: false, anim: false };
     if (['ledger', 'sales', 'purchases', 'damage', 'account'].indexOf(ui.prof.tab) < 0) ui.prof.tab = 'ledger';
     if (!(ui.prof.limit > 0)) ui.prof.limit = PROF_PER;
+    if (typeof ui.prof.q !== 'string') ui.prof.q = '';
     return ui.prof;
+  }
+
+  /* the search box in the tab strip filters only the signed-in person's own
+     rows, and only the list of the tab that is open */
+  function profQ() { return String(profState().q || '').trim().toLowerCase(); }
+
+  function profHas(q, parts) {
+    if (!q) return true;
+    return String(parts.join(' ')).toLowerCase().indexOf(q) > -1;
+  }
+
+  function profSearchWord(tab) {
+    return tab === 'sales' ? 'sales' : tab === 'purchases' ? 'purchases' : tab === 'damage' ? 'damage entries' : 'ledger';
+  }
+
+  function profNoHit(q, what) {
+    return '<b>No matches for “' + esc(q) + '”</b>Nothing in your ' + what + ' matches that. Close the search or try another name, number or date.';
   }
 
   function profIco(name) {
@@ -8650,15 +8668,29 @@
 
   function profLedgerTab(entries) {
     var st = profState();
+    var q = profQ();
+    var all = entries.length;
+    if (q) {
+      entries = entries.filter(function (e) {
+        return profHas(q, [e.label, kindName(e.kind), e.ref, fmtDate(e.date), e.date]);
+      });
+    }
     var shown = Math.min(st.limit, entries.length);
-    return `<div class="prof-sec"><b>My ledger</b><span>${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}</span></div>
+    return `<div class="prof-sec"><b>My ledger</b><span>${q ? entries.length + ' of ' + all : all + ' ' + (all === 1 ? 'entry' : 'entries')}</span></div>
       ${profListHTML(profLedgerRows(entries.slice(0, shown)), entries.length, shown,
-        '<b>Nothing on your ledger yet</b>Salary, advances and deductions show up here.')}`;
+        q ? profNoHit(q, 'ledger') : '<b>Nothing on your ledger yet</b>Salary, advances and deductions show up here.')}`;
   }
 
   function profSalesTab(me) {
     var st = profState();
-    var list = profInvoiceList(me);
+    var q = profQ();
+    var all = profInvoiceList(me);
+    var list = q ? all.filter(function (i) {
+      var c = findCust(i.customerId);
+      var due = r2(i.total - i.paid);
+      return profHas(q, [i.no, c ? c.name : '', fmtDate(i.date), i.date,
+        due < 0.01 ? 'paid' : (i.paid > 0 ? 'part paid' : 'unpaid')]);
+    }) : all;
     var shown = Math.min(st.limit, list.length);
     var rows = list.slice(0, shown).map(function (i) {
       var c = findCust(i.customerId);
@@ -8671,14 +8703,23 @@
         amt: money(i.total), amtSub: state, bad: due > 0.009
       });
     }).join('');
-    return `<div class="prof-sec"><b>My sales</b><span>${list.length} ${list.length === 1 ? 'bill' : 'bills'}</span></div>
+    return `<div class="prof-sec"><b>My sales</b><span>${q ? list.length + ' of ' + all.length : all.length + ' ' + (all.length === 1 ? 'bill' : 'bills')}</span></div>
       ${profListHTML(rows, list.length, shown,
-        '<b>No bills yet</b>Bills you save in this shop appear here.')}`;
+        q ? profNoHit(q, 'bills') : '<b>No bills yet</b>Bills you save in this shop appear here.')}`;
   }
 
   function profPurchasesTab() {
     var st = profState();
-    var list = profPurchaseList();
+    var q = profQ();
+    var all = profPurchaseList();
+    var list = q ? all.filter(function (p) {
+      var sup = supplierById(p.supplierId);
+      var isPending = purchaseStatus(p) === 'pending';
+      var paidAmt = typeof p.paid === 'number' ? p.paid : (p.paid ? Number(p.total || 0) : 0);
+      var dueAmt = r2(Number(p.total || 0) - paidAmt);
+      return profHas(q, [p.no, sup ? sup.name : '', fmtDate(p.date), p.date,
+        isPending ? 'pending' : dueAmt <= 0.009 ? 'paid' : paidAmt > 0 ? 'part paid' : 'unpaid']);
+    }) : all;
     var showMoney = S.isOwner() || can('purchase.edit') || can('purchase.pay');
     var shown = Math.min(st.limit, list.length);
     var rows = list.slice(0, shown).map(function (p) {
@@ -8696,14 +8737,19 @@
         bad: showMoney && !isPending && dueAmt > 0.009
       });
     }).join('');
-    return `<div class="prof-sec"><b>My purchases</b><span>${list.length} ${list.length === 1 ? 'entry' : 'entries'}</span></div>
+    return `<div class="prof-sec"><b>My purchases</b><span>${q ? list.length + ' of ' + all.length : all.length + ' ' + (all.length === 1 ? 'entry' : 'entries')}</span></div>
       ${profListHTML(rows, list.length, shown,
-        '<b>No purchases yet</b>Purchase bills you add appear here.')}`;
+        q ? profNoHit(q, 'purchases') : '<b>No purchases yet</b>Purchase bills you add appear here.')}`;
   }
 
   function profDamageTab(me) {
     var st = profState();
-    var list = profDamageList(me);
+    var q = profQ();
+    var all = profDamageList(me);
+    var list = q ? all.filter(function (d) {
+      return profHas(q, [d.name, d.responsible, d.reason, fmtDate(d.date), d.date,
+        d.adjusted ? 'settled' : 'pending']);
+    }) : all;
     var showMoney = S.isOwner() || can('profit.view');
     var shown = Math.min(st.limit, list.length);
     var rows = list.slice(0, shown).map(function (d) {
@@ -8714,9 +8760,9 @@
         amt: showMoney ? money(d.costValue) : '', amtSub: showMoney ? (d.adjusted ? 'Settled' : 'Pending') : ''
       });
     }).join('');
-    return `<div class="prof-sec"><b>My damage entries</b><span>${list.length} ${list.length === 1 ? 'entry' : 'entries'}</span></div>
+    return `<div class="prof-sec"><b>My damage entries</b><span>${q ? list.length + ' of ' + all.length : all.length + ' ' + (all.length === 1 ? 'entry' : 'entries')}</span></div>
       ${profListHTML(rows, list.length, shown,
-        '<b>No damage entries</b>Losses you record appear here with their details.')}`;
+        q ? profNoHit(q, 'damage entries') : '<b>No damage entries</b>Losses you record appear here with their details.')}`;
   }
 
   function profAccountTab(me, tg, sold, pct, rem) {
@@ -8760,6 +8806,9 @@
     var me = S.currentStaff();
     if (!me) return '';
     var st = profState();
+    /* the open animation is one-shot: typing re-renders without replaying it */
+    var anim = !!st.anim;
+    st.anim = false;
     var tg = Number(me.target) || 0;
     var sold = staffSales(me.id);
     var pct = tg > 0 ? Math.min(100, Math.round(sold / tg * 100)) : 0;
@@ -8785,24 +8834,37 @@
       <div class="page-head"><div><h2>My profile</h2>
         <div class="sub">Your details, activity and password.</div></div></div>
 
-      <div class="prof-hero">
-        <div class="prof-av">${esc(initials)}</div>
-        <div class="prof-hero-main">
-          <b class="prof-name">${esc(me.name)}</b>
-          <span class="prof-meta">${esc(meta)}</span>
+      <div class="prof-card">
+        <div class="prof-hero">
+          <div class="prof-av">${esc(initials)}</div>
+          <div class="prof-hero-main">
+            <b class="prof-name">${esc(me.name)}</b>
+            <span class="prof-meta">${esc(meta)}</span>
+          </div>
+          ${me.active !== false ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}
         </div>
-        ${me.active !== false ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}
+
+        <div class="prof-stats">
+          <div class="prof-stat"><span>This month</span><b>${money(sold)}</b><i>${monthBills} bill${monthBills === 1 ? '' : 's'}</i></div>
+          <div class="prof-stat"><span>Target</span><b>${tg > 0 ? pct + '%' : '—'}</b><i>${tg > 0 ? money(rem) + ' to go' : 'Not set'}</i></div>
+          <div class="prof-stat"><span>Ledger</span><b>${money(Math.abs(bal))}</b><i>${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</i></div>
+        </div>
       </div>
 
-      <div class="prof-stats">
-        <div class="prof-stat"><span>This month</span><b>${money(sold)}</b><i>${monthBills} bill${monthBills === 1 ? '' : 's'}</i></div>
-        <div class="prof-stat"><span>Target</span><b>${tg > 0 ? pct + '%' : '—'}</b><i>${tg > 0 ? money(rem) + ' to go' : 'Not set'}</i></div>
-        <div class="prof-stat"><span>Ledger</span><b>${money(Math.abs(bal))}</b><i>${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</i></div>
+      <div class="prof-tabbar">
+        <div class="prof-tabs">${tabs.map(function (t) {
+          return `<button type="button" data-act="prof-tab" data-id="${t.id}" class="${st.tab === t.id ? 'on' : ''}">${t.label}</button>`;
+        }).join('')}</div>
+        ${st.tab === 'account' ? '' : `<div class="prof-search${st.open ? ' on' : ''}${st.open && anim ? ' anim' : ''}">
+          ${st.open ? `<div class="prof-search-field">
+            <span class="prof-search-ico" aria-hidden="true">${profIco('search')}</span>
+            <input class="prof-q" id="profQ" type="search" data-input="prof-q" value="${esc(st.q)}" placeholder="Search ${profSearchWord(st.tab)}…" autocomplete="off" aria-label="Search ${profSearchWord(st.tab)}">
+            <button type="button" class="prof-search-x" data-act="prof-search-close" aria-label="Close search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>` : `<button type="button" class="prof-search-btn" data-act="prof-search" aria-label="Search ${profSearchWord(st.tab)}" title="Search ${profSearchWord(st.tab)}">${profIco('search')}</button>`}
+        </div>`}
       </div>
-
-      <div class="prof-tabs">${tabs.map(function (t) {
-        return `<button type="button" data-act="prof-tab" data-id="${t.id}" class="${st.tab === t.id ? 'on' : ''}">${t.label}</button>`;
-      }).join('')}</div>
 
       ${st.tab === 'ledger' ? profLedgerTab(entries) : ''}
       ${st.tab === 'sales' ? profSalesTab(me) : ''}
@@ -11610,9 +11672,24 @@
       var pst = profState();
       pst.tab = (id === 'sales' || id === 'purchases' || id === 'damage' || id === 'account') ? id : 'ledger';
       pst.limit = PROF_PER;
+      pst.q = '';
+      if (pst.tab === 'account') { pst.open = false; pst.anim = false; }
       return render();
     }
     if (action === 'prof-more') { profState().limit += PROF_PER; return render(); }
+    if (action === 'prof-search') {
+      var ps = profState();
+      ps.open = true; ps.anim = true; ps.q = ''; ps.limit = PROF_PER;
+      render();
+      var pin = document.getElementById('profQ');
+      if (pin) { try { pin.focus({ preventScroll: true }); } catch (e1) { try { pin.focus(); } catch (e2) {} } }
+      return;
+    }
+    if (action === 'prof-search-close') {
+      var pc = profState();
+      pc.open = false; pc.anim = false; pc.q = ''; pc.limit = PROF_PER;
+      return render();
+    }
     if (action === 'prof-entry') return profEntryView(id);
     if (action === 'prof-damage') return profDamageView(id);
 
@@ -13537,6 +13614,12 @@
   function onInput(el) {
     var kind = el.getAttribute('data-input');
     if (!kind) return;
+    if (kind === 'prof-q') {
+      var pst = profState();
+      pst.q = el.value;
+      pst.limit = PROF_PER;
+      return render();
+    }
     if (kind === 'geo-label') {
       var gli = invById(el.getAttribute('data-id'));
       if (gli && gli.geo) gli.geo.label = el.value;
