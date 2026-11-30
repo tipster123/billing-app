@@ -14,7 +14,10 @@ five borderless buttons inside) instead of five separate tiles; v183 drops the p
 *Edit* link — **press and hold** the panel to choose the five shortcuts (Settings → My dashboard →
 *Choose shortcuts* still works too). v184–v189 restyle that panel: no header, five equal
 segments divided by faint hairlines, a 32px tinted icon chip over a 10.5px label, a 16px radius and a
-soft shadow — one calm strip instead of five loud tiles. v190 adds **My profile** (`viewProfile`) — a
+soft shadow — one calm strip instead of five loud tiles; v193 finally spaces that panel properly: a
+44px tinted icon tile (34px on very narrow phones, 40px on wide screens) over a two-line 11px label,
+equal fifths with the same padding all round, so the icons sit on one even line at every width.
+v190 adds **My profile** (`viewProfile`) — a
 page every signed-in person gets, from the sidebar, the who-chip or `data-act="tab" data-id="profile"`,
 with no permission required: their details, this month's sales against their target, their own staff
 ledger and **Change my password** (`profile-password`, current password verified) — and gives the
@@ -375,8 +378,10 @@ string comparison is the date comparison used throughout.
   of more than 10 px, and the `qkHold.fired` flag swallows the click that follows so the held
   shortcut does not also run): a checklist of the `QK_ITEMS` catalogue, five at most, in the order
   ticked. The dashboard shows them inside one panel (`.qk-card`: a five-column `.qk-row` of
-  borderless buttons, each a 32px tinted icon chip in its tone colour over a 10.5px label, with a
-  faint hairline between segments, **no title or Edit link** — that is what the hold is for). Each entry carries the action it runs
+  borderless buttons, each a 44px tinted icon tile in its tone colour over an 11px two-line label,
+  centred in its fifth with 14px/10px padding on the card and a 9px gap to the label; the tiles
+  shrink to 34px on phones narrower than 360px and stay one even row up to 40px on wide screens.
+  **No title or Edit link** — that is what the hold is for. Each entry carries the action it runs
   (`data-act` / `data-id`) and the tab it needs, so `qkCatalog()` hides entries the person cannot
   reach; tiles therefore always open a screen that already exists. Changing a box saves
   `staff.dash.shortcuts` and redraws the dashboard behind the sheet (`qk-reset` clears it).

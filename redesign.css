@@ -1531,43 +1531,50 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
    DASHBOARD — shortcut tiles and the drag handle in My dashboard
    ------------------------------------------------------------------------- */
 @media screen{
-  /* One quiet panel holds the five shortcuts: equal segments split by a hairline, a
-     soft tinted icon over the label. No title — press and hold the panel to choose. */
+  /* Quick actions: one card holding five evenly spaced buttons. Each button is a soft
+     tinted icon tile with a short label underneath, centred in an equal fifth of the
+     row with the same padding around it. No title — press and hold the card to choose. */
   .qk-card{
-    margin-top:14px;padding:5px;
+    margin-top:14px;padding:14px 10px 12px;
     background:var(--surface);
-    border:1px solid var(--line);border-radius:16px;
-    box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 20px -16px rgba(15,23,42,.22);
+    border:1px solid var(--line);border-radius:18px;
+    box-shadow:var(--shadow-xs);
     -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
   }
   html[data-theme="dark"] .qk-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
-  .qk-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .qk-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
   .qk{
-    position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;
-    padding:14px 4px;min-width:0;
-    border:0;background:transparent;border-radius:12px;
+    display:flex;flex-direction:column;align-items:center;gap:9px;
+    min-width:0;padding:6px 2px 4px;
+    border:0;background:transparent;border-radius:14px;
     color:var(--text);font:inherit;cursor:pointer;
-    transition:background .15s ease,transform .12s ease;
+    -webkit-tap-highlight-color:transparent;
   }
-  .qk + .qk::before{
-    content:"";position:absolute;left:0;top:0;bottom:0;width:1px;
-    background:var(--line);opacity:.45;
-  }
-  .qk:hover{background:var(--surface-2)}
-  .qk:active{transform:scale(.97)}
+  .qk:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   .qk-ic{
-    width:32px;height:32px;flex:0 0 auto;border-radius:10px;
+    width:44px;height:44px;flex:0 0 auto;border-radius:14px;
     display:grid;place-items:center;
+    box-shadow:inset 0 0 0 1px rgba(15,23,42,.045);
+    transition:transform var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease);
   }
+  html[data-theme="dark"] .qk-ic{box-shadow:inset 0 0 0 1px rgba(255,255,255,.055)}
   .qk-ic svg{
-    width:17px;height:17px;fill:none;stroke:currentColor;
-    stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+    width:20px;height:20px;fill:none;stroke:currentColor;
+    stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;
   }
   .qk-t{
-    width:100%;height:2.3em;overflow:hidden;padding:0 1px;
-    font-size:10.5px;font-weight:600;letter-spacing:.1px;line-height:1.15;text-align:center;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+    width:100%;min-height:2.5em;overflow:hidden;padding:0 1px;
+    font-size:11px;font-weight:600;letter-spacing:.01em;line-height:1.25;text-align:center;
     color:var(--muted);
+    transition:color var(--dur-fast) var(--ease);
   }
+  .qk:hover .qk-ic{
+    transform:translateY(-1px);
+    box-shadow:0 5px 12px -8px rgba(15,23,42,.45),inset 0 0 0 1px rgba(15,23,42,.07);
+  }
+  .qk:hover .qk-t{color:var(--text)}
+  .qk:active .qk-ic{transform:scale(.94)}
   .qk-ic.violet{background:#eef0ff;color:#4338ca}
   .qk-ic.blue{background:#e7f1ff;color:#1d4ed8}
   .qk-ic.teal{background:#e2faf3;color:#0f766e}
@@ -1606,16 +1613,23 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 }
 
 @media (min-width:720px){
-  .qk-card{padding:6px}
-  .qk{flex-direction:row;justify-content:center;gap:10px;padding:11px 10px}
-  .qk-t{height:auto;font-size:12.5px;letter-spacing:0;text-align:left;overflow:visible}
+  /* same five equal columns, just roomier — the icons stay in one clean line */
+  .qk-card{padding:16px 12px 14px}
+  .qk-row{gap:8px}
+  .qk{padding:8px 6px 6px;border-radius:14px;transition:background var(--dur-fast) var(--ease)}
+  .qk:hover{background:var(--surface-2)}
+  .qk-ic{width:40px;height:40px;border-radius:13px}
+  .qk-ic svg{width:19px;height:19px}
+  .qk-t{font-size:12px}
 }
 
 @media (max-width:360px){
-  .qk{padding:12px 2px;gap:7px}
-  .qk-ic{width:29px;height:29px}
-  .qk-ic svg{width:15px;height:15px}
-  .qk-t{font-size:9.5px}
+  .qk-card{padding:12px 6px 10px}
+  .qk-row{gap:0}
+  .qk{gap:7px;padding:4px 0}
+  .qk-ic{width:34px;height:34px;border-radius:11px}
+  .qk-ic svg{width:16px;height:16px}
+  .qk-t{font-size:9.5px;min-height:2.4em}
 }
 
 /* ---------------------------------------------------------------------------
