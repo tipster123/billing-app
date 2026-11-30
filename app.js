@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v181';
+  var APP_VERSION = 'v182';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -3182,8 +3182,12 @@
     sec.shortcuts = function(){
       var ids = qkShown();
       if (!ids.length) return '';
-      return secHead('Shortcuts', '<button type="button" data-act="qk-pick">Edit</button>') +
-        '<div class="qk-grid">' + ids.map(function (id) { return qkTile(qkById(id)); }).join('') + '</div>';
+      /* one panel for all five shortcuts, not a card per shortcut */
+      return '<div class="qk-card">' +
+        '<div class="qk-head"><b class="qk-title">Shortcuts</b>' +
+          '<button type="button" class="qk-edit" data-act="qk-pick">Edit</button></div>' +
+        '<div class="qk-row">' + ids.map(function (id) { return qkTile(qkById(id)); }).join('') + '</div>' +
+      '</div>';
     };
     sec.recent = function(){
       var list = recent;

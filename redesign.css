@@ -1531,15 +1531,26 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
    DASHBOARD — shortcut tiles and the drag handle in My dashboard
    ------------------------------------------------------------------------- */
 @media screen{
-  .qk-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  /* one panel holds all five shortcuts — the buttons themselves are borderless */
+  .qk-card{
+    margin-top:14px;padding:12px 12px 6px;
+    background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  }
+  .qk-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+  .qk-title{font-size:13.5px;font-weight:650;color:var(--text)}
+  .qk-edit{
+    border:0;background:transparent;padding:2px 0;cursor:pointer;
+    color:var(--brand);font:inherit;font-size:12px;font-weight:650;
+  }
+  .qk-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
   .qk{
     display:flex;flex-direction:column;align-items:center;gap:7px;
-    padding:11px 3px 9px;min-width:0;
-    border:1px solid var(--line);border-radius:14px;background:var(--surface);
+    padding:8px 2px 10px;min-width:0;
+    border:0;background:transparent;border-radius:11px;
     color:var(--text);font:inherit;cursor:pointer;
-    transition:transform .12s ease,border-color .12s ease;
+    transition:background .12s ease,transform .12s ease;
   }
-  .qk:hover{border-color:var(--brand)}
+  .qk:hover{background:var(--surface-2)}
   .qk:active{transform:scale(.96)}
   .qk-ic{
     width:34px;height:34px;flex:0 0 auto;border-radius:11px;
@@ -1550,7 +1561,7 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
     stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
   }
   .qk-t{
-    width:100%;height:2.4em;overflow:hidden;
+    width:100%;height:2.4em;overflow:hidden;padding:0 1px;
     font-size:10.5px;font-weight:600;line-height:1.2;text-align:center;
     color:var(--muted);
   }
@@ -1592,14 +1603,15 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 }
 
 @media (min-width:720px){
-  .qk-grid{gap:10px}
-  .qk{flex-direction:row;justify-content:flex-start;gap:10px;padding:12px 12px}
+  .qk-card{padding:14px 16px 8px}
+  .qk-row{gap:8px}
+  .qk{flex-direction:row;justify-content:center;gap:9px;padding:9px 6px}
   .qk-t{height:auto;font-size:12px;text-align:left;overflow:visible}
 }
 
 @media (max-width:360px){
-  .qk-grid{gap:6px}
-  .qk{padding:9px 2px 8px}
+  .qk-row{gap:2px}
+  .qk{padding:7px 1px 9px}
   .qk-ic{width:30px;height:30px}
 }
 
