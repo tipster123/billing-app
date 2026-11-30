@@ -12,7 +12,9 @@ change something. Read this before touching code.
 `staff.dash.order`; v182 draws those shortcuts in **one panel** (`.qk-card`, one bordered card with
 five borderless buttons inside) instead of five separate tiles; v183 drops the panel's title and
 *Edit* link — **press and hold** the panel to choose the five shortcuts (Settings → My dashboard →
-*Choose shortcuts* still works too) — and bumps nothing else.)
+*Choose shortcuts* still works too). v184–v189 restyle that panel: no header, five equal
+segments divided by faint hairlines, a 32px tinted icon chip over a 10.5px label, a 16px radius and a
+soft shadow — one calm strip instead of five loud tiles.)
 
 ---
 
@@ -362,8 +364,8 @@ string comparison is the date comparison used throughout.
   of more than 10 px, and the `qkHold.fired` flag swallows the click that follows so the held
   shortcut does not also run): a checklist of the `QK_ITEMS` catalogue, five at most, in the order
   ticked. The dashboard shows them inside one panel (`.qk-card`: a five-column `.qk-row` of
-  borderless buttons, each an icon chip in its tone colour over the label, **no title or Edit
-  link** — that is what the hold is for). Each entry carries the action it runs
+  borderless buttons, each a 32px tinted icon chip in its tone colour over a 10.5px label, with a
+  faint hairline between segments, **no title or Edit link** — that is what the hold is for). Each entry carries the action it runs
   (`data-act` / `data-id`) and the tab it needs, so `qkCatalog()` hides entries the person cannot
   reach; tiles therefore always open a screen that already exists. Changing a box saves
   `staff.dash.shortcuts` and redraws the dashboard behind the sheet (`qk-reset` clears it).

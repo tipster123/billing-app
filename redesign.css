@@ -1531,34 +1531,41 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
    DASHBOARD — shortcut tiles and the drag handle in My dashboard
    ------------------------------------------------------------------------- */
 @media screen{
-  /* one panel holds all five shortcuts — the buttons themselves are borderless.
-     Press and hold the panel to choose them, so it carries no title or Edit link. */
+  /* One quiet panel holds the five shortcuts: equal segments split by a hairline, a
+     soft tinted icon over the label. No title — press and hold the panel to choose. */
   .qk-card{
-    margin-top:14px;padding:6px;
-    background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    margin-top:14px;padding:5px;
+    background:var(--surface);
+    border:1px solid var(--line);border-radius:16px;
+    box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 20px -16px rgba(15,23,42,.22);
     -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
   }
-  .qk-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  html[data-theme="dark"] .qk-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+  .qk-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
   .qk{
-    display:flex;flex-direction:column;align-items:center;gap:7px;
-    padding:8px 2px 10px;min-width:0;
-    border:0;background:transparent;border-radius:11px;
+    position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;
+    padding:14px 4px;min-width:0;
+    border:0;background:transparent;border-radius:12px;
     color:var(--text);font:inherit;cursor:pointer;
-    transition:background .12s ease,transform .12s ease;
+    transition:background .15s ease,transform .12s ease;
+  }
+  .qk + .qk::before{
+    content:"";position:absolute;left:0;top:0;bottom:0;width:1px;
+    background:var(--line);opacity:.45;
   }
   .qk:hover{background:var(--surface-2)}
-  .qk:active{transform:scale(.96)}
+  .qk:active{transform:scale(.97)}
   .qk-ic{
-    width:34px;height:34px;flex:0 0 auto;border-radius:11px;
+    width:32px;height:32px;flex:0 0 auto;border-radius:10px;
     display:grid;place-items:center;
   }
   .qk-ic svg{
-    width:19px;height:19px;fill:none;stroke:currentColor;
-    stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+    width:17px;height:17px;fill:none;stroke:currentColor;
+    stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
   }
   .qk-t{
-    width:100%;height:2.4em;overflow:hidden;padding:0 1px;
-    font-size:10.5px;font-weight:600;line-height:1.2;text-align:center;
+    width:100%;height:2.3em;overflow:hidden;padding:0 1px;
+    font-size:10.5px;font-weight:600;letter-spacing:.1px;line-height:1.15;text-align:center;
     color:var(--muted);
   }
   .qk-ic.violet{background:#eef0ff;color:#4338ca}
@@ -1599,16 +1606,16 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 }
 
 @media (min-width:720px){
-  .qk-card{padding:8px}
-  .qk-row{gap:8px}
-  .qk{flex-direction:row;justify-content:center;gap:9px;padding:9px 6px}
-  .qk-t{height:auto;font-size:12px;text-align:left;overflow:visible}
+  .qk-card{padding:6px}
+  .qk{flex-direction:row;justify-content:center;gap:10px;padding:11px 10px}
+  .qk-t{height:auto;font-size:12.5px;letter-spacing:0;text-align:left;overflow:visible}
 }
 
 @media (max-width:360px){
-  .qk-row{gap:2px}
-  .qk{padding:7px 1px 9px}
-  .qk-ic{width:30px;height:30px}
+  .qk{padding:12px 2px;gap:7px}
+  .qk-ic{width:29px;height:29px}
+  .qk-ic svg{width:15px;height:15px}
+  .qk-t{font-size:9.5px}
 }
 
 /* ---------------------------------------------------------------------------
