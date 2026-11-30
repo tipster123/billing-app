@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v189';
+  var APP_VERSION = 'v192';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1960,7 +1960,9 @@
     { id: 'reports', label: 'Reports', icon: 'chart', perm: 'reports', title: 'Reports' },
     { id: 'staff', label: 'Staff & access', icon: 'staff', perm: 'staff', title: 'Staff & access' },
     { id: 'bin', label: 'Bin', icon: 'bin', perm: 'settings', title: 'Bin' },
-    { id: 'settings', label: 'Settings', icon: 'gear', perm: 'settings', title: 'Settings' }
+    { id: 'settings', label: 'Settings', icon: 'gear', perm: 'settings', title: 'Settings' },
+    /* everyone's own page — open for any signed-in person, no permission needed */
+    { id: 'profile', label: 'My profile', icon: 'staff', perm: 'dashboard', title: 'My profile' }
   ];
 
   function tabDef(id) { return TABS.filter(function (t) { return t.id === id; })[0] || TABS[0]; }
@@ -2009,6 +2011,7 @@
   }
 
   function tabAllowed(id) {
+    if (id === 'profile') return !!S.currentStaff();
     if (id === 'purchases') return !!(can('purchases') || canSubmitPurchase());
     if (id === 'damage') return !!(can('damage') || can('damage.entry') || can('damage.settle') || can('damage.delete'));
     var d = tabDef(id);
@@ -2463,6 +2466,7 @@
       else if (ui.tab === 'expenses') v.innerHTML = viewExpenses();
       else if (ui.tab === 'reports') v.innerHTML = viewReports();
       else if (ui.tab === 'staff') v.innerHTML = viewStaff();
+      else if (ui.tab === 'profile') v.innerHTML = viewProfile();
       else if (ui.tab === 'bin') v.innerHTML = viewBin();
       else v.innerHTML = viewSettings();
     } catch (e) {
@@ -8543,6 +8547,98 @@
       <div class="note" style="margin-top:14px">Owners always have full access. Managers and cashiers only get what is ticked in their permissions.</div>`;
   }
 
+  /* ------------------------------------------------------------- my profile */
+  /* Everyone's own page: who they are, this month's sales against their target,
+     their own staff ledger and their login password. Nothing here needs a
+     permission beyond being signed in. */
+  function viewProfile() {
+    var me = S.currentStaff();
+    if (!me) return '';
+    var tg = Number(me.target) || 0;
+    var sold = staffSales(me.id);
+    var pct = tg > 0 ? Math.min(100, Math.round(sold / tg * 100)) : 0;
+    var rem = tg > 0 ? Math.max(0, tg - sold) : 0;
+    var monthStart = S.monthStart();
+    var monthBills = db.invoices.filter(function (i) {
+      return i.staffId === me.id && i.date >= monthStart && i.date <= today();
+    }).length;
+    var entries = staffEntries(me.id).sort(function (a, b) {
+      return String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0);
+    });
+    var bal = sumSigned('staff', entries);
+    var rows = entries.slice(0, 10).map(function (e) {
+      var amt = signed('staff', e);
+      /* a sale carries its own total in info and moves no money on the ledger */
+      var shown = Math.abs(amt) > 0.009
+        ? (amt < -0.009 ? '−' : '+') + money(Math.abs(amt))
+        : money(Number(e.info) || 0);
+      return '<div class="rrow"><div class="grow">' +
+          '<div class="title">' + esc(e.label) + '</div>' +
+          '<div class="sub">' + esc(fmtDate(e.date)) + ' · ' + esc(kindName(e.kind)) + '</div></div>' +
+        '<div class="amt' + (amt < -0.009 ? ' bad' : '') + '">' + shown + '</div></div>';
+    }).join('');
+    var perms = (S.isOwner() ? S.ALL_PERMS.slice() : (me.perms || []).slice());
+    var permText = perms.length
+      ? perms.map(function (k) { return esc(S.PERM_LABELS[k] || k); }).join(', ')
+      : 'None';
+    var initials = String(me.name || '?').trim().split(/\s+/).slice(0, 2)
+      .map(function (w) { return w.charAt(0); }).join('').toUpperCase();
+    var joined = me.created ? fmtDate(new Date(me.created).toISOString().slice(0, 10)) : '—';
+
+    return `<div class="prof-page">
+      <div class="page-head"><div><h2>My profile</h2>
+        <div class="sub">Your details, target, ledger and password.</div></div></div>
+
+      <div class="prof-card">
+        <div class="prof-av">${esc(initials)}</div>
+        <div class="grow"><b class="prof-name">${esc(me.name)}</b>
+          <div class="sub">@${esc(me.username)} · ${esc(S.ROLE_LABEL[me.role] || me.role)}</div></div>
+        ${me.active !== false ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}
+      </div>
+
+      <div class="kpi-grid" style="margin-top:12px">
+        <div class="kpi"><div class="k">Sales this month</div><div class="v">${money(sold)}</div>
+          <div class="sub">${monthBills} bill${monthBills === 1 ? '' : 's'}</div></div>
+        <div class="kpi"><div class="k">My target</div><div class="v">${tg > 0 ? money(tg) : '—'}</div>
+          <div class="sub">${tg > 0 ? pct + '% done · ' + money(rem) + ' left' : 'The owner has not set one'}</div></div>
+        <div class="kpi"><div class="k">Ledger</div><div class="v">${money(Math.abs(bal))}</div>
+          <div class="sub">${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</div></div>
+      </div>
+
+      ${tg > 0 ? `<div class="card" style="margin-top:12px"><div class="sub" style="margin-bottom:6px">Target · ${money(sold)} of ${money(tg)} (${pct}%)</div><div class="bar"><span style="width:${pct}%"></span></div></div>` : ''}
+
+      <div class="section-title">My ledger</div>
+      <div class="card">
+        ${entries.length
+          ? `<div class="row-list">${rows}</div>` + (entries.length > 10 ? `<div class="sub" style="margin-top:8px">Showing the last 10 of ${entries.length} entries.</div>` : '')
+          : '<div class="empty"><b>Nothing on your ledger yet</b>Salary, advances and deductions show up here.</div>'}
+      </div>
+
+      <div class="section-title">My details</div>
+      <div class="card"><div class="prof-rows">
+        <div class="prof-row"><span>User ID</span><b>@${esc(me.username)}</b></div>
+        <div class="prof-row"><span>Role</span><b>${esc(S.ROLE_LABEL[me.role] || me.role)}</b></div>
+        <div class="prof-row"><span>Branches</span><b>${esc(staffBranchesLabel(me))}</b></div>
+        <div class="prof-row"><span>Joined</span><b>${esc(joined)}</b></div>
+        <div class="prof-row"><span>Access</span><b>${permText}</b></div>
+      </div>
+      <div class="note" style="margin-top:10px">Only an owner can change your name, role, branches or access.</div></div>
+
+      <div class="section-title">Change my password</div>
+      <div class="card"><form data-form="profile-password">
+        <div class="field"><label>Current password</label>
+          <input class="inp" type="password" name="current" required autocomplete="current-password"></div>
+        <div class="grid2" style="margin-top:10px">
+          <div class="field"><label>New password</label>
+            <input class="inp" type="password" name="pass1" required minlength="4" autocomplete="new-password" placeholder="At least 4 characters"></div>
+          <div class="field"><label>New password again</label>
+            <input class="inp" type="password" name="pass2" required minlength="4" autocomplete="new-password"></div>
+        </div>
+        <div class="row-actions" style="margin-top:12px"><button class="btn primary" type="submit">Change password</button></div>
+      </form></div>
+    </div>`;
+  }
+
   /* ----------------------------------------------------------------- settings */
   function viewSettings() {
     var s = db.settings;
@@ -8846,6 +8942,11 @@
 
   }
 
+  /* ----------------------------------------------------------- logo crop */
+  /* The picked picture opens in a square cropper: drag to move, slide to zoom,
+     and only that square is stored (512×512 PNG) so a bill never gets a
+     stretched or half-empty logo. */
+  var lc = null;
   function handleLogoUpload(file) {
     if (!S.isOwner()) return toast('Only the owner can change settings');
     if (!file) return;
@@ -8853,29 +8954,125 @@
     var reader = new FileReader();
     reader.onload = function () {
       var img = new Image();
-      img.onload = function () {
-        var max = 260;
-        var scale = Math.min(1, max / Math.max(img.width || max, img.height || max));
-        var w = Math.max(1, Math.round((img.width || max) * scale));
-        var h = Math.max(1, Math.round((img.height || max) * scale));
-        var cv = document.createElement('canvas');
-        cv.width = w; cv.height = h;
-        try {
-          cv.getContext('2d').drawImage(img, 0, 0, w, h);
-          db.settings.logo = cv.toDataURL('image/png');
-        } catch (e) {
-          db.settings.logo = String(reader.result || '');
-        }
-        save(); render(); toast('Logo saved');
-      };
-      img.onerror = function () {
-        db.settings.logo = String(reader.result || '');
-        save(); render(); toast('Logo saved');
-      };
+      img.onload = function () { logoCropOpen(img); };
+      img.onerror = function () { toast('Could not read that image'); };
       img.src = String(reader.result || '');
     };
     reader.onerror = function () { toast('Could not read that image'); };
     reader.readAsDataURL(file);
+  }
+  function logoCropOpen(img) {
+    var wide = window.innerWidth || 390, tall = window.innerHeight || 700;
+    var box = Math.round(Math.min(280, wide * 0.66, tall * 0.46));
+    box = Math.max(170, box);
+    var iw = img.naturalWidth || img.width || box;
+    var ih = img.naturalHeight || img.height || box;
+    lc = { img: img, box: box, base: Math.max(box / iw, box / ih), zoom: 1, x: 0, y: 0 };
+    logoCropReset();
+    openModal('Crop logo',
+      '<div class="lc-wrap">' +
+        '<div class="lc-box" id="lcBox" style="width:' + box + 'px;height:' + box + 'px">' +
+          '<img class="lc-img" id="lcImg" alt="" src="' + esc(img.src) + '">' +
+          '<span class="lc-grid"></span>' +
+        '</div>' +
+        '<input class="lc-zoom" id="lcZoom" type="range" min="1" max="3" step="0.01" value="1" aria-label="Zoom">' +
+        '<div class="dpref-hint">Drag the picture to move it, slide to zoom. Only the square is used on bills.</div>' +
+        '<div class="row-actions" style="margin-top:2px">' +
+          '<button class="btn" type="button" data-act="lc-reset">Reset</button>' +
+          '<button class="btn primary" type="button" data-act="lc-apply">Use this crop</button>' +
+        '</div>' +
+      '</div>');
+    logoCropWire();
+  }
+  function logoCropWire() {
+    var boxEl = $('#lcBox'), imgEl = $('#lcImg'), zoomEl = $('#lcZoom');
+    if (!lc || !boxEl || !imgEl) return;
+    lc.boxEl = boxEl; lc.imgEl = imgEl;
+    /* a narrow phone can shrink the square below the size we asked for */
+    var rect = boxEl.getBoundingClientRect();
+    if (rect && rect.width > 4 && Math.abs(rect.width - lc.box) > 2) {
+      var was = lc.box;
+      lc.box = Math.round(rect.width);
+      lc.x = lc.x / was * lc.box;
+      lc.y = lc.y / was * lc.box;
+      lc.base = lc.base * lc.box / was;
+    }
+    logoCropClamp(); logoCropPaint();
+    var drag = null;
+    boxEl.addEventListener('pointerdown', function (e) {
+      if (!lc) return;
+      e.preventDefault();
+      drag = { x: e.clientX, y: e.clientY, ox: lc.x, oy: lc.y };
+      try { boxEl.setPointerCapture(e.pointerId); } catch (err) {}
+      boxEl.classList.add('dragging');
+    });
+    boxEl.addEventListener('pointermove', function (e) {
+      if (!drag || !lc) return;
+      lc.x = drag.ox + (e.clientX - drag.x);
+      lc.y = drag.oy + (e.clientY - drag.y);
+      logoCropClamp(); logoCropPaint();
+    });
+    var stop = function () { drag = null; boxEl.classList.remove('dragging'); };
+    boxEl.addEventListener('pointerup', stop);
+    boxEl.addEventListener('pointercancel', stop);
+    if (zoomEl) zoomEl.addEventListener('input', function () {
+      if (!lc) return;
+      var z = Math.max(1, Math.min(3, Number(zoomEl.value) || 1));
+      var k0 = lc.base * lc.zoom;
+      var cx = (lc.box / 2 - lc.x) / k0, cy = (lc.box / 2 - lc.y) / k0;
+      lc.zoom = z;
+      var k1 = lc.base * lc.zoom;
+      lc.x = lc.box / 2 - cx * k1;
+      lc.y = lc.box / 2 - cy * k1;
+      logoCropClamp(); logoCropPaint();
+    });
+  }
+  function logoCropReset() {
+    if (!lc) return;
+    var iw = lc.img.naturalWidth || lc.img.width || lc.box;
+    var ih = lc.img.naturalHeight || lc.img.height || lc.box;
+    lc.zoom = 1;
+    lc.x = (lc.box - iw * lc.base) / 2;
+    lc.y = (lc.box - ih * lc.base) / 2;
+    var z = $('#lcZoom'); if (z) z.value = '1';
+    logoCropClamp(); logoCropPaint();
+  }
+  function logoCropClamp() {
+    if (!lc) return;
+    var k = lc.base * lc.zoom;
+    var w = (lc.img.naturalWidth || lc.img.width || lc.box) * k;
+    var h = (lc.img.naturalHeight || lc.img.height || lc.box) * k;
+    lc.x = Math.min(0, Math.max(lc.box - w, lc.x));
+    lc.y = Math.min(0, Math.max(lc.box - h, lc.y));
+  }
+  function logoCropPaint() {
+    if (!lc || !lc.imgEl) return;
+    var k = lc.base * lc.zoom;
+    var w = (lc.img.naturalWidth || lc.img.width || lc.box) * k;
+    var h = (lc.img.naturalHeight || lc.img.height || lc.box) * k;
+    lc.imgEl.style.width = w + 'px';
+    lc.imgEl.style.height = h + 'px';
+    lc.imgEl.style.left = lc.x + 'px';
+    lc.imgEl.style.top = lc.y + 'px';
+  }
+  function logoCropApply() {
+    if (!lc) return closeModal();
+    var k = lc.base * lc.zoom;
+    var iw = lc.img.naturalWidth || lc.img.width || lc.box;
+    var ih = lc.img.naturalHeight || lc.img.height || lc.box;
+    var out = 512;
+    var cv = document.createElement('canvas');
+    cv.width = out; cv.height = out;
+    var ok = false;
+    try {
+      var ctx = cv.getContext('2d');
+      ctx.drawImage(lc.img, -lc.x / k, -lc.y / k, lc.box / k, lc.box / k, 0, 0, out, out);
+      ok = true;
+    } catch (e) { ok = false; }
+    if (!ok) return toast('Could not crop that image');
+    db.settings.logo = cv.toDataURL('image/png');
+    lc = null;
+    save(); closeModal(); render(); toast('Logo saved');
   }
 
   function settingsDrafts() {
@@ -10957,6 +11154,8 @@
       try { fn(); } catch (e) { return toast('Could not undo that'); }
       save(); render(); return toast(label);
     }
+    if (action === 'lc-apply') return logoCropApply();
+    if (action === 'lc-reset') return logoCropReset();
     if (action === 'tab') return go(id);
     if (action === 'new-bill') { newBill(); return go('bill'); }
     if (action === 'new-estimate') { newBill({ kind: 'estimate' }); return go('bill'); }
@@ -12536,6 +12735,7 @@
       return S.setPassword(targetStaff, pass).then(afterSave).catch(function (err) {
         toast(String((err && err.message) || 'Could not save the password'));
       });
+    }
 
     if (kind === 'force-password') {
       var me = S.currentStaff();
@@ -12552,6 +12752,31 @@
         toast(String((err && err.message) || 'Could not save the password'));
       });
     }
+
+    /* My profile → Change my password. The current password must be right, so a
+       forgotten phone left open cannot be given a new code. */
+    if (kind === 'profile-password') {
+      var meP = S.currentStaff();
+      if (!meP) return toast('Sign in again');
+      var cur = String(data.current || '');
+      var n1 = String(data.pass1 || '');
+      var n2 = String(data.pass2 || '');
+      if (!cur) return toast('Enter your current password');
+      if (n1.length < 4) return toast('Use at least 4 characters');
+      if (n1 !== n2) return toast('The two new passwords do not match');
+      if (n1 === '1234') return toast('1234 is the factory code — pick something else');
+      if (n1 === cur) return toast('Choose a password you have not used here');
+      return S.verifyPassword(cur, meP).then(function (ok) {
+        if (!ok) { toast('That current password is not right'); return; }
+        return S.setPassword(meP, n1).then(function () {
+          meP.passWeak = false;
+          logActivity('Changed their own password', 'staff');
+          save(); render();
+          toast('Password changed');
+        });
+      }).catch(function (err) {
+        toast(String((err && err.message) || 'Could not save the password'));
+      });
     }
 
     if (kind === 'branch') {

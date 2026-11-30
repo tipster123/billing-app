@@ -14,7 +14,13 @@ five borderless buttons inside) instead of five separate tiles; v183 drops the p
 *Edit* link — **press and hold** the panel to choose the five shortcuts (Settings → My dashboard →
 *Choose shortcuts* still works too). v184–v189 restyle that panel: no header, five equal
 segments divided by faint hairlines, a 32px tinted icon chip over a 10.5px label, a 16px radius and a
-soft shadow — one calm strip instead of five loud tiles.)
+soft shadow — one calm strip instead of five loud tiles. v190 adds **My profile** (`viewProfile`) — a
+page every signed-in person gets, from the sidebar, the who-chip or `data-act="tab" data-id="profile"`,
+with no permission required: their details, this month's sales against their target, their own staff
+ledger and **Change my password** (`profile-password`, current password verified) — and gives the
+business-logo upload a **square cropper** (drag to pan, slide to zoom, saved as a 512×512 PNG); it
+also fixes the forced first-login password change, whose submit handler had been left nested inside
+the staff branch and never ran.)
 
 ---
 
@@ -144,6 +150,7 @@ ever a `TABS` id. The sidebar (`#nav`), the phone bottom bar (`#bnav`) and the p
 | `staff` | Staff & access | `staff` | `viewStaff` ~6378 | People list (name, role, branches, bills, target %), add/edit staff, enable/disable, delete, per-staff ledger, `viewStaffDetail` ~6426 with the permission checklist (`PERM_GROUPS`). |
 | `bin` | Bin | `settings` | `viewBin` ~244 | Soft-deleted bills, items, parties, expenses and more for 7 days (`TRASH_DAYS`), with restore and "empty bin". |
 | `settings` | Settings | `settings` | `viewSettings` ~6469 | Four sub-tabs — **Company**, **Invoice / billing**, **Activity**, **Cloud** — see §6. |
+| `profile` | My profile | none (any signed-in person) | `viewProfile` | The signed-in person's own page: card with initials, name, `@user ID`, role and an Active badge; KPI cards for **sales this month** (with bill count), **my target** (% done and amount left) and **my ledger** balance; target progress bar; the last 10 entries of their own staff ledger (`staffEntries` + `signed`), read-only details (user ID, role, branches, joined date, access list) and **Change my password** (`data-form="profile-password"`: current + new ×2, checked with `S.verifyPassword`, then `S.setPassword`). `tabAllowed('profile')` always returns true, so it needs no permission entry. |
 
 ### 4.1 Physical stock count (v163, v164 review flow)
 
@@ -342,7 +349,11 @@ string comparison is the date comparison used throughout.
 ## 7. Settings sub-tabs (`viewSettings` ~6469, `ui.settingsTab`)
 
 ### Company
-- Business logo (upload as data URL `data-change="logo-upload"`, remove).
+- Business logo (upload as data URL `data-change="logo-upload"`, remove). The upload opens a
+  **square cropper** (`logoCropOpen`): the picture sits in a square frame with a rule-of-thirds
+  grid, drag to pan and the slider to zoom (`logoCropClamp` keeps it covering the frame), then
+  **Use this crop** draws the visible square into a 512×512 canvas and stores that PNG. The stored
+  logo is therefore always square and never stretched.
 - Appearance: light/dark mode and accent colour.
 - **My dashboard**: per-staff switches for every dashboard section (summary card, trend chart,
   shortcuts, EOD, targets, needs attention, complaints, collect, recent bills, low stock) and for
@@ -601,6 +612,8 @@ rtPersist/rtQueueRender/rtFlush/rtResyncSoon/rtResync`).
 | Add a form/modal | `data-form="kind"` + a branch in `submit()` (~10158); open with `openModal` |
 | Add a permission | `ALL_PERMS`, `PERM_LABELS`, `PERM_GROUPS`, `ROLE_PERMS` in store.js (~39) |
 | Change the stock count sheet | `viewStockCount`/`scSend`/`scReqModal`, `sc-*` and `sc-req-*` actions in `act()`, and the `.sc-*` block in `redesign.css` |
+| Change the profile page, or what a person can change about themselves | `viewProfile` + `data-form="profile-password"` in `submit()` in app.js, the `profile` row in `TABS` (`tabAllowed` allows it for everyone), `.prof-*` in `redesign.css` |
+| Change the logo cropper | `handleLogoUpload` → `logoCropOpen`/`logoCropWire`/`logoCropApply`, `.lc-*` in `redesign.css` |
 | Add or change a dashboard shortcut | `QK_ITEMS` (+ `QK_ICONS`, its `tone`, `tab` and `need`) and the `.qk-*` block in `redesign.css` (`.qk-card` panel, opened for editing by a long press → `.qk-row` grid → `.qk` buttons); defaults are `QK_DEFAULT` |
 | Change the dashboard section order | `DASH_ORDER` / `dashOrder()` in app.js; each person’s own drag order is `staff.dash.order` |
 | Add a database collection | `defaults()` + `normalize()` in store.js, a `view` that reads it, and `CLOUD_TABLES` + SQL if it must sync |

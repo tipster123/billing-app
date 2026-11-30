@@ -1619,6 +1619,48 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 }
 
 /* ---------------------------------------------------------------------------
+   MY PROFILE — the signed-in person's own page
+   ------------------------------------------------------------------------- */
+.prof-card{display:flex;align-items:center;gap:12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.prof-av{
+  width:52px;height:52px;flex:0 0 auto;border-radius:50%;
+  display:grid;place-items:center;
+  background:var(--brand-soft);color:var(--brand-ink);
+  box-shadow:inset 0 0 0 1px var(--line);
+  font-size:18px;font-weight:700;letter-spacing:.3px;
+}
+.prof-name{display:block;font-size:16px;font-weight:650;color:var(--text)}
+.prof-rows{display:grid}
+.prof-row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.prof-row:last-child{border-bottom:0}
+.prof-row span{color:var(--muted);flex:0 0 auto}
+.prof-row b{font-weight:600;color:var(--text);text-align:right;min-width:0;word-break:break-word}
+#whoChip{cursor:pointer}
+
+/* ---------------------------------------------------------------------------
+   LOGO CROPPER — Settings → Business logo
+   ------------------------------------------------------------------------- */
+.lc-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+.lc-box{
+  position:relative;overflow:hidden;max-width:100%;
+  border-radius:14px;background:#0c1220;
+  touch-action:none;cursor:grab;
+}
+.lc-box.dragging{cursor:grabbing}
+.lc-img{
+  position:absolute;left:0;top:0;max-width:none;pointer-events:none;
+  user-select:none;-webkit-user-select:none;-webkit-user-drag:none;
+}
+.lc-grid{
+  position:absolute;inset:0;pointer-events:none;border-radius:14px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.4);
+  background-image:
+    linear-gradient(to right,transparent calc(33.33% - .5px),rgba(255,255,255,.3) calc(33.33% - .5px),rgba(255,255,255,.3) calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),rgba(255,255,255,.3) calc(66.66% - .5px),rgba(255,255,255,.3) calc(66.66% + .5px),transparent calc(66.66% + .5px)),
+    linear-gradient(to bottom,transparent calc(33.33% - .5px),rgba(255,255,255,.3) calc(33.33% - .5px),rgba(255,255,255,.3) calc(33.33% + .5px),transparent calc(33.33% + .5px),transparent calc(66.66% - .5px),rgba(255,255,255,.3) calc(66.66% - .5px),rgba(255,255,255,.3) calc(66.66% + .5px),transparent calc(66.66% + .5px));
+}
+.lc-zoom{width:280px;max-width:82%;accent-color:var(--brand)}
+
+/* ---------------------------------------------------------------------------
    REPORTS — compact layout
    ------------------------------------------------------------------------- */
 @media screen{
