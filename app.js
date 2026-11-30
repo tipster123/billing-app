@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v179';
+  var APP_VERSION = 'v180';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -110,6 +110,7 @@
     costMapCache = null;
     if (S.save()) {
       cloudSchedule();
+      syncWaitSoon();
       if (snapDayDone !== today() && captureDailySnapshot()) snapDayDone = today();
     }
   }
@@ -848,6 +849,7 @@
         : !cloudReady()
           ? 'Offline — cloud sync is not set up on this device, so it works on its own.'
           : 'Offline — live updates are not connected. Changes made here still save and upload normally.';
+    syncWaitSoon();
   }
 
   /* a real request: HEAD is not handled by the service worker, so this can
@@ -875,6 +877,54 @@
     try {
       return cloudPlan().reduce(function (n, p) { return n + p.changed.length + p.removed.length; }, 0);
     } catch (e) { return 0; }
+  }
+
+  /* ------------------------------------------- "N bills waiting to upload"
+     The Live/Offline word only says whether the *other* devices reach this
+     one; it says nothing about whether the bill just typed here has left the
+     phone. A bill is written to localStorage first and reaches Supabase a
+     moment later, so for that moment staff need to see it is still waiting
+     (this is exactly the window in which a bill used to look lost).
+     The count is the same cloudPlan() diff the upload uses: every record not
+     yet in the cloud, with bills named first because that is what the shop
+     asks about. Empty means nothing is pending, so the pill disappears. */
+  var syncWaitTimer = null;
+
+  function cloudWaiting() {
+    var out = { total: 0, bills: 0 };
+    if (!cloudReady()) return out;
+    try {
+      cloudPlan().forEach(function (p) {
+        out.total += p.changed.length + p.removed.length;
+        if (p.t.table === 'invoices') out.bills += p.changed.length;
+      });
+    } catch (e) {}
+    return out;
+  }
+
+  function syncWaitPaint() {
+    var el = document.querySelector('#syncWait');
+    if (!el) return;
+    var n = el.querySelector('#syncWaitN'), t = el.querySelector('#syncWaitT');
+    var w = cloudWaiting();
+    var num = 0, words = '';
+    if (w.bills > 0) { num = w.bills; words = w.bills === 1 ? ' bill waiting' : ' bills waiting'; }
+    else if (w.total > 0) { num = w.total; words = w.total === 1 ? ' change waiting' : ' changes waiting'; }
+    if (!num) {
+      el.hidden = true;
+      el.setAttribute('aria-label', 'Everything is uploaded');
+      return;
+    }
+    if (n) n.textContent = String(num);
+    if (t) t.textContent = words;
+    el.hidden = false;
+    el.setAttribute('aria-label', num + words + ' to upload — tap to send now');
+  }
+
+  /* hashing the whole database is not free: one pass per burst of saves */
+  function syncWaitSoon() {
+    if (syncWaitTimer) return;
+    syncWaitTimer = setTimeout(function () { syncWaitTimer = null; syncWaitPaint(); }, 400);
   }
 
   function netApply(ok, opts) {
@@ -1036,10 +1086,20 @@
   }
   function cloudSettingRow() {
     var s = db.settings;
+    /* syncedAt/lastError are this device's sync bookkeeping, not settings. Sent
+       inside the row they made the settings row differ from the copy that was
+       just uploaded, so the app believed one record was always pending and
+       re-uploaded it (and toasted about it) after every sync. */
+    var cloud = {};
+    Object.keys(s.cloud || {}).forEach(function (k) {
+      if (k !== 'syncedAt' && k !== 'lastError') cloud[k] = s.cloud[k];
+    });
+    var settings = {};
+    Object.keys(s).forEach(function (k) { settings[k] = k === 'cloud' ? cloud : s[k]; });
     return {
       id: 'main', business: s.business || '', gstin: s.gstin || '', prefix: s.prefix || '',
       tax_rate: Number(s.taxRate) || 0, currency: s.currency || '',
-      data: { settings: s, counters: { counter: db.counter, tcounter: db.tcounter, pcounter: db.pcounter, rcounter: db.rcounter, ecounter: db.ecounter, ccomp: db.ccomp } }
+      data: { settings: settings, counters: { counter: db.counter, tcounter: db.tcounter, pcounter: db.pcounter, rcounter: db.rcounter, ecounter: db.ecounter, ccomp: db.ccomp } }
     };
   }
   function cloudAllTables() {
@@ -1247,6 +1307,8 @@
       return false;
     }).then(function (r) {
       cloudBusy = false;
+      /* the header pill follows what really left the device */
+      syncWaitPaint();
       /* a save that arrived while this upload was running goes out now */
       if (cloudWait) {
         cloudWait = false;
