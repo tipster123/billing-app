@@ -1535,40 +1535,39 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
      tinted icon tile with a short label underneath, centred in an equal fifth of the
      row with the same padding around it. No title — press and hold the card to choose. */
   .qk-card{
-    margin-top:14px;padding:14px 10px 12px;
+    margin-top:14px;padding:10px 8px 8px;
     background:var(--surface);
-    border:1px solid var(--line);border-radius:18px;
+    border:1px solid var(--line);border-radius:16px;
     box-shadow:var(--shadow-xs);
     -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
   }
   html[data-theme="dark"] .qk-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
-  .qk-row{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scroll-snap-type:x mandatory;padding-bottom:2px}
-  .qk-row::-webkit-scrollbar{height:6px}
-  .qk-row::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+  .qk-row{display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scroll-snap-type:x mandatory;scrollbar-width:none;-ms-overflow-style:none}
+  .qk-row::-webkit-scrollbar{display:none}
   .qk{scroll-snap-align:start}
   .qk{
-    display:flex;flex-direction:column;align-items:center;gap:9px;
-    flex:0 0 auto;width:72px;min-width:0;padding:6px 2px 4px;
-    border:0;background:transparent;border-radius:14px;
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+    flex:0 0 auto;width:62px;min-width:0;padding:4px 2px 2px;
+    border:0;background:transparent;border-radius:12px;
     color:var(--text);font:inherit;cursor:pointer;
     -webkit-tap-highlight-color:transparent;
   }
   .qk:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
   .qk-ic{
-    width:44px;height:44px;flex:0 0 auto;border-radius:14px;
+    width:38px;height:38px;flex:0 0 auto;border-radius:12px;
     display:grid;place-items:center;
     box-shadow:inset 0 0 0 1px rgba(15,23,42,.045);
     transition:transform var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease);
   }
   html[data-theme="dark"] .qk-ic{box-shadow:inset 0 0 0 1px rgba(255,255,255,.055)}
   .qk-ic svg{
-    width:20px;height:20px;fill:none;stroke:currentColor;
+    width:18px;height:18px;fill:none;stroke:currentColor;
     stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;
   }
   .qk-t{
     display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
     width:100%;min-height:2.5em;overflow:hidden;padding:0 1px;
-    font-size:11px;font-weight:600;letter-spacing:.01em;line-height:1.25;text-align:center;
+    font-size:10px;font-weight:600;letter-spacing:.01em;line-height:1.2;text-align:center;
     color:var(--muted);
     transition:color var(--dur-fast) var(--ease);
   }
@@ -1616,14 +1615,13 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 }
 
 @media (min-width:720px){
-  /* same five equal columns, just roomier — the icons stay in one clean line */
-  .qk-card{padding:16px 12px 14px}
-  .qk-row{gap:8px}
-  .qk{padding:8px 6px 6px;border-radius:14px;transition:background var(--dur-fast) var(--ease)}
+  .qk-card{padding:12px 10px 10px}
+  .qk-row{gap:4px}
+  .qk{padding:6px 4px 4px;border-radius:12px;transition:background var(--dur-fast) var(--ease)}
   .qk:hover{background:var(--surface-2)}
-  .qk-ic{width:40px;height:40px;border-radius:13px}
+  .qk-ic{width:40px;height:40px;border-radius:12px}
   .qk-ic svg{width:19px;height:19px}
-  .qk-t{font-size:12px}
+  .qk-t{font-size:10.5px}
 }
 
 @media (max-width:360px){
