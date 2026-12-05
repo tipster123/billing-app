@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v195';
+  var APP_VERSION = 'v196';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2708,7 +2708,7 @@
   /* ---------------------------------------------------- dashboard shortcuts */
   /* Five app-launcher tiles. Every tile points at an action the app already has,
      so a shortcut can never open a screen the person is not allowed to see. */
-  var QK_MAX = 5;
+  var QK_MAX = 20;
   var QK_DEFAULT = ['bill', 'purchase', 'expense', 'invoices', 'items'];
   var QK_ICONS = {
     receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>',

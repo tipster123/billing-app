@@ -1542,10 +1542,13 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
     -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
   }
   html[data-theme="dark"] .qk-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
-  .qk-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .qk-row{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scroll-snap-type:x mandatory;padding-bottom:2px}
+  .qk-row::-webkit-scrollbar{height:6px}
+  .qk-row::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+  .qk{scroll-snap-align:start}
   .qk{
     display:flex;flex-direction:column;align-items:center;gap:9px;
-    min-width:0;padding:6px 2px 4px;
+    flex:0 0 auto;width:72px;min-width:0;padding:6px 2px 4px;
     border:0;background:transparent;border-radius:14px;
     color:var(--text);font:inherit;cursor:pointer;
     -webkit-tap-highlight-color:transparent;
