@@ -1645,31 +1645,31 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 /* ---------------------------------------------------------------------------
    MY PROFILE — header, numbers and tabs (v194)
    ------------------------------------------------------------------------- */
-.prof-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow-xs);overflow:hidden}
+.prof-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-xs);overflow:hidden}
 .prof-hero{
-  display:flex;align-items:center;gap:14px;padding:18px 18px 16px;
+  display:flex;align-items:center;gap:12px;padding:14px 14px 12px;
   background:linear-gradient(180deg, color-mix(in srgb,var(--brand-soft) 45%, var(--surface)), var(--surface));
   border-bottom:1px solid var(--line-soft);
 }
 .prof-hero-main{flex:1 1 auto;min-width:0}
 .prof-av{
-  width:52px;height:52px;flex:0 0 auto;border-radius:16px;
+  width:44px;height:44px;flex:0 0 auto;border-radius:14px;
   display:grid;place-items:center;
   background:color-mix(in srgb,var(--brand) 12%, var(--surface));
   color:var(--brand-ink);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 18%, var(--line));
-  font-size:17px;font-weight:700;letter-spacing:.2px;
+  font-size:15px;font-weight:700;letter-spacing:.2px;
 }
-.prof-name{display:block;font-size:17px;font-weight:700;letter-spacing:-.015em;line-height:1.25;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.prof-meta{display:block;margin-top:3px;font-size:12px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof-name{display:block;font-size:15.5px;font-weight:700;letter-spacing:-.015em;line-height:1.25;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof-meta{display:block;margin-top:2px;font-size:11.5px;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .prof-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0;background:var(--surface)}
-.prof-stat{min-width:0;padding:14px 16px;border:0;border-right:1px solid var(--line-soft);border-radius:0;background:transparent}
+.prof-stat{min-width:0;padding:10px 12px;border:0;border-right:1px solid var(--line-soft);border-radius:0;background:transparent}
 .prof-stat:last-child{border-right:0}
-.prof-stat span{display:flex;align-items:center;gap:7px;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.prof-stat span::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--muted-2);flex:0 0 auto}
-.prof-stat b{display:block;margin-top:6px;font-size:16px;font-weight:700;letter-spacing:-.02em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.prof-stat i{display:block;margin-top:2px;font-style:normal;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prof-stat span{display:flex;align-items:center;gap:6px;font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prof-stat span::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--muted-2);flex:0 0 auto}
+.prof-stat b{display:block;margin-top:4px;font-size:14px;font-weight:700;letter-spacing:-.02em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prof-stat i{display:block;margin-top:1px;font-style:normal;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prof-stat.sale span::before{background:var(--brand)}
 .prof-stat.target span::before{background:#d97706}
 .prof-stat.ledger.pos span::before{background:#10b981}
@@ -1784,20 +1784,20 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 #whoChip{cursor:pointer}
 
 @media (max-width:400px){
-  .prof-hero{padding:13px;gap:11px}
-  .prof-av{width:48px;height:48px;border-radius:15px;font-size:16px}
-  .prof-name{font-size:16px}
+  .prof-hero{padding:12px;gap:10px}
+  .prof-av{width:40px;height:40px;border-radius:12px;font-size:14px}
+  .prof-name{font-size:15px}
   .prof-tabs{gap:0}
   .prof-tabs button{padding:8px 7px 11px;font-size:11.5px}
   .prof-search-btn{width:30px}
-  .prof-stat{padding:12px 10px}
-  .prof-stat span{font-size:8.5px;letter-spacing:.04em}
-  .prof-stat b{font-size:13.5px}
+  .prof-stat{padding:9px 8px}
+  .prof-stat span{font-size:8px;letter-spacing:.04em}
+  .prof-stat b{font-size:13px}
 }
 @media (min-width:720px){
-  .prof-hero{padding:18px}
-  .prof-stat{padding:13px 16px 14px}
-  .prof-stat b{font-size:16px}
+  .prof-hero{padding:16px 18px}
+  .prof-stat{padding:12px 16px}
+  .prof-stat b{font-size:15px}
   .prof-tabs button{font-size:13px;padding:9px 14px 12px}
   /* wide screens have room for both: the field grows beside the tabs instead
      of covering them, so a search can hop to another tab without closing */
