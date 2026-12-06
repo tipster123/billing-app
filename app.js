@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v202';
+  var APP_VERSION = 'v203';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -3434,6 +3434,7 @@
         <div class="row-actions" style="margin-bottom:8px">
           <button class="btn sm primary" data-act="cust-walkin">Walk-in</button>
           <button class="btn sm" data-act="cust-quick-new">+ New customer</button>
+          <button class="btn sm" data-act="repeat-last-bill" title="Clone the last bill">Repeat last</button>
         </div>
         <div class="item-pick" id="custPick">${custPickHTML()}</div>
       </div></div>`;
@@ -3452,6 +3453,7 @@
         </div>
         <div class="bill-topbar-actions">
           ${b.editId ? '' : billKindSeg(b)}
+          ${!b.editId ? '<button class="btn sm" data-act="repeat-last-bill" title="Copy last bill items">Repeat last</button>' : ''}
           <button class="btn sm" data-act="pick-cust" data-id="" aria-label="Change customer">Change</button>
           ${b.editId
             ? '<button class="btn sm" data-act="edit-cancel" title="Go back without changing this bill">← Back</button>'
@@ -3467,6 +3469,7 @@
 
       <div class="sale-from-cart">
         <div class="billed-header"><span class="billed-check">✓</span> Billed Items</div>
+        ${quickBillItemsHTML()}
         <div class="billed-list">
           ${lines ? b.lines.map(function (l, i) { return cartLine(l, i, t); }).join('')
             : '<div class="empty compact"><b>No items added</b>Add items to this sale below.</div>'}
@@ -3546,6 +3549,8 @@
         <div class="row-actions" style="margin-top:8px">
           <button class="btn sm linkish" type="button" data-act="pay-add">+ Add Payment Type</button>
           <button class="btn sm" type="button" data-act="pay-full">Full amount</button>
+          <button class="btn sm" type="button" data-act="pay-cash-full">Cash full</button>
+          <button class="btn sm" type="button" data-act="pay-upi-full">UPI full</button>
         </div>
       </div>`}
 
@@ -3563,6 +3568,27 @@
 
   function countPickText() {
     return (ui.q || '') ? 'Matching items' : 'Search to add';
+  }
+
+  function quickBillItemsHTML() {
+    if (!ui.bill) return '';
+    var isEst = ui.bill.kind === 'estimate';
+    var recs = isEst ? (db.estimates || []) : (db.invoices || []);
+    recs = recs.filter(function (r) { return r.branchId === ui.branch; }).slice().sort(function (a, b) {
+      return String(b.created || b.date || '').localeCompare(String(a.created || a.date || ''));
+    });
+    var seen = {};
+    var ids = [];
+    recs.forEach(function (r) {
+      (r.lines || []).forEach(function (l) {
+        if (l.itemId && !seen[l.itemId] && ids.length < 8) { seen[l.itemId] = true; ids.push(l.itemId); }
+      });
+    });
+    var its = ids.map(itemById).filter(Boolean);
+    if (!its.length) return '';
+    return '<div class="quick-items"><span class="qi-lbl">Quick add</span>' +
+      its.map(function (it) { return '<button type="button" class="qi" data-act="add-item" data-id="' + esc(it.id) + '">' + esc(it.name) + '</button>'; }).join('') +
+      '</div>';
   }
 
   function pickListHTML() {
@@ -11781,6 +11807,48 @@
       ui.bill.payments = [{ method: firstPay.method, amount: billTotals().total }];
       ui.bill.autoPay = true;
       return render();
+    }
+    if (action === 'pay-cash-full') {
+      ui.bill.payments = [{ method: 'Cash', amount: billTotals().total }];
+      ui.bill.autoPay = true;
+      return render();
+    }
+    if (action === 'pay-upi-full') {
+      ui.bill.payments = [{ method: 'UPI', amount: billTotals().total }];
+      ui.bill.autoPay = true;
+      return render();
+    }
+    if (action === 'repeat-last-bill') {
+      var isEst = ui.bill && ui.bill.kind === 'estimate';
+      var recs = isEst ? (db.estimates || []) : (db.invoices || []);
+      recs = recs.filter(function (r) { return r.branchId === ui.branch; }).slice().sort(function (a, b) {
+        return String(b.created || b.date || '').localeCompare(String(a.created || a.date || ''));
+      });
+      var last = recs[0];
+      if (!last) { toast('No previous ' + (isEst ? 'estimate' : 'bill')); return; }
+      newBill({ kind: isEst ? 'estimate' : 'sale' });
+      var nb = ui.bill;
+      nb.customerId = last.customerId || '';
+      nb.customerChosen = !!last.customerId;
+      nb.lines = (last.lines || []).map(function (l) {
+        return { itemId: l.itemId || '', name: l.name, qty: Number(l.qty) || 1, price: Number(l.price) || 0, cost: Number(l.cost) || 0, disc: Number(l.disc) || 0, desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '') };
+      });
+      nb.discount = Number(last.discount) || 0;
+      nb.note = String(last.note || '');
+      nb.internalNote = String(last.internalNote || '');
+      nb.fields = {};
+      (db.settings.billFields || []).forEach(function (f) {
+        var hit = (last.fields || []).filter(function (x) { return x.label === f.label; })[0];
+        nb.fields[f.id] = hit ? hit.value : '';
+      });
+      nb.charges = (db.settings.extraCharges || []).map(function (c) {
+        var hit = (last.charges || []).filter(function (x) { return x.name === c.name; })[0];
+        return { name: c.name, amount: hit ? Number(hit.amount) || Number(c.amount) || 0 : Number(c.amount) || 0, on: !!hit };
+      });
+      ui.custQ = '';
+      render();
+      toast('Repeated last ' + (isEst ? 'estimate' : 'bill'));
+      return;
     }
 
     if (action === 'open-item-sheet') {
