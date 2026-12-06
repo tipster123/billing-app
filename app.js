@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v202';
+  var APP_VERSION = 'v203';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -12961,6 +12961,20 @@
         var ec = findCust(data.id);
         if (ec) Object.keys(c).forEach(function (k) { ec[k] = c[k]; });
       } else {
+        var dup = db.customers.filter(function (x) {
+          var sameName = String(x.name || '').trim().toLowerCase() === cname.toLowerCase();
+          var px = String(x.phone || '').replace(/\D/g, '');
+          var pn = String(c.phone || '').replace(/\D/g, '');
+          var samePhone = px && pn && px === pn && pn.length >= 6;
+          return sameName || samePhone;
+        })[0];
+        if (dup) {
+          ui.pickNewCustomer = false;
+          if (ui.bill) { ui.custQ = cname || dup.name; }
+          else { ui.qCust = cname || dup.name; ui.custOpen = null; }
+          save(); closeModal(); render();
+          return toast('Customer already exists — select from list');
+        }
         c.id = uid();
         db.customers.push(c);
         if (ui.pickNewCustomer && ui.bill) {
