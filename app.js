@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v200';
+  var APP_VERSION = 'v201';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -8561,7 +8561,7 @@
   var PROF_PER = 12;
 
   function profState() {
-    if (!ui.prof) ui.prof = { tab: 'ledger', limit: PROF_PER, q: '', open: false, anim: false };
+    if (!ui.prof) ui.prof = { tab: 'ledger', limit: PROF_PER, q: '', open: false, anim: false, dir: 1, animPane: false };
     if (['ledger', 'sales', 'purchases', 'damage', 'account'].indexOf(ui.prof.tab) < 0) ui.prof.tab = 'ledger';
     if (!(ui.prof.limit > 0)) ui.prof.limit = PROF_PER;
     if (typeof ui.prof.q !== 'string') ui.prof.q = '';
@@ -8809,6 +8809,8 @@
     /* the open animation is one-shot: typing re-renders without replaying it */
     var anim = !!st.anim;
     st.anim = false;
+    var paneAnim = !!st.animPane;
+    st.animPane = false;
     var tg = Number(me.target) || 0;
     var sold = staffSales(me.id);
     var pct = tg > 0 ? Math.min(100, Math.round(sold / tg * 100)) : 0;
@@ -8866,11 +8868,13 @@
         </div>`}
       </div>
 
-      ${st.tab === 'ledger' ? profLedgerTab(entries) : ''}
-      ${st.tab === 'sales' ? profSalesTab(me) : ''}
-      ${st.tab === 'purchases' ? profPurchasesTab() : ''}
-      ${st.tab === 'damage' ? profDamageTab(me) : ''}
-      ${st.tab === 'account' ? profAccountTab(me, tg, sold, pct, rem) : ''}
+      <div class="prof-pane ${paneAnim ? (st.dir > 0 ? 'slide-in' : 'slide-in-rev') : ''}">
+        ${st.tab === 'ledger' ? profLedgerTab(entries) : ''}
+        ${st.tab === 'sales' ? profSalesTab(me) : ''}
+        ${st.tab === 'purchases' ? profPurchasesTab() : ''}
+        ${st.tab === 'damage' ? profDamageTab(me) : ''}
+        ${st.tab === 'account' ? profAccountTab(me, tg, sold, pct, rem) : ''}
+      </div>
     </div>`;
   }
 
@@ -11670,7 +11674,13 @@
     }
     if (action === 'prof-tab') {
       var pst = profState();
-      pst.tab = (id === 'sales' || id === 'purchases' || id === 'damage' || id === 'account') ? id : 'ledger';
+      var tabsOrder = ['ledger', 'sales', 'purchases', 'damage', 'account'];
+      var next = (tabsOrder.indexOf(id) >= 0) ? id : 'ledger';
+      var curI = tabsOrder.indexOf(pst.tab);
+      var nextI = tabsOrder.indexOf(next);
+      pst.dir = nextI >= curI ? 1 : -1;
+      pst.animPane = true;
+      pst.tab = next;
       pst.limit = PROF_PER;
       pst.q = '';
       if (pst.tab === 'account') { pst.open = false; pst.anim = false; }

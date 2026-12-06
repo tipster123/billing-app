@@ -1768,6 +1768,13 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 .pmore{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:12px}
 .pmore .sub{font-size:11.5px;color:var(--muted)}
 
+.prof-page{overflow:hidden}
+.prof-pane{will-change:transform,opacity}
+.prof-pane.slide-in{animation:profSlideIn .26s var(--ease-spring) both}
+.prof-pane.slide-in-rev{animation:profSlideInRev .26s var(--ease-spring) both}
+@keyframes profSlideIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}
+@keyframes profSlideInRev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}
+
 .prof-rows{display:grid}
 .prof-row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 0;border-bottom:1px solid var(--line-soft);font-size:13px}
 .prof-row:first-child{padding-top:0}
