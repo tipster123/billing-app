@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v198';
+  var APP_VERSION = 'v199';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -8845,9 +8845,9 @@
         </div>
 
         <div class="prof-stats">
-          <div class="prof-stat"><span>This month</span><b>${money(sold)}</b><i>${monthBills} bill${monthBills === 1 ? '' : 's'}</i></div>
-          <div class="prof-stat"><span>Target</span><b>${tg > 0 ? pct + '%' : '—'}</b><i>${tg > 0 ? money(rem) + ' to go' : 'Not set'}</i></div>
-          <div class="prof-stat"><span>Ledger</span><b>${money(Math.abs(bal))}</b><i>${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</i></div>
+          <div class="prof-stat sale"><span>This month</span><b>${money(sold)}</b><i>${monthBills} bill${monthBills === 1 ? '' : 's'}</i></div>
+          <div class="prof-stat target"><span>Target</span><b>${tg > 0 ? pct + '%' : '—'}</b><i>${tg > 0 ? money(rem) + ' to go' : 'Not set'}</i></div>
+          <div class="prof-stat ledger ${bal < -0.009 ? 'neg' : 'pos'}"><span>Ledger</span><b>${money(Math.abs(bal))}</b><i>${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</i></div>
         </div>
       </div>
 
