@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v203';
+  var APP_VERSION = 'v204';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -9514,15 +9514,36 @@
       </div></form>`);
   }
 
+  function custDupMatchesHTML(q) {
+    var term = String(q || '').trim().toLowerCase();
+    var digits = term.replace(/\D/g, '');
+    if (term.length < 2 && digits.length < 3) return '';
+    var list = db.customers.filter(function (c) {
+      var name = String(c.name || '').toLowerCase();
+      var phone = String(c.phone || '').toLowerCase();
+      var pd = String(c.phone || '').replace(/\D/g, '');
+      return (term.length >= 2 && name.indexOf(term) >= 0) || (digits.length >= 3 && pd.indexOf(digits) >= 0) || (term.length >= 3 && phone.indexOf(term) >= 0);
+    }).slice(0, 5);
+    if (!list.length) return '';
+    return '<div class="hint" style="margin:6px 0 4px;color:var(--warn,#b45309)">Existing customer found — tap to select</div>' +
+      '<div class="item-pick">' + list.map(function (c) {
+        return '<button type="button" data-act="cust-dup-pick" data-id="' + esc(c.id) + '">' +
+          '<span class="grow"><span class="nm">' + esc(c.name) + '</span><br>' +
+          '<span class="meta">' + esc(c.phone || 'no phone') + (c.email ? ' · ' + esc(c.email) : '') + '</span></span>' +
+          '<span class="pr">Select</span></button>';
+      }).join('') + '</div>';
+  }
+
   function customerModal(id) {
     var c = id ? findCust(id) : null;
     openModal(c ? 'Edit customer' : 'Add customer', `<form data-form="customer">
       <input type="hidden" name="id" value="${c ? c.id : ''}">
-      <div class="field"><label>Name</label><input class="inp" name="name" required value="${esc(c ? c.name : '')}"></div>
+      <div class="field"><label>Name</label><input class="inp" name="name" data-input="cust-dup-name" required value="${esc(c ? c.name : '')}" autocomplete="off"></div>
       <div class="grid2">
-        <div class="field"><label>Phone</label><input class="inp" name="phone" value="${esc(c ? c.phone : '')}"></div>
+        <div class="field"><label>Phone</label><input class="inp" type="tel" inputmode="numeric" name="phone" data-input="cust-dup-phone" value="${esc(c ? c.phone : '')}" autocomplete="off" placeholder="Phone number"></div>
         <div class="field"><label>Email</label><input class="inp" type="email" name="email" value="${esc(c ? c.email : '')}"></div>
       </div>
+      <div id="custDupMatches">${c ? '' : ''}</div>
       <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(c ? c.address : '')}"></div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
@@ -11662,6 +11683,15 @@
       ui.custQ = '';
       return render();
     }
+    if (action === 'cust-dup-pick') {
+      if (id && ui.bill) {
+        ui.bill.customerId = id;
+        ui.bill.customerChosen = true;
+        ui.custQ = '';
+      }
+      closeModal();
+      return render();
+    }
     if (action === 'cust-walkin') {
       ui.bill.customerId = '';
       ui.bill.customerChosen = true;
@@ -13638,6 +13668,16 @@
   function onInput(el) {
     var kind = el.getAttribute('data-input');
     if (!kind) return;
+    if (kind === 'cust-dup-name' || kind === 'cust-dup-phone') {
+      var form = el.form || el.closest('form');
+      var nameEl = form ? form.querySelector('[name="name"]') : null;
+      var phoneEl = form ? form.querySelector('[name="phone"]') : null;
+      var name = nameEl ? nameEl.value : '';
+      var phone = phoneEl ? phoneEl.value : '';
+      var box = document.getElementById('custDupMatches');
+      if (box) box.innerHTML = custDupMatchesHTML(name + ' ' + phone);
+      return;
+    }
     if (kind === 'prof-q') {
       var pst = profState();
       pst.q = el.value;
