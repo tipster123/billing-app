@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v206';
+  var APP_VERSION = 'v207';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -11376,7 +11376,7 @@
   }
 
   function shareWhatsApp(invId, style) {
-    toast('Preparing image…');
+    toast('Preparing WhatsApp…');
     billImageFor(invId, style).then(function (img) {
       if (!img) return toast('Could not create the image');
       var inv = docById(invId);
@@ -11386,19 +11386,16 @@
       var head = (inv && inv.isEstimate) ? 'Estimate ' : (billIsReceipt(st) ? 'Receipt ' : 'Bill ');
       var msg = head + (img.no || '') + (c ? ' for ' + c.name : '') +
         (inv ? ' — ' + pdfMoney(inv.total) + (inv.isEstimate ? '' : (due > 0.009 ? ' (' + pdfMoney(due) + ' due)' : ' — paid')) : '');
-      try {
-        if (navigator.share && typeof File === 'function' && img.blob) {
-          var file = new File([img.blob], img.name + '.jpg', { type: 'image/jpeg' });
-          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-            return navigator.share({ files: [file], title: img.name, text: msg }).catch(function () {});
-          }
-        }
-      } catch (e) {}
       var saved = saveImageFile(img);
       var num2 = String((c && c.phone) || '').replace(/[^0-9]/g, '');
+      if (num2.length === 10) num2 = '91' + num2;
       var wa = 'https://wa.me/' + (num2.length >= 8 ? num2 : '') + '?text=' + encodeURIComponent(msg);
-      try { window.open(wa, '_blank', 'noopener'); } catch (e) {}
-      toast(saved ? 'Image downloaded · attach it in WhatsApp' : (num2.length >= 8 ? 'Opening WhatsApp chat' : 'Opening WhatsApp'));
+      var opened = null;
+      try { opened = window.open(wa, '_blank', 'noopener'); } catch (e) {}
+      if (!opened) {
+        try { window.location.href = wa; } catch (e2) {}
+      }
+      toast(saved ? (num2.length >= 8 ? 'Opening WhatsApp · attach the downloaded image' : 'Image downloaded · choose contact in WhatsApp') : (num2.length >= 8 ? 'Opening WhatsApp chat' : 'Opening WhatsApp'));
     });
   }
 
