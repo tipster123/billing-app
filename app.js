@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v204';
+  var APP_VERSION = 'v205';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2599,18 +2599,19 @@
     try { sessionStorage.setItem('billing.tab', String(id || '')); } catch (e) {}
   }
 
-  /* The branch you picked is remembered for this browser tab, so a refresh keeps
-     you in that branch instead of dropping back to the first one. */
+  /* The branch you picked is remembered across sessions (not just this browser
+     tab), so closing and reopening the app keeps you in that branch instead of
+     dropping back to the first one. */
   function savedBranchId() {
     var id = '';
-    try { id = sessionStorage.getItem('billing.branch') || ''; } catch (e) { id = ''; }
+    try { id = localStorage.getItem('billing.branch') || ''; } catch (e) { id = ''; }
     if (!id) return '';
     var ok = false;
     try { ok = S.visibleBranches().some(function (b) { return b.id === id; }); } catch (e) { ok = false; }
     return ok ? id : '';
   }
   function rememberBranch(id) {
-    try { sessionStorage.setItem('billing.branch', String(id || '')); } catch (e) {}
+    try { localStorage.setItem('billing.branch', String(id || '')); } catch (e) {}
   }
   function startBranchId() { return savedBranchId() || S.myBranchId(); }
 
