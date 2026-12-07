@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v207';
+  var APP_VERSION = 'v208';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -11376,26 +11376,28 @@
   }
 
   function shareWhatsApp(invId, style) {
-    toast('Preparing WhatsApp…');
+    /* Open WhatsApp synchronously inside the click gesture, otherwise browsers
+       (and Android WebView) block the wa.me / whatsapp:// navigation as a
+       popup that lacks a user gesture. The invoice image is generated and
+       downloaded in the background afterwards. */
+    var inv = docById(invId);
+    var c = inv ? findCust(inv.customerId) : null;
+    var st = billStyle(style || ui.previewStyle || (db.settings && db.settings.receiptStyle));
+    var due = inv ? r2(inv.total - inv.paid) : 0;
+    var head = (inv && inv.isEstimate) ? 'Estimate ' : (billIsReceipt(st) ? 'Receipt ' : 'Bill ');
+    var msg = head + (inv ? inv.no : '') + (c ? ' for ' + c.name : '') +
+      (inv ? ' — ' + pdfMoney(inv.total) + (inv.isEstimate ? '' : (due > 0.009 ? ' (' + pdfMoney(due) + ' due)' : ' — paid')) : '');
+    var num2 = String((c && c.phone) || '').replace(/[^0-9]/g, '');
+    if (num2.length === 10) num2 = '91' + num2;
+    var wa = 'https://wa.me/' + (num2.length >= 8 ? num2 : '') + '?text=' + encodeURIComponent(msg);
+    var opened = null;
+    try { opened = window.open(wa, '_blank', 'noopener'); } catch (e) {}
+    if (!opened) {
+      try { window.location.href = wa; } catch (e2) {}
+    }
+    toast(num2.length >= 8 ? 'Opening WhatsApp chat' : 'Opening WhatsApp');
     billImageFor(invId, style).then(function (img) {
-      if (!img) return toast('Could not create the image');
-      var inv = docById(invId);
-      var c = inv ? findCust(inv.customerId) : null;
-      var due = inv ? r2(inv.total - inv.paid) : 0;
-      var st = img.style || billStyle(style);
-      var head = (inv && inv.isEstimate) ? 'Estimate ' : (billIsReceipt(st) ? 'Receipt ' : 'Bill ');
-      var msg = head + (img.no || '') + (c ? ' for ' + c.name : '') +
-        (inv ? ' — ' + pdfMoney(inv.total) + (inv.isEstimate ? '' : (due > 0.009 ? ' (' + pdfMoney(due) + ' due)' : ' — paid')) : '');
-      var saved = saveImageFile(img);
-      var num2 = String((c && c.phone) || '').replace(/[^0-9]/g, '');
-      if (num2.length === 10) num2 = '91' + num2;
-      var wa = 'https://wa.me/' + (num2.length >= 8 ? num2 : '') + '?text=' + encodeURIComponent(msg);
-      var opened = null;
-      try { opened = window.open(wa, '_blank', 'noopener'); } catch (e) {}
-      if (!opened) {
-        try { window.location.href = wa; } catch (e2) {}
-      }
-      toast(saved ? (num2.length >= 8 ? 'Opening WhatsApp · attach the downloaded image' : 'Image downloaded · choose contact in WhatsApp') : (num2.length >= 8 ? 'Opening WhatsApp chat' : 'Opening WhatsApp'));
+      if (img && saveImageFile(img)) toast('Invoice image downloaded · attach it in WhatsApp');
     });
   }
 
