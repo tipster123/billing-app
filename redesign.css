@@ -926,11 +926,11 @@
     box-shadow:var(--shadow-lg);
   }
   .sheet-head{
-    padding:14px 18px;
+    padding:12px 14px 8px;
     border-bottom:1px solid var(--line);
     background:var(--surface);
   }
-  .sheet-head h2{font-size:16.5px;font-weight:650;letter-spacing:-.015em}
+  .sheet-head h2{font-size:16px;font-weight:650;letter-spacing:-.015em}
   #modalBody{padding:18px}
   @media(max-width:640px){
     .sheet{
@@ -939,7 +939,7 @@
       border-left:0;border-right:0;border-bottom:0;
     }
     .sheet::before{background:var(--line);height:4px;width:38px;margin:8px auto 0}
-    .sheet-head{padding:12px 14px}
+    .sheet-head{padding:12px 14px 8px}
     #modalBody{padding:14px}
   }
 
@@ -1283,16 +1283,11 @@ html[data-theme="dark"] .purchase-form-ui .p-item-edit{border-top-color:rgba(148
 /* Item sheet footer: create item left, light action buttons */
 .sheet-foot{align-items:center;gap:8px}
 .sheet-foot-spacer{flex:1}
-.sheet-foot .sheet-btn-light{background:var(--surface,#f8fafc);color:var(--text,#334155);border:1px solid var(--line,#e2e8f0);box-shadow:none;min-width:auto;padding:8px 12px}
+.sheet-foot .sheet-btn-light{background:var(--surface,#f8fafc);color:var(--text,#334155);border:1px solid var(--line,#e2e8f0);box-shadow:none;min-width:0;padding:7px 12px}
 .sheet-foot .sheet-btn-light:hover{background:var(--card,#fff);border-color:#cbd5e1}
 .sheet-foot .sheet-btn-light:disabled{opacity:.5;cursor:not-allowed}
 html[data-theme="dark"] .sheet-foot .sheet-btn-light{background:rgba(148,163,184,.12);color:#e2e8f0;border-color:rgba(148,163,184,.22)}
 html[data-theme="dark"] .sheet-foot .sheet-btn-light:hover{background:rgba(148,163,184,.18)}
-@media(max-width:420px){
-  .sheet-foot{flex-wrap:wrap}
-  .sheet-foot-spacer{display:none}
-  .sheet-foot .btn{flex:1 1 auto}
-}
 
 /* Modals as bottom sheets on mobile (no bottom gap) */
 @media(max-width:700px){
