@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v205';
+  var APP_VERSION = 'v206';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4948,6 +4948,49 @@
     return true;
   }
 
+  function exportReportCsv() {
+    var from = ui.rep.from || today(), to = ui.rep.to || today();
+    if (ui.rep.branch == null) ui.rep.branch = 'all';
+    var sc = ui.rep.branch;
+    if (sc !== 'all' && !S.branchById(sc)) sc = 'all';
+    var scopeName = sc === 'all' ? 'All branches' : branchName(sc);
+    var scopeInvoices = function () { return sc === 'all' ? db.invoices.slice() : branchInvoices(sc); };
+    var inv = scopeInvoices().filter(function (i) { return i.date >= from && i.date <= to; });
+    var rows = [['Report', scopeName, 'From ' + from, 'To ' + to]];
+    rows.push(['Bills', inv.length]);
+    var sales = 0, tax = 0, cost = 0, disc = 0;
+    inv.forEach(function (i) {
+      var t = S.compute(i.lines, i.discount, i.taxRate, invoiceCharges(i), { roundOff: (typeof i.roundOff === 'number' ? i.roundOff : 0) });
+      sales += t.taxable; tax += t.tax; cost += invoiceCostBasis(i); disc += t.discount;
+    });
+    rows.push(['Sales (excl. tax)', r2(sales)]);
+    rows.push(['Tax', r2(tax)]);
+    rows.push(['Discounts', r2(disc)]);
+    rows.push(['Cost', r2(cost)]);
+    rows.push(['Gross profit', r2(sales - cost)]);
+    var exp = (sc === 'all' ? db.expenses.slice() : branchExpenses(sc)).filter(function (x) { return x.date >= from && x.date <= to; });
+    var expTotal = exp.reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
+    rows.push(['Expenses', r2(expTotal)]);
+    var dmgTotal = db.damages.filter(function (d) { return (sc === 'all' || d.branchId === sc) && d.date >= from && d.date <= to; })
+      .reduce(function (s, d) { return s + Number(d.costValue || 0); }, 0);
+    rows.push(['Damage value', r2(dmgTotal)]);
+    rows.push(['Net profit', r2(sales - cost - expTotal - dmgTotal)]);
+    rows.push([]);
+    rows.push(['Date', 'Bills', 'Sales', 'Profit']);
+    var byDay = {};
+    inv.forEach(function (i) {
+      var t = S.compute(i.lines, i.discount, i.taxRate, invoiceCharges(i), { roundOff: (typeof i.roundOff === 'number' ? i.roundOff : 0) });
+      if (!byDay[i.date]) byDay[i.date] = { n: 0, total: 0, profit: 0 };
+      byDay[i.date].n++; byDay[i.date].total += i.total; byDay[i.date].profit += (t.taxable - invoiceCostBasis(i));
+    });
+    Object.keys(byDay).sort().forEach(function (d) {
+      rows.push([d, byDay[d].n, r2(byDay[d].total), r2(byDay[d].profit)]);
+    });
+    var filename = 'report-' + (sc === 'all' ? 'all' : String(branchName(sc)).replace(/[^a-z0-9]+/gi, '-').toLowerCase()) + '-' + from + '-to-' + to + '.csv';
+    if (!downloadCsv(filename, rows)) return toast('This browser cannot save the CSV');
+    toast('Report exported as CSV');
+  }
+
   function exportLedgerCsv() {
     var st = ledgerState();
     var party = lgParty(st.type, st.entityId);
@@ -7847,7 +7890,9 @@
     var list = custList();
     if (!db.customers.length) return `<div class="empty"><b>No customers</b>Add a customer to track bills and dues.</div>`;
     if (!list.length) return `<div class="empty"><b>No customers match</b>Try another name, number or filter.</div>`;
-    return `<div class="cust-list">${list.map(function (c) {
+    if (!(ui.custLimit > 0)) ui.custLimit = 20;
+    var shown = list.slice(0, ui.custLimit);
+    var rows = shown.map(function (c) {
       var due = custDue(c.id);
       var many = db.invoices.some(function (i) { return i.customerId === c.id; });
       var sub = c.phone || c.email || c.address || 'No phone saved';
@@ -7870,7 +7915,11 @@
           <button type="button" class="danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
         </div>` : ''}
       </div>`;
-    }).join('')}</div>`;
+    }).join('');
+    return `<div class="cust-list">${rows}</div>` +
+      (list.length > shown.length
+        ? `<div class="purch-more-wrap"><button type="button" class="btn sm" data-act="cust-show-more">Show more (${list.length - shown.length})</button></div>`
+        : '');
   }
 
   function viewCustomerDetail(c) {
@@ -8359,6 +8408,7 @@
       <div class="rep-top">
         <div><h2>Reports</h2>
           <div class="sub">${esc(scopeName)} · ${esc(fmtDate(from))} to ${esc(fmtDate(to))} · ${inv.length} bill${inv.length === 1 ? '' : 's'}</div></div>
+        <button type="button" class="btn sm" data-act="rep-export">Export CSV</button>
       </div>
       <div class="rep-chips">
         ${chip('today', 'Today', isToday)}${chip('7', '7 days', is7)}${chip('30', '30 days', is30)}${chip('month', 'This month', isMonth)}
@@ -11345,8 +11395,10 @@
         }
       } catch (e) {}
       var saved = saveImageFile(img);
-      try { window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener'); } catch (e) {}
-      toast(saved ? 'Image downloaded · attach it in WhatsApp' : 'Opening WhatsApp');
+      var num2 = String((c && c.phone) || '').replace(/[^0-9]/g, '');
+      var wa = 'https://wa.me/' + (num2.length >= 8 ? num2 : '') + '?text=' + encodeURIComponent(msg);
+      try { window.open(wa, '_blank', 'noopener'); } catch (e) {}
+      toast(saved ? 'Image downloaded · attach it in WhatsApp' : (num2.length >= 8 ? 'Opening WhatsApp chat' : 'Opening WhatsApp'));
     });
   }
 
@@ -11659,6 +11711,7 @@
       ui.repMore[id] = !ui.repMore[id];
       return render();
     }
+    if (action === 'rep-export') return exportReportCsv();
     if (action === 'rep-range') {
       var rd = el && el.getAttribute('data-days');
       var back2 = function (n) {
@@ -12393,6 +12446,7 @@
     if (action === 'cust-filter') {
       ui.custFilter = el.getAttribute('data-val') || 'all';
       ui.custMore = '';
+      ui.custLimit = 20;
       return render();
     }
     if (action === 'cust-sort-menu') {
@@ -12404,6 +12458,7 @@
       ui.custSort = el.getAttribute('data-val') || 'name';
       ui.custSortMenu = false;
       ui.custMore = '';
+      ui.custLimit = 20;
       return render();
     }
     if (action === 'cust-more') {
@@ -12412,6 +12467,11 @@
       var cl = $('#custList');
       if (cl) { cl.innerHTML = custListHTML(); }
       return;
+    }
+    if (action === 'cust-show-more') {
+      if (!(ui.custLimit > 0)) ui.custLimit = 20;
+      ui.custLimit += 20;
+      return render();
     }
     if (action === 'cust-call') {
       var ccall = findCust(id);
@@ -13788,7 +13848,7 @@
     if (kind === 'rep-to') { ui.rep.to = el.value; return render(); }
     if (kind === 'q-inv') { ui.qInv = el.value; invState().page = 1; var t1 = $('#invTable'); if (t1) t1.innerHTML = invoiceTable(); return; }
     if (kind === 'q-items') { ui.qItems = el.value; var t2 = $('#itemsTable'); if (t2) t2.innerHTML = itemsTable(); return; }
-    if (kind === 'q-cust') { ui.qCust = el.value; var t3 = $('#custList'); if (t3) t3.innerHTML = custListHTML(); return; }
+    if (kind === 'q-cust') { ui.qCust = el.value; ui.custLimit = 20; var t3 = $('#custList'); if (t3) t3.innerHTML = custListHTML(); return; }
     if (kind === 'tr-search') {
       if (!ui.transfer) newTransfer();
       ui.transfer.q = el.value;
