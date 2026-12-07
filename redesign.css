@@ -349,13 +349,7 @@
   }
   .view.page-in{animation:pageIn var(--dur-slow) var(--ease-spring)}
 
-  /* Subtle elastic feel on interactive surfaces */
-  button, a, [data-act], .btn, .qk, .prow, .dash-row, .chip, .tab {
-    transition-timing-function: var(--ease-spring);
-  }
-  button:active, a:active, [data-act]:active, .btn:active, .qk:active, .prow:active, .dash-row:active {
-    transform: scale(.97);
-  }
+
   @media(min-width:1024px){
     .view{
       padding:28px 32px calc(32px + var(--safe-bottom, 0px));

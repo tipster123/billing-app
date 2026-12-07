@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v211';
+           var APP_VERSION = 'v212';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2290,7 +2290,7 @@
     if (!pays.length) pays = [{ method: 'Cash', amount: 0 }];
     ui.custQ = '';
     ui.bill = {
-      editId: inv.id, editNo: inv.no, editDate: inv.date, editBranch: inv.branchId,
+      kind: 'sale', editId: inv.id, editNo: inv.no, editDate: inv.date, editBranch: inv.branchId,
       customerId: inv.customerId || '', customerChosen: true,
       discount: Number(inv.discount) || 0, autoPay: false, payments: pays,
       lines: lines, fields: fields, charges: charges,
@@ -3904,8 +3904,8 @@
     var cust = b.customerId ? findCust(b.customerId) : null;
     var itemCount = (b.lines || []).reduce(function (s, l) { return s + (Number(l.qty) || 0); }, 0);
     var editMode = !!b.editId;
-    var isEst = !editMode && b.kind === 'estimate';
-    openModal(editMode ? 'Save changes to ' + (b.editNo || 'this bill') + '?' : (isEst ? 'Save this estimate?' : 'Save this bill?'), `
+    var isEst = b.kind === 'estimate';
+    openModal(editMode ? 'Save changes to ' + (b.editNo || (isEst ? 'this estimate' : 'this bill')) + '?' : (isEst ? 'Save this estimate?' : 'Save this bill?'), `
       <div class="card" style="margin:0 0 12px">
         <div class="title" style="font-weight:600">${cust ? esc(cust.name) : 'Walk-in customer'}</div>
         <div class="sub">${num(itemCount)} ${itemCount === 1 ? 'item' : 'items'} · ${esc(branchName(editMode ? b.editBranch : ui.branch))} · ${esc(fmtDate(b.editDate || b.date || today()))}</div>
@@ -3917,10 +3917,10 @@
         ${isEst ? '' : `<div><span>Received</span><b>${money(paid)}</b></div>
         <div class="${due > 0.009 ? 'due' : ''}"><span>Balance due</span><b>${money(due)}</b></div>`}
       </div>
-      <div class="hint" style="margin-top:10px">${editMode
+      <div class="hint" style="margin-top:10px">${editMode && !isEst
         ? 'Save Bill updates this bill and puts the stock difference back in ' + esc(branchName(b.editBranch)) + '.'
         : isEst
-          ? 'An estimate is a quote — nothing is taken out of stock in ' + esc(branchName(ui.branch)) + '.'
+          ? 'An estimate is a quote — nothing is taken out of stock in ' + esc(branchName(editMode ? b.editBranch : ui.branch)) + '.'
           : 'Save Bill takes the items out of stock in ' + esc(branchName(ui.branch)) + ' and opens the bill to print.'}</div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="bill-save-cancel">Cancel</button>
@@ -3946,7 +3946,10 @@
   function saveBill(mode) {
     if (!can('bill')) return toast('No permission to bill');
     var b = ui.bill;
-    if (b.editId) return updateInvoice(mode);
+    if (b.editId) {
+      if (b.kind === 'estimate') return updateEstimate(mode);
+      return updateInvoice(mode);
+    }
     if (!b.lines.length) return toast('Add at least one item');
     if (b.kind === 'estimate') return saveEstimate();
     var t = billTotals();
@@ -4079,6 +4082,7 @@
           </div>
           <div class="bp-section bp-manage">
             <button class="btn sm primary-soft" data-act="est-to-bill" data-id="${e.id}">Convert to bill</button>
+            ${canDeleteEntry('invoice') ? `<button class="btn sm" data-act="est-edit" data-id="${e.id}">Edit estimate</button>` : ''}
             ${canDeleteEntry('invoice') ? `<button class="btn sm danger ghost" data-act="est-del" data-id="${e.id}">Delete</button>` : ''}
             <button class="btn sm ghost" data-act="close-modal">Close</button>
           </div>
@@ -4125,6 +4129,83 @@
     closeModal();
     save(); render();
     toast('Estimate ' + e.no + ' deleted');
+  }
+
+  function editEstimate(id) {
+    var e = estById(id);
+    if (!e) return toast('Estimate not found');
+    if (!canDeleteEntry('invoice')) return toast('You do not have permission to edit estimates');
+    closeModal();
+    var lines = (e.lines || []).map(function (l) {
+      return {
+        itemId: l.itemId || '', name: l.name, qty: Number(l.qty) || 1,
+        price: Number(l.price) || 0, cost: Number(l.cost) || 0, disc: Number(l.disc) || 0,
+        desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '')
+      };
+    });
+    var fields = {};
+    (db.settings.billFields || []).forEach(function (f) {
+      var hit = (e.fields || []).filter(function (x) { return x.label === f.label; })[0];
+      fields[f.id] = hit ? hit.value : '';
+    });
+    var charges = (db.settings.extraCharges || []).map(function (c) {
+      var hit = (e.charges || []).filter(function (x) { return x.name === c.name; })[0];
+      return { name: c.name, amount: hit ? Number(hit.amount) || 0 : Number(c.amount) || 0, on: !!hit };
+    });
+    (e.charges || []).forEach(function (c) {
+      var known = (db.settings.extraCharges || []).some(function (x) { return x.name === c.name; });
+      if (!known) charges.push({ name: c.name, amount: Number(c.amount) || 0, on: true });
+    });
+    ui.custQ = '';
+    ui.bill = {
+      kind: 'estimate', editId: e.id, editNo: e.no, editDate: e.date, editBranch: e.branchId,
+      customerId: e.customerId || '', customerChosen: true,
+      discount: Number(e.discount) || 0, autoPay: false, payments: [{ method: 'Cash', amount: 0 }],
+      lines: lines, fields: fields, charges: charges,
+      note: e.note || '', internalNote: e.internalNote || '',
+      taxOn: (Number(e.taxRate) || 0) > 0
+    };
+    ui.tab = 'bill';
+    render();
+    try { window.scrollTo(0, 0); } catch (err) {}
+    toast('Editing estimate ' + e.no);
+  }
+
+  function updateEstimate(mode) {
+    var b = ui.bill;
+    var e = estById(b.editId);
+    if (!e) return toast('That estimate no longer exists');
+    if (!b.lines.length) return toast('Add at least one item');
+    var charges = billChargesOn();
+    var taxRate = (db.settings.taxOn !== false && b.taxOn === true ? (Number(db.settings.taxRate) || 0) : 0);
+    var t = S.compute(b.lines, b.discount, taxRate, charges);
+    if (b.editDate && /^\d{4}-\d{2}-\d{2}$/.test(b.editDate)) e.date = b.editDate;
+    e.customerId = b.customerId || '';
+    e.lines = b.lines.map(function (l) {
+      return { itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, cost: l.cost, disc: r2(Number(l.disc) || 0),
+        desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '') };
+    });
+    e.discount = Number(b.discount) || 0;
+    e.charges = charges;
+    e.fields = (db.settings.billFields || [])
+      .map(function (f) { return { label: f.label, value: String((b.fields || {})[f.id] || '').trim() }; })
+      .filter(function (f) { return f.value; });
+    e.subtotal = t.subtotal;
+    e.taxRate = taxRate;
+    e.tax = t.tax;
+    e.roundOff = r2(t.roundOff || 0);
+    e.total = t.total;
+    e.note = String(b.note || '').trim();
+    e.internalNote = String(b.internalNote || '').trim();
+    e.editedAt = Date.now();
+    e.editedBy = (S.currentStaff() || {}).name || '';
+    logActivity('Edited estimate ' + e.no + ' — now ' + money(e.total), 'bill');
+    save();
+    ui.bill = null; newBill();
+    ui.tab = 'invoices';
+    render();
+    toast('Estimate ' + e.no + ' updated', { undo: { label: 'Estimate changes undone', run: function () {} } });
+    estPreview(e);
   }
 
   /* ---------------------------------------------------------------- invoices */
@@ -11621,6 +11702,7 @@
     }
     if (action === 'est-view') return estPreview(id);
     if (action === 'est-to-bill') return estToBill(id);
+    if (action === 'est-edit') return editEstimate(id);
     if (action === 'est-del') return deleteEstimate(id);
     if (action === 'tr-new') { newTransfer(); return render(); }
     if (action === 'dash-more') {
