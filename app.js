@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v215';
+           var APP_VERSION = 'v216';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -3743,6 +3743,21 @@
     return ui.itemSheet;
   }
 
+  function recentItemsKey() { return 'billing.recentItems.v1'; }
+  function recentItemsGet() {
+    try { var raw = localStorage.getItem(recentItemsKey()); var arr = raw ? JSON.parse(raw) : []; return Array.isArray(arr) ? arr : []; } catch (e) { return []; }
+  }
+  function recentItemsTouch(ids) {
+    try {
+      var cur = recentItemsGet();
+      (ids || []).forEach(function (id) {
+        cur = cur.filter(function (x) { return x !== id; });
+        cur.unshift(id);
+      });
+      cur = cur.slice(0, 8);
+      localStorage.setItem(recentItemsKey(), JSON.stringify(cur));
+    } catch (e) {}
+  }
   function itemSheetSelectedCount(sel) {
     return Object.keys(sel || {}).filter(function (k) { return Number(sel[k]) > 0; }).length;
   }
@@ -3755,6 +3770,13 @@
       return !it.discontinued && (!q || match(it.name, q) || match(it.code, q) || match(it.cat, q));
     });
     var selCount = itemSheetSelectedCount(sh.sel);
+    var recentIds = !q ? recentItemsGet() : [];
+    var recentItems = recentIds.map(function (id) { return db.items.find(function (it) { return it.id === id && !it.discontinued; }); }).filter(Boolean);
+    var recentChips = recentItems.map(function (it) {
+      var selQty = Math.max(0, Math.floor(Number(sh.sel[it.id]) || 0));
+      var on = selQty > 0;
+      return `<button type="button" class="sheet-recent-chip${on ? ' on' : ''}" data-act="item-sheet-toggle" data-id="${it.id}">${esc(it.name)}${on ? ' · ' + selQty : ''}</button>`;
+    }).join('');
     var rows = list.length ? list.map(function (it) {
       var stockQty = (typeof S !== 'undefined' && S.stockOf) ? S.stockOf(it, ui.branch) : ((typeof stockOf === 'function') ? stockOf(it, ui.branch) : 0);
       var low = stockQty <= (Number(it.reorder) || 0);
@@ -3772,7 +3794,7 @@
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-up" data-id="${it.id}" aria-label="More">+</button>
         </div>` : ''}
       </div>`;
-    }).join('') : '<div class="empty" style="margin:8px 0"><b>No items found</b>Try a different search.</div>';
+    }).join('') : '<div class="empty sheet-empty"><div class="sheet-empty-ico">📦</div><b>No items found</b><div class="sub">Try a different search, or add a new item.</div></div>';
     return `<div class="sheet-overlay open" data-act="close-item-sheet">
       <div class="sheet-panel" data-stop-sheet="1">
         <div class="sheet-head">
@@ -3780,6 +3802,7 @@
           <button class="icon-btn" type="button" data-act="close-item-sheet" aria-label="Close">✕</button>
         </div>
         <div class="sheet-search searchbox">${ico('search')}<input class="inp" data-input="item-sheet-q" placeholder="Search items…" value="${esc(q)}" autocomplete="off"></div>
+        ${recentChips ? `<div class="sheet-recent">${recentChips}</div>` : ''}
         <div class="sheet-list">${rows}</div>
         <div class="sheet-foot">
           <button class="btn sheet-btn-light" type="button" data-act="item-new">+ New item</button>
@@ -12078,8 +12101,10 @@
     }
     if (action === 'item-sheet-add') {
       var sha = itemSheetState();
-      var items = Object.keys(sha.sel).filter(function (k) { return Number(sha.sel[k]) > 0; }).map(function (k) { return { id: k, qty: Number(sha.sel[k]) }; });
+      var selIds = Object.keys(sha.sel).filter(function (k) { return Number(sha.sel[k]) > 0; });
+      var items = selIds.map(function (k) { return { id: k, qty: Number(sha.sel[k]) }; });
       if (items.length) addItemsToCart(items);
+      if (selIds.length) recentItemsTouch(selIds);
       sha.open = false; sha.sel = {}; sha.q = '';
       return render();
     }

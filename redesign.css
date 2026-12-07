@@ -1030,8 +1030,19 @@
 
   /* small niceties */
   .biz + .sub{margin-top:1px}
+
+  /* Respect reduced-motion preference: drop transitions/animations */
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{
+      animation-duration:0.01ms !important;
+      animation-iteration-count:1 !important;
+      transition-duration:0.01ms !important;
+      scroll-behavior:auto !important;
+    }
+  }
   button,select,input{font-family:inherit}
-  :focus-visible{outline-offset:2px}
+  :focus-visible{outline:2px solid var(--brand,#4f46e5);outline-offset:2px;border-radius:4px}
+  button:focus-visible,.btn:focus-visible,.icon-btn:focus-visible{outline-offset:3px}
 }
 
 /* Invoice preview modal actions */

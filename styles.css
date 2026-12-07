@@ -1984,6 +1984,14 @@ html[data-theme="dark"] .dc-total-row.recv b{color:var(--text)}
 .sheet-foot{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line,#e8eaee);background:var(--card,#fff)}
 .sheet-foot .btn{min-width:0;min-height:36px;padding:7px 12px;font-size:13px}
 .sheet-foot-spacer{flex:1}
+.sheet-empty{text-align:center;padding:28px 16px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.sheet-empty-ico{font-size:28px;opacity:.55;line-height:1}
+.sheet-empty b{font-size:14px;color:var(--text)}
+.sheet-empty .sub{font-size:12px;color:var(--muted)}
+.sheet-recent{display:flex;flex-wrap:wrap;gap:6px;padding:2px 12px 8px;align-items:center}
+.sheet-recent-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--line,#e4e8ee);background:var(--surface,#f8fafc);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+.sheet-recent-chip:hover{background:var(--card,#fff);border-color:#cbd5e1}
+.sheet-recent-chip.on{background:rgba(10,121,223,.08);border-color:rgba(10,121,223,.35);color:var(--primary,#0a79df)}
 @media (max-width:560px){
   .sheet-item{flex-wrap:wrap;gap:8px 10px;padding:9px 10px}
   .sheet-item-main{flex:1 1 calc(100% - 34px)}
