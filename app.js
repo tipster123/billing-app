@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v209';
+     var APP_VERSION = 'v210';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -3640,7 +3640,11 @@
       <div class="sub" style="margin-bottom:12px">${esc(l.name)}</div>
       <div class="grid2">
         <div class="field"><label>Quantity</label><input class="inp" type="text" inputmode="decimal" name="qty" value="${l.qty || 1}" min="1"></div>
+        <div class="field"><label>Price (₹)</label><input class="inp" type="text" inputmode="decimal" min="0" step="0.01" name="price" value="${Number(l.price) || 0}"></div>
+      </div>
+      <div class="grid2">
         <div class="field"><label>Discount on this item (₹)</label><input class="inp" type="text" inputmode="decimal" name="disc" value="${ldisc ? ldisc : ''}" placeholder="0"></div>
+        <div class="field"><label></label><div class="hint" style="margin-top:6px">Item sale price: ${money((itemById(l.itemId) || {}).price || 0)}</div></div>
       </div>
       <div class="field"><label>Description</label><input class="inp" name="desc" value="${esc(l.desc || '')}" placeholder="Colour, size, condition…"></div>
       <div class="grid2">
@@ -13644,6 +13648,7 @@
       if (!ui.bill || !ui.bill.lines[idx]) return closeModal();
       var nq = Math.max(1, Number(data.qty) || 1);
       var ndisc = Math.max(0, r2(Number(data.disc) || 0));
+      var nprice = Math.max(0, r2(Number(data.price) || 0));
       var ndesc = String(data.desc || '').trim();
       var nimei = String(data.imei || '').trim();
       var nserial = String(data.serial || '').trim();
@@ -13655,6 +13660,7 @@
         if (over.length && !allowOversell(over, brId)) return;
       }
       line.qty = nq;
+      line.price = nprice;
       line.disc = ndisc;
       line.desc = ndesc;
       line.imei = nimei;
