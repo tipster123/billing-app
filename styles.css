@@ -1981,6 +1981,7 @@ html[data-theme="dark"] .dc-total-row.recv b{color:var(--text)}
 .sheet-qty{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
 .sheet-qty .btn.icon{width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center}
 .sheet-qty-val{min-width:22px;text-align:center;font-weight:700;color:var(--text);font-size:14px}
+.sheet-qty-inp{width:48px;text-align:center;font-weight:700;padding:4px 2px;border:1px solid var(--line,#e8eaee);border-radius:8px;background:var(--card,#fff);color:var(--text);font-size:14px}
 @media (max-width:520px){.sheet-item{align-items:flex-start}.sheet-qty{margin-top:2px}}
 
 /* Sheet: keep above keyboard / visible viewport */

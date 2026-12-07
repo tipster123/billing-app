@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-     var APP_VERSION = 'v210';
+           var APP_VERSION = 'v211';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -3768,7 +3768,7 @@
         </span>
         ${checked ? `<div class="sheet-qty" data-stop-sheet="1">
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-down" data-id="${it.id}" aria-label="Less">−</button>
-          <span class="sheet-qty-val">${selQty}</span>
+          <input class="inp sheet-qty-inp" type="number" inputmode="numeric" min="0" step="1" data-input="item-sheet-qty" data-id="${it.id}" value="${selQty}" aria-label="Quantity">
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-up" data-id="${it.id}" aria-label="More">+</button>
         </div>` : ''}
       </div>`;
@@ -13895,6 +13895,22 @@
     }
     if (kind === 'cmp-q-inv' || kind === 'cmp-q-item') {
       return cmpSearchInput(kind === 'cmp-q-inv' ? 'invoice' : 'item', el.value);
+    }
+    if (kind === 'item-sheet-qty') {
+      var shq = itemSheetState ? itemSheetState() : (ui.itemSheet || (ui.itemSheet = { open: false, q: '', sel: {} }));
+      if (!shq.sel) shq.sel = {};
+      var qid = el.getAttribute('data-id');
+      if (!qid) return;
+      var rawq = String(el.value || '').replace(/[^\d]/g, '');
+      if (rawq !== el.value) el.value = rawq;
+      var nq = Math.max(0, Math.floor(Number(rawq) || 0));
+      shq.sel[qid] = nq;
+      if (nq <= 0) delete shq.sel[qid];
+      render();
+      var againq = document.querySelector('[data-input="item-sheet-qty"][data-id="' + qid + '"]');
+      if (againq) { againq.focus(); try { againq.setSelectionRange(String(againq.value || '').length, String(againq.value || '').length); } catch (e) {} }
+      if (typeof syncViewportHeight === 'function') syncViewportHeight();
+      return;
     }
     if (kind === 'item-sheet-q') {
       var sh = itemSheetState ? itemSheetState() : (ui.itemSheet || (ui.itemSheet = { open: false, q: '', sel: {} }));
