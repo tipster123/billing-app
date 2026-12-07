@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-  var APP_VERSION = 'v208';
+  var APP_VERSION = 'v209';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4061,7 +4061,17 @@
             <button class="btn primary" data-act="pdf-share" data-id="${e.id}">Share PDF · ${billShortName(st)}</button>
             <button class="btn" data-act="pdf-download" data-id="${e.id}">Download</button>
             <button class="btn" data-act="pdf-print" data-id="${e.id}">Print</button>
+            <label class="bp-layout bp-share-as">
+              <span>Message</span>
+              <select class="inp" id="waTemplateSel" data-change="wa-template" data-id="${e.id}" aria-label="WhatsApp message template">
+                ${WA_TEMPLATES.map(function (t) {
+                  var sel = (t.id === ((db.settings && db.settings.waTemplate) || 'bill')) ? ' selected' : '';
+                  return `<option value="${t.id}"${sel}>${t.label}</option>`;
+                }).join('')}
+              </select>
+            </label>
             <button class="btn" data-act="pdf-wa" data-id="${e.id}">WhatsApp</button>
+            <button class="btn sm ghost" data-act="pdf-wa-image" data-id="${e.id}">Attach image</button>
           </div>
           <div class="bp-section bp-manage">
             <button class="btn sm primary-soft" data-act="est-to-bill" data-id="${e.id}">Convert to bill</button>
@@ -11375,18 +11385,53 @@
     });
   }
 
-  function shareWhatsApp(invId, style) {
+  var WA_TEMPLATES = [
+    { id: 'bill', label: 'Bill sent' },
+    { id: 'reminder', label: 'Payment reminder' },
+    { id: 'thanks', label: 'Thank you' },
+    { id: 'ready', label: 'Order ready' }
+  ];
+
+  function waTplFor(inv, c) {
+    if (c && c.waTemplate) return c.waTemplate;
+    if (db.settings && db.settings.waTemplate) return db.settings.waTemplate;
+    return 'bill';
+  }
+
+  function waMessage(inv, c, tpl, reminder) {
+    if (!inv) return '';
+    var due = r2(inv.total - inv.paid);
+    var total = pdfMoney(inv.total);
+    var dueStr = pdfMoney(due);
+    var name = c ? c.name : 'customer';
+    var no = inv.no;
+    var kind = reminder ? 'reminder' : (tpl || 'bill');
+    if (kind === 'reminder') {
+      return 'Reminder: Invoice ' + no + ' for ' + name + ' — balance due ' + dueStr +
+        '. Please pay at your convenience. Thank you!';
+    }
+    if (kind === 'thanks') {
+      return 'Thank you for your purchase! Bill ' + no + ' — ' + total +
+        (due > 0.009 ? ' (' + dueStr + ' due)' : ' (paid)') + '. We appreciate your business.';
+    }
+    if (kind === 'ready') {
+      return 'Your order ' + no + ' is ready for pickup. Total ' + total + '. Thank you!';
+    }
+    var st = billStyle(ui.previewStyle || (db.settings && db.settings.receiptStyle));
+    var head = inv.isEstimate ? 'Estimate ' : (billIsReceipt(st) ? 'Receipt ' : 'Bill ');
+    return head + no + (c ? ' for ' + c.name : '') + ' — ' + total +
+      (inv.isEstimate ? '' : (due > 0.009 ? ' (' + dueStr + ' due)' : ' — paid'));
+  }
+
+  function shareWhatsApp(invId, style, reminder) {
     /* Open WhatsApp synchronously inside the click gesture, otherwise browsers
        (and Android WebView) block the wa.me / whatsapp:// navigation as a
        popup that lacks a user gesture. The invoice image is generated and
        downloaded in the background afterwards. */
     var inv = docById(invId);
     var c = inv ? findCust(inv.customerId) : null;
-    var st = billStyle(style || ui.previewStyle || (db.settings && db.settings.receiptStyle));
-    var due = inv ? r2(inv.total - inv.paid) : 0;
-    var head = (inv && inv.isEstimate) ? 'Estimate ' : (billIsReceipt(st) ? 'Receipt ' : 'Bill ');
-    var msg = head + (inv ? inv.no : '') + (c ? ' for ' + c.name : '') +
-      (inv ? ' — ' + pdfMoney(inv.total) + (inv.isEstimate ? '' : (due > 0.009 ? ' (' + pdfMoney(due) + ' due)' : ' — paid')) : '');
+    var tpl = waTplFor(inv, c);
+    var msg = waMessage(inv, c, tpl, !!reminder);
     var num2 = String((c && c.phone) || '').replace(/[^0-9]/g, '');
     if (num2.length === 10) num2 = '91' + num2;
     var wa = 'https://wa.me/' + (num2.length >= 8 ? num2 : '') + '?text=' + encodeURIComponent(msg);
@@ -11398,6 +11443,39 @@
     toast(num2.length >= 8 ? 'Opening WhatsApp chat' : 'Opening WhatsApp');
     billImageFor(invId, style).then(function (img) {
       if (img && saveImageFile(img)) toast('Invoice image downloaded · attach it in WhatsApp');
+    });
+  }
+
+  function shareImageToWhatsApp(invId, style) {
+    /* Where the browser supports the Web Share API with files, share the
+       invoice image together with the bill text so it can be attached to
+       WhatsApp in one step. Falls back to downloading the image. */
+    var inv = docById(invId);
+    if (!inv) return toast('Invoice not found');
+    var c = findCust(inv.customerId);
+    var tpl = waTplFor(inv, c);
+    var msg = waMessage(inv, c, tpl, false);
+    toast('Preparing image…');
+    billImageFor(invId, style).then(function (img) {
+      if (!img || !img.blob) {
+        toast('Could not create the image');
+        return;
+      }
+      var file = null;
+      try { file = new File([img.blob], img.name + '.jpg', { type: 'image/jpeg' }); } catch (e) { file = null; }
+      if (file && navigator.share && typeof navigator.canShare === 'function') {
+        try {
+          if (navigator.canShare({ files: [file] })) {
+            navigator.share({ title: 'Invoice ' + inv.no, text: msg, files: [file] })
+              .catch(function () {
+                if (saveImageFile(img)) toast('Image downloaded · attach it in WhatsApp');
+              });
+            return;
+          }
+        } catch (e) {}
+      }
+      if (saveImageFile(img)) toast('Image downloaded · attach it in WhatsApp');
+      else toast('This browser cannot share the image');
     });
   }
 
@@ -11464,11 +11542,22 @@
             <button class="btn primary" data-act="pdf-share" data-id="${inv.id}">Share PDF · ${billShortName(st)}</button>
             <button class="btn" data-act="pdf-download" data-id="${inv.id}">Download</button>
             <button class="btn" data-act="pdf-print" data-id="${inv.id}">Print</button>
+            <label class="bp-layout bp-share-as">
+              <span>Message</span>
+              <select class="inp" id="waTemplateSel" data-change="wa-template" data-id="${inv.id}" aria-label="WhatsApp message template">
+                ${WA_TEMPLATES.map(function (t) {
+                  var sel = (t.id === ((c && c.waTemplate) || (db.settings && db.settings.waTemplate) || 'bill')) ? ' selected' : '';
+                  return `<option value="${t.id}"${sel}>${t.label}</option>`;
+                }).join('')}
+              </select>
+            </label>
             <button class="btn" data-act="pdf-wa" data-id="${inv.id}">WhatsApp</button>
+            <button class="btn sm ghost" data-act="pdf-wa-image" data-id="${inv.id}">Attach image</button>
           </div>
           ${!paid ? `<div class="bp-section">
             <button class="btn sm" data-act="inv-pay-record" data-id="${inv.id}">Record payment</button>
             <button class="btn sm primary-soft" data-act="inv-pay" data-id="${inv.id}">Mark fully paid</button>
+            <button class="btn sm" data-act="pdf-wa-remind" data-id="${inv.id}">Send reminder</button>
           </div>` : ''}
           <div class="bp-section bp-manage">
             <button class="btn sm ghost" data-act="sr-start" data-id="${inv.id}">Return items</button>
@@ -11981,7 +12070,9 @@
       if (pdfSel) { ui.previewStyle = billStyle(pdfSel.value); ui.pdf = null; }
     }
     if (action === 'pdf-share') return sharePdf(id, ui.previewStyle);
-    if (action === 'pdf-wa') return shareWhatsApp(id, ui.previewStyle);
+    if (action === 'pdf-wa') return shareWhatsApp(id, ui.previewStyle, false);
+    if (action === 'pdf-wa-remind') return shareWhatsApp(id, ui.previewStyle, true);
+    if (action === 'pdf-wa-image') return shareImageToWhatsApp(id, ui.previewStyle);
     if (action === 'pdf-download') return downloadPdf(id, ui.previewStyle);
     if (action === 'pdf-print') return printInvoice(id, ui.previewStyle);
     if (action === 'pdf-style') {
@@ -14102,6 +14193,14 @@
       ui.pdf = null;
       var pid = el.getAttribute('data-id');
       return invById(pid) ? renderBillPreview(invById(pid)) : estPreview(pid);
+    }
+    if (kind === 'wa-template') {
+      var invW = invById(el.getAttribute('data-id'));
+      var custW = invW ? findCust(invW.customerId) : null;
+      if (custW) custW.waTemplate = el.value;
+      else { if (!db.settings) db.settings = {}; db.settings.waTemplate = el.value; }
+      save();
+      return;
     }
     if (kind === 'customer') { ui.bill.customerId = el.value; return; }
     if (kind === 'rep-branch') { ui.rep.branch = el.value || 'all'; return render(); }
