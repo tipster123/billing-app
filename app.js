@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v218';
+           var APP_VERSION = 'v219';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2508,7 +2508,7 @@
     });
     var exp = db.expenses.filter(function (x) { return x.branchId === branchId && x.date >= from && x.date <= to; })
       .reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
-    var dmg = db.damages.filter(function (d) { return d.branchId === branchId && d.date >= from && d.date <= to; })
+    var dmg = db.damages.filter(function (d) { return d.branchId === branchId && d.date >= from && d.date <= to && !d.adjust; })
       .reduce(function (s, d) { return s + Number(d.costValue || 0); }, 0);
     return { sales: r2(sales), profit: r2(gross - exp - dmg) };
   }
@@ -4948,7 +4948,7 @@
       });
     }
     db.damages.forEach(function (d) {
-      if (d.staffId !== stid) return;
+      if (d.staffId !== stid || d.adjust) return;
       out.push({
         date: d.date, created: d.created || 0, kind: 'damage',
         label: d.name + ' x' + num(d.qty) + (d.adjusted ? '' : ' · not adjusted yet'),
@@ -5063,7 +5063,7 @@
     (db.transfers || []).forEach(function (t) {
       add('Transfer', t.date, t.no, branchName(t.fromId) + ' to ' + branchName(t.toId), '', t);
     });
-    (db.damages || []).forEach(function (d) { add('Damage', d.date, d.responsible || '', d.name, d.costValue, d); });
+    (db.damages || []).forEach(function (d) { if (d.adjust) return; add('Damage', d.date, d.responsible || '', d.name, d.costValue, d); });
     (db.expenses || []).forEach(function (x) { add('Expense', x.date, x.category || '', x.category || '', x.amount, x); });
     (db.staffLedger || []).forEach(function (e) { add('Staff entry', e.date, e.type || '', staffName(e.staffId), e.amount, e); });
     (db.complaints || []).forEach(function (c) {
@@ -5103,7 +5103,7 @@
     var exp = (sc === 'all' ? db.expenses.slice() : branchExpenses(sc)).filter(function (x) { return x.date >= from && x.date <= to; });
     var expTotal = exp.reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
     rows.push(['Expenses', r2(expTotal)]);
-    var dmgTotal = db.damages.filter(function (d) { return (sc === 'all' || d.branchId === sc) && d.date >= from && d.date <= to; })
+    var dmgTotal = db.damages.filter(function (d) { return (sc === 'all' || d.branchId === sc) && d.date >= from && d.date <= to && !d.adjust; })
       .reduce(function (s, d) { return s + Number(d.costValue || 0); }, 0);
     rows.push(['Damage value', r2(dmgTotal)]);
     rows.push(['Net profit', r2(sales - cost - expTotal - dmgTotal)]);
@@ -6324,7 +6324,7 @@
       });
     var list = fApply('damage', all);
     var waiting = all.filter(function (d) { return !d.adjusted; });
-    var loss = all.reduce(function (s, d) { return s + Number(d.costValue || 0); }, 0);
+    var loss = all.filter(function (d) { return !d.adjust; }).reduce(function (s, d) { return s + Number(d.costValue || 0); }, 0);
     var canSettle = can('damage.settle');
     return `<div class="dmg-page">
       <div class="page-head"><div><h2>Damage / loss</h2>
@@ -6340,7 +6340,7 @@
           return `<tr><td class="dmg-date">${esc(fmtDate(d.date))}</td>
             <td class="dmg-what"><b>${esc(d.name || '—')}</b>${d.qty ? `<br><span class="sub">${d.adjust ? 'Change ' + (Number(d.stockMoved) > 0 ? '+' : '') + num(d.stockMoved) : 'Qty ' + num(d.qty)}</span>` : ''}</td>
             <td class="dmg-who${d.responsible ? '' : ' is-empty'}">${esc(d.responsible || '—')}</td>
-            <td class="num dmg-amt">${money(d.costValue)}</td>
+            <td class="num dmg-amt">${d.adjust ? '—' : money(d.costValue)}</td>
             <td class="dmg-note${d.reason ? '' : ' is-empty'}">${esc(d.reason || '—')}</td>
             <td class="dmg-by${d.byName ? '' : ' is-empty'}">${esc(d.byName || '—')}</td>
             <td class="dmg-st">${d.adjusted ? '<span class="badge ok">Settled</span>' : '<span class="badge warn">Pending</span>'}</td>
@@ -7285,7 +7285,7 @@
       var entry = {
         id: uid(), date: today(), created: Date.now(), branchId: d.branchId,
         itemId: it.id, name: it.name, qty: Math.abs(x.delta),
-        costValue: r2((x.delta < 0 ? -x.delta : 0) * (Number(it.cost) || 0)),
+        costValue: 0,
         responsible: '', reason: reason,
         byName: me ? me.name : '', staffId: me ? me.id : '',
         adjusted: true, adjustedAt: Date.now(), adjustedByName: me ? me.name : '',
@@ -7448,7 +7448,7 @@
     db.damages.push({
       id: uid(), date: today(), created: Date.now(), branchId: req.branchId,
       itemId: it.id, name: it.name, qty: Math.abs(row.delta),
-      costValue: r2((row.delta < 0 ? -row.delta : 0) * (Number(it.cost) || 0)),
+      costValue: 0,
       responsible: '', reason: reason,
       byName: me ? me.name : '', staffId: me ? me.id : '',
       adjusted: true, adjustedAt: Date.now(), adjustedByName: me ? me.name : '',
@@ -7483,7 +7483,7 @@
       db.damages.push({
         id: uid(), date: today(), created: Date.now(), branchId: req.branchId,
         itemId: it.id, name: it.name, qty: Math.abs(row.delta),
-        costValue: r2((row.delta < 0 ? -row.delta : 0) * (Number(it.cost) || 0)),
+        costValue: 0,
         responsible: '', reason: reasonBase,
         byName: me ? me.name : '', staffId: me ? me.id : '',
         adjusted: true, adjustedAt: Date.now(), adjustedByName: me ? me.name : '',
@@ -7682,7 +7682,7 @@
         ref: d.reason || 'Damage', branches: [d.branchId],
         moves: moved ? [{ branch: d.branchId, delta: moved }] : [],
         detail: branchName(d.branchId) + (moved ? (moved < 0 ? ' · stock reduced' : ' · stock added') : (d.adjusted ? '' : ' · not adjusted yet')),
-        qty: moved, amt: money(Number(d.costValue || 0)),
+        qty: moved, amt: d.adjust ? '' : money(Number(d.costValue || 0)),
         note: d.adjusted ? '' : (num(d.qty) + ' recorded') });
     });
     (db.transfers || []).forEach(function (t) {
@@ -8391,7 +8391,7 @@
       }, 0);
     var sret = db.sreturns.filter(function (r) { return (sc === 'all' || r.branchId === sc) && r.date >= from && r.date <= to; })
       .reduce(function (s, r) { return s + r.total; }, 0);
-    var dmgTotal = db.damages.filter(function (d) { return (sc === 'all' || d.branchId === sc) && d.date >= from && d.date <= to; })
+    var dmgTotal = db.damages.filter(function (d) { return (sc === 'all' || d.branchId === sc) && d.date >= from && d.date <= to && !d.adjust; })
       .reduce(function (s, d) { return s + Number(d.costValue || 0); }, 0);
     var net = r2(gross - expTotal - dmgTotal);
     var showProfit = can('profit.view');
@@ -13713,7 +13713,7 @@
       db.damages.push({
         id: uid(), date: today(), created: Date.now(), branchId: abranch,
         itemId: ait.id, name: ait.name, qty: Math.abs(delta),
-        costValue: r2((delta < 0 ? -delta : 0) * (Number(ait.cost) || 0)),
+        costValue: 0,
         responsible: '', reason: areason,
         byName: ame ? ame.name : '', staffId: ame ? ame.id : '',
         adjusted: true, adjustedAt: Date.now(), adjustedByName: ame ? ame.name : '',
