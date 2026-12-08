@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v217';
+           var APP_VERSION = 'v218';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -7826,8 +7826,10 @@
         e.sub = subBits.join(' · ');
         /* Show the stock this movement started from and left behind, so a
            transfer or a stock inward reads as "12 → 9" not just "-3". */
-        var showFlow = e.type === 'Transfer in' || e.type === 'Transfer out' ||
-          e.type === 'Purchase' || e.type === 'Purchase return';
+        /* Show the running stock balance (before → after) for every movement
+           that actually changed stock, so the item history reads as a full
+           item ledger rather than only transfers and purchases. */
+        var showFlow = !!e.flow && Object.keys(e.flow).length > 0;
         var flTxt = showFlow ? flowText(e.flow, scopeAll ? (e.branches || []) : [ui.branch], true) : '';
         if (e.type === 'Transfer (pending)') {
           var pt = db.transfers.filter(function (x) { return x.id === e.trId; })[0];
