@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v216';
+           var APP_VERSION = 'v217';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -762,11 +762,13 @@
   function cloudStatusHTML() {
     var c = cloudConf();
     var s2 = ui.cloud || {};
-    if (s2.state === 'busy') return '<span class="badge warn">Syncing</span> <span class="sub">' + esc(s2.msg || 'Talking to the cloud…') + '</span>';
-    if (s2.state === 'ok') return '<span class="badge ok">Synced</span> <span class="sub">' + esc(s2.msg || 'Up to date') + '</span>';
-    if (s2.state === 'error') return '<span class="badge bad">Not synced</span> <span class="sub">' + esc(s2.msg || '') + '</span>';
-    if (c.syncedAt) return '<span class="badge ok">Last sync</span> <span class="sub">' + esc(new Date(c.syncedAt).toLocaleString()) + '</span>';
-    return cloudReady() ? '<span class="badge">Waiting for first sync</span>' : '<span class="badge">Not connected</span>';
+    var w = (typeof cloudWaiting === 'function') ? cloudWaiting() : { total: 0, bills: 0 };
+    var pending = w && w.total ? (' · ' + (w.bills > 0 ? (w.bills + ' bill' + (w.bills === 1 ? '' : 's')) : (w.total + ' change' + (w.total === 1 ? '' : 's'))) + ' waiting') : '';
+    if (s2.state === 'busy') return '<span class="badge warn">⟳ Saving…</span> <span class="sub">' + esc(s2.msg || 'Sending to the cloud…') + '</span>';
+    if (s2.state === 'ok') return '<span class="badge ok">✓ Saved</span> <span class="sub">' + esc(s2.msg || 'Up to date') + pending + '</span>';
+    if (s2.state === 'error') return '<span class="badge bad">! Not saved</span> <span class="sub">' + esc(s2.msg || '') + '</span> <button class="btn xs" type="button" data-act="cloud-push" style="margin-left:8px">Retry</button>';
+    if (c.syncedAt) return '<span class="badge ok">✓ Saved</span> <span class="sub">Last sync ' + esc(new Date(c.syncedAt).toLocaleString()) + pending + '</span>' + (w.total > 0 ? ' <button class="btn xs" type="button" data-act="cloud-push" style="margin-left:8px">Sync now</button>' : '');
+    return cloudReady() ? '<span class="badge">Waiting for first sync</span> <button class="btn xs" type="button" data-act="cloud-push" style="margin-left:8px">Sync now</button>' : '<span class="badge">Not connected</span>';
   }
 
   function cloudSchedule() {
@@ -3758,6 +3760,18 @@
       localStorage.setItem(recentItemsKey(), JSON.stringify(cur));
     } catch (e) {}
   }
+  function hl(text, q) {
+    text = String(text == null ? '' : text);
+    q = String(q == null ? '' : q).trim();
+    if (!q) return esc(text);
+    var low = text.toLowerCase(), n = q.toLowerCase(), out = '', i = 0, idx;
+    while ((idx = low.indexOf(n, i)) >= 0) {
+      out += esc(text.slice(i, idx)) + '<mark class="hl">' + esc(text.slice(idx, idx + q.length)) + '</mark>';
+      i = idx + q.length;
+    }
+    out += esc(text.slice(i));
+    return out;
+  }
   function itemSheetSelectedCount(sel) {
     return Object.keys(sel || {}).filter(function (k) { return Number(sel[k]) > 0; }).length;
   }
@@ -3785,8 +3799,8 @@
       return `<div class="sheet-item${checked ? ' sel' : ''}" data-act="item-sheet-toggle" data-id="${it.id}" role="button" tabindex="0">
         <span class="sheet-check">${checked ? '✓' : ''}</span>
         <span class="sheet-item-main">
-          <span class="sheet-item-name">${esc(it.name)}</span>
-          <span class="sheet-item-meta">${esc(it.cat || 'Item')} · ${money(it.price || 0)} · <span class="${low ? 'badge warn' : 'sub'}">${num(stockQty)} in stock</span></span>
+          <span class="sheet-item-name">${hl(it.name, q)}</span>
+          <span class="sheet-item-meta">${hl(it.cat || 'Item', q)} · ${money(it.price || 0)} · <span class="${low ? 'badge warn' : 'sub'}">${num(stockQty)} in stock</span></span>
         </span>
         ${checked ? `<div class="sheet-qty" data-stop-sheet="1">
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-down" data-id="${it.id}" aria-label="Less">−</button>
@@ -9714,10 +9728,21 @@
       </div>
       <div id="custDupMatches">${c ? '' : ''}</div>
       <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(c ? c.address : '')}"></div>
+      <div id="custFormErr" class="field-error" style="display:none"></div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
         <button class="btn primary" type="submit">Save customer</button>
       </div></form>`);
+    // lightweight inline validation
+    setTimeout(function(){
+      var form = document.querySelector('form[data-form="customer"]');
+      if(!form || form.__valWired) return; form.__valWired = true;
+      var name = form.querySelector('[name="name"]');
+      var err = form.querySelector('#custFormErr');
+      function show(msg){ if(err){ err.textContent = msg; err.style.display = msg ? 'block' : 'none'; } if(name){ name.classList.toggle('invalid', !!msg); } }
+      form.addEventListener('submit', function(ev){ var v = name && name.value ? name.value.trim() : ''; if(!v){ ev.preventDefault(); show('Customer name is required.'); if(name) name.focus(); } });
+      if(name) name.addEventListener('input', function(){ if(name.value.trim()) show(''); });
+    },0);
   }
 
   function expPaidOf(x) {
@@ -10440,7 +10465,7 @@
           <div class="inv-kicker">${esc(ttl)}</div>
           <div class="inv-no">${esc(inv.no)}</div>
           <div class="inv-line">${esc(fmtDate(inv.date))}</div>
-          <div class="inv-pill ${d.status.cls}">${d.status.txt}</div>
+          <div class="inv-pill ${d.status.cls}"><span class="inv-pill-ico" aria-hidden="true">${d.status.cls === 'paid' ? '✓' : (d.status.cls === 'part' ? '◐' : '!')}</span>${d.status.txt}</div>
         </div>
       </header>
       <div class="inv-strip">
@@ -12105,6 +12130,7 @@
       var items = selIds.map(function (k) { return { id: k, qty: Number(sha.sel[k]) }; });
       if (items.length) addItemsToCart(items);
       if (selIds.length) recentItemsTouch(selIds);
+      try { if (window.__haptic) window.__haptic('light'); } catch (e) {}
       sha.open = false; sha.sel = {}; sha.q = '';
       return render();
     }

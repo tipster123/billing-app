@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Asset } from 'expo-asset';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import * as Haptics from 'expo-haptics';
 
 /**
  * Loads the bundled billing web app (assets/web/index.html) into a WebView.
@@ -102,8 +103,24 @@ export default function App() {
         sharedCookiesEnabled={true}
         thirdPartyCookiesEnabled={true}
         startInLoadingState={true}
+        pullToRefreshEnabled={true}
         onNavigationStateChange={(nav) => setCanGoBack(!!nav.canGoBack)}
         onFileDownload={handleDownload}
+        onMessage={(e) => {
+          try {
+            const msg = JSON.parse(e.nativeEvent.data || '{}');
+            if (msg && msg.type === 'haptic') {
+              const k = msg.kind || 'light';
+              if (k === 'success') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              else if (k === 'warning') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+              else if (k === 'error') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+              else if (k === 'heavy') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+              else if (k === 'medium') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }
+          } catch (err) {}
+        }}
+        injectedJavaScript={`window.__haptic=function(k){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'haptic',kind:k||'light'}));}catch(e){}};true;`}
         style={styles.webview}
       />
     </View>

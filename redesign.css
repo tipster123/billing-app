@@ -1030,8 +1030,27 @@
 
   /* small niceties */
   .biz + .sub{margin-top:1px}
+  mark.hl{background:rgba(250,204,21,.45);color:inherit;padding:0 1px;border-radius:2px}
+  /* Inline validation */
+  .inp.invalid{border-color:#dc2626 !important;background:#fef2f2}
+  html[data-theme="dark"] .inp.invalid{background:#3b1f1f}
+  .field-error{color:#dc2626;font-size:11px;margin-top:4px;display:block}
+  /* Skeleton placeholder blocks for loading states */
+  .skeleton{position:relative;overflow:hidden;background:var(--line,#e4e8ee);border-radius:6px;min-height:12px}
+  .skeleton::after{content:'';position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:skeleton-shimmer 1.2s infinite}
+  @keyframes skeleton-shimmer{100%{transform:translateX(100%)}}
+  @media (prefers-reduced-motion: reduce){.skeleton::after{animation:none}}
 
   /* Respect reduced-motion preference: drop transitions/animations */
+  /* High-contrast preference: strengthen borders and text contrast */
+  @media (prefers-contrast: more){
+    :root, html[data-theme="dark"]{
+      --line:#0f172a; --muted:#334155; --text:#000000;
+    }
+    html[data-theme="dark"]{ --text:#ffffff; --line:#e2e8f0; }
+    .btn,.inp,.card,.sheet-item{border-width:2px !important}
+    .inv-pill,.badge{border:1px solid currentColor}
+  }
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{
       animation-duration:0.01ms !important;
