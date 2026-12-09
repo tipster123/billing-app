@@ -275,6 +275,9 @@ create table if not exists public.direct_sales (
   qty numeric,
   buy_price numeric,
   sell_price numeric,
+  transport_charge numeric,
+  margin_amount numeric,
+  delivery_date text,
   margin numeric,
   status text,
   margin_received boolean,
@@ -284,6 +287,9 @@ create table if not exists public.direct_sales (
 alter table public.direct_sales enable row level security;
 drop policy if exists "app all" on public.direct_sales;
 create policy "app all" on public.direct_sales for all to anon using (true) with check (true);
+alter table public.direct_sales add column if not exists transport_charge numeric;
+alter table public.direct_sales add column if not exists margin_amount numeric;
+alter table public.direct_sales add column if not exists delivery_date text;
 
 -- Live updates: this is what lets every open device hear about a row.
 -- Plain SQL (no DO/foreach loop) because the Supabase SQL editor rejects those

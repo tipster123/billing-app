@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v220';
+           var APP_VERSION = 'v221';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -693,6 +693,9 @@
     "  qty numeric,",
     "  buy_price numeric,",
     "  sell_price numeric,",
+    "  transport_charge numeric,",
+    "  margin_amount numeric,",
+    "  delivery_date text,",
     "  margin numeric,",
     "  status text,",
     "  margin_received boolean,",
@@ -702,6 +705,9 @@
     "alter table public.direct_sales enable row level security;",
     "drop policy if exists \"app all\" on public.direct_sales;",
     "create policy \"app all\" on public.direct_sales for all to anon using (true) with check (true);",
+    "alter table public.direct_sales add column if not exists transport_charge numeric;",
+    "alter table public.direct_sales add column if not exists margin_amount numeric;",
+    "alter table public.direct_sales add column if not exists delivery_date text;",
     "",
     "-- Live updates: this is what lets every open device hear about a row.",
     "-- Plain SQL (no DO/foreach loop) because the Supabase SQL editor rejects",
@@ -1088,7 +1094,7 @@
         return { id: a.id, at: Number(a.at) || 0, date: a.date || '', type: a.type || '', text: a.text || '', who: a.who || '', data: a };
       } },
     { key: 'directSales', table: 'direct_sales', row: function (d) {
-        return { id: d.id, date: d.date || '', supplier: d.supplier || '', customer: d.customer || '', product: d.product || '', qty: Number(d.qty) || 0, buy_price: Number(d.buyPrice) || 0, sell_price: Number(d.sellPrice) || 0, margin: Number(d.margin) || 0, status: d.status || 'pending', margin_received: !!d.marginReceived, data: d };
+        return { id: d.id, date: d.date || '', supplier: d.supplier || '', customer: d.customer || '', product: d.product || '', qty: Number(d.qty) || 0, buy_price: Number(d.buyPrice) || 0, sell_price: Number(d.sellPrice) || 0, transport_charge: Number(d.transportCharge) || 0, margin_amount: d.marginAmount === '' || d.marginAmount == null ? null : Number(d.marginAmount), delivery_date: d.deliveryDate || '', margin: Number(d.margin) || 0, status: d.status || 'pending', margin_received: !!d.marginReceived, data: d };
       } },
     { key: 'stockcounts', table: 'stockcounts', row: function (sc) {
         var items = Array.isArray(sc.items) ? sc.items : [];
@@ -6375,8 +6381,75 @@
   }
   function directSellAmt(d) { return r2((Number(d.qty) || 0) * (Number(d.sellPrice) || 0)); }
   function directBuyAmt(d) { return r2((Number(d.qty) || 0) * (Number(d.buyPrice) || 0)); }
+  function directTransport(d) { return r2(Number(d.transportCharge) || 0); }
+  /* Optional manual margin: if owner later typed an amount, use it. */
   function directMarginOf(d) {
-    return r2(directSellAmt(d) - directBuyAmt(d));
+    if (d.marginAmount != null && String(d.marginAmount).trim() !== '' && isFinite(Number(d.marginAmount))) return r2(Number(d.marginAmount));
+    return r2(directSellAmt(d) - directBuyAmt(d) - directTransport(d));
+  }
+  function directMarginIsManual(d) {
+    return d.marginAmount != null && String(d.marginAmount).trim() !== '' && isFinite(Number(d.marginAmount));
+  }
+  function directSearchHTML(kind, q) {
+    var query = String(q || '').trim();
+    if (!query) return '';
+    var qa = esc(query).replace(/"/g, '&quot;');
+    var rows = [];
+    if (kind === 'supplier') {
+      rows = (db.suppliers || []).filter(function (x) { return match(x.name, query) || match(x.phone, query) || match(x.email, query); }).slice(0, 7).map(function (x) {
+        return '<button type="button" class="p-pick" data-act="ds-pick" data-kind="supplier" data-id="' + x.id + '" data-name="' + esc(x.name).replace(/"/g, '&quot;') + '"><span class="grow"><span class="nm">' + esc(x.name) + '</span><span class="meta">' + esc(x.phone || 'no phone') + '</span></span><span class="pr">Pick</span></button>';
+      });
+      if (!rows.length) return '<div class="p-pick-empty">No supplier matches. You can still type the name and save.</div>';
+      return '<div class="p-picks">' + rows.join('') + '</div>';
+    }
+    if (kind === 'customer') {
+      rows = (db.customers || []).filter(function (x) { return match(x.name, query) || match(x.phone, query) || match(x.email, query); }).slice(0, 7).map(function (x) {
+        return '<button type="button" class="p-pick" data-act="ds-pick" data-kind="customer" data-id="' + x.id + '" data-name="' + esc(x.name).replace(/"/g, '&quot;') + '" data-phone="' + esc(x.phone || '').replace(/"/g, '&quot;') + '"><span class="grow"><span class="nm">' + esc(x.name) + '</span><span class="meta">' + esc(x.phone || 'no phone') + '</span></span><span class="pr">Pick</span></button>';
+      });
+      /* also suggest customers from previous direct sales */
+      var seen = {};
+      (db.directSales || []).forEach(function (x) {
+        var k = String(x.customer || '').toLowerCase();
+        if (!k || seen[k]) return; seen[k] = 1;
+        if (match(x.customer, query) || match(x.customerPhone, query)) {
+          rows.push('<button type="button" class="p-pick" data-act="ds-pick" data-kind="customer" data-name="' + esc(x.customer).replace(/"/g, '&quot;') + '" data-phone="' + esc(x.customerPhone || '').replace(/"/g, '&quot;') + '"><span class="grow"><span class="nm">' + esc(x.customer) + '</span><span class="meta">' + esc(x.customerPhone || 'previous direct sale') + '</span></span><span class="pr">Pick</span></button>');
+        }
+      });
+      if (!rows.length) return '<div class="p-pick-empty">No customer matches. You can still type the name and save.</div>';
+      return '<div class="p-picks">' + rows.slice(0, 7).join('') + '</div>';
+    }
+    /* product: suggest from Items & stock catalogue, and from previous direct sales */
+    rows = (db.items || []).filter(function (x) { return !x.discontinued && (match(x.name, query) || match(x.sku, query) || match(x.category, query)); }).slice(0, 6).map(function (x) {
+      return '<button type="button" class="p-pick" data-act="ds-pick" data-kind="product" data-id="' + x.id + '" data-name="' + esc(x.name).replace(/"/g, '&quot;') + '" data-price="' + (Number(x.price) || 0) + '" data-cost="' + (Number(x.cost) || 0) + '"><span class="grow"><span class="nm">' + esc(x.name) + '</span><span class="meta">' + esc(x.sku || 'item') + '</span></span><span class="pr">' + money(Number(x.price) || 0) + '</span></button>';
+    });
+    var seenP = {};
+    (db.directSales || []).forEach(function (x) {
+      var k = String(x.product || '').toLowerCase();
+      if (!k || seenP[k]) return; seenP[k] = 1;
+      if (match(x.product, query)) {
+        rows.push('<button type="button" class="p-pick" data-act="ds-pick" data-kind="product" data-name="' + esc(x.product).replace(/"/g, '&quot;') + '" data-price="' + (Number(x.sellPrice) || 0) + '" data-cost="' + (Number(x.buyPrice) || 0) + '"><span class="grow"><span class="nm">' + esc(x.product) + '</span><span class="meta">previous direct sale</span></span><span class="pr">' + money(Number(x.sellPrice) || 0) + '</span></button>');
+      }
+    });
+    if (!rows.length) return '<div class="p-pick-empty">No product matches. You can type any product name and save.</div>';
+    return '<div class="p-picks">' + rows.slice(0, 7).join('') + '</div>';
+  }
+  function directMarginHintHTML(form) {
+    if (!form) return '';
+    var qty = Number((form.querySelector('[name="qty"]') || {}).value) || 0;
+    var buy = Number((form.querySelector('[name="buyPrice"]') || {}).value) || 0;
+    var sell = Number((form.querySelector('[name="sellPrice"]') || {}).value) || 0;
+    var tr = Number((form.querySelector('[name="transportCharge"]') || {}).value) || 0;
+    var manualEl = form.querySelector('[name="marginAmount"]');
+    var manual = manualEl && String(manualEl.value).trim() !== '' ? Number(manualEl.value) : null;
+    var auto = r2(qty * sell - qty * buy - tr);
+    if (manual != null && isFinite(manual)) return 'Margin will be <b>' + esc(money(manual)) + '</b> (your amount). Leave the margin field empty to use the calculated margin.';
+    return 'Calculated margin: <b>' + esc(money(auto)) + '</b> = customer total − company total − transport charges. Add your own margin amount later if needed.';
+  }
+  function directRefreshHint() {
+    var form = document.querySelector('form[data-form="directsale"]');
+    if (!form) return;
+    var hint = document.getElementById('dsMarginHint');
+    if (hint) hint.innerHTML = directMarginHintHTML(form);
   }
   function directStatusBadge(stt) {
     if (stt === 'delivered') return '<span class="badge ok">Delivered</span>';
@@ -6389,9 +6462,10 @@
     var st = directState();
     var rows = directFiltered();
     var all = directRows();
-    var totSell = 0, totMargin = 0, totRecv = 0, pendMargin = 0;
+    var totSell = 0, totMargin = 0, totRecv = 0, pendMargin = 0, totTrans = 0;
     all.forEach(function (d) {
       totSell = r2(totSell + directSellAmt(d));
+      totTrans = r2(totTrans + directTransport(d));
       var m = directMarginOf(d); totMargin = r2(totMargin + m);
       if (d.marginReceived) totRecv = r2(totRecv + m); else pendMargin = r2(pendMargin + m);
     });
@@ -6404,7 +6478,7 @@
       <div class="grid3" style="margin-bottom:12px">
         <div class="card"><div class="sub">Total orders</div><div style="font-size:22px;font-weight:700">${all.length}</div><div class="sub">${rows.length} shown</div></div>
         <div class="card"><div class="sub">Customer price total</div><div style="font-size:22px;font-weight:700">${esc(money(totSell))}</div><div class="sub">What customers pay the company</div></div>
-        <div class="card"><div class="sub">Your margin</div><div style="font-size:22px;font-weight:700;color:var(--primary)">${esc(money(totMargin))}</div><div class="sub">Received ${esc(money(totRecv))} · ${esc(money(pendMargin))} to collect</div></div>
+        <div class="card"><div class="sub">Your margin</div><div style="font-size:22px;font-weight:700;color:var(--primary)">${esc(money(totMargin))}</div><div class="sub">Received ${esc(money(totRecv))} · ${esc(money(pendMargin))} to collect${totTrans ? ' · Transport ' + esc(money(totTrans)) : ''}</div></div>
       </div>
       <div class="card" style="margin-bottom:12px">
         <div class="searchbox" style="margin-bottom:10px">${ico('search')}<input class="inp" data-input="ds-q" placeholder="Search supplier, customer, product, bill no…" value="${esc(st.q || '')}"></div>
@@ -6421,7 +6495,7 @@
         </div>
       </div>
       ${rows.length ? `<div class="table-wrap"><table class="data"><thead><tr>
-        <th>Date</th><th>Supplier (company)</th><th>Customer</th><th>Product</th><th class="num">Qty</th><th class="num">Company price</th><th class="num">Customer price</th><th class="num">Your margin</th><th>Delivery</th><th>Margin</th><th></th>
+        <th>Date</th><th>Supplier (company)</th><th>Customer</th><th>Product</th><th class="num">Qty</th><th class="num">Company price</th><th class="num">Customer price</th><th class="num">Transport</th><th class="num">Your margin</th><th>Delivery</th><th>Margin</th><th></th>
         </tr></thead><tbody>${rows.map(function (d) {
           var m = directMarginOf(d);
           return `<tr><td>${esc(fmtDate(d.date))}</td>
@@ -6431,8 +6505,9 @@
             <td class="num">${num(d.qty)}</td>
             <td class="num">${esc(money(directBuyAmt(d)))}<br><span class="sub">@ ${esc(money(Number(d.buyPrice) || 0))}</span></td>
             <td class="num">${esc(money(directSellAmt(d)))}<br><span class="sub">@ ${esc(money(Number(d.sellPrice) || 0))}</span></td>
-            <td class="num"><b style="color:var(--primary)">${esc(money(m))}</b></td>
-            <td>${directStatusBadge(d.status)}</td>
+            <td class="num">${directTransport(d) ? esc(money(directTransport(d))) : '<span class="sub">—</span>'}</td>
+            <td class="num"><b style="color:var(--primary)">${esc(money(m))}</b>${directMarginIsManual(d) ? '<br><span class="sub">your amount</span>' : ''}</td>
+            <td>${directStatusBadge(d.status)}${d.deliveryDate ? `<br><span class="sub">${esc(fmtDate(d.deliveryDate))}</span>` : ''}</td>
             <td>${d.marginReceived ? '<span class="badge ok">Received</span>' : '<span class="badge warn">To collect</span>'}</td>
             <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="ds-edit" data-id="${d.id}">Edit</button> <button class="btn sm danger ghost" data-act="ds-del" data-id="${d.id}">Delete</button></td></tr>`;
         }).join('')}</tbody></table></div>`
@@ -6443,43 +6518,53 @@
     if (!S.isOwner()) return toast('Direct sales is only for the owner');
     var d = null;
     if (id) { d = (db.directSales || []).filter(function (x) { return x.id === id; })[0] || null; }
-    d = d || { date: today(), supplier: '', customer: '', customerPhone: '', product: '', qty: 1, buyPrice: 0, sellPrice: 0, status: 'pending', marginReceived: false, billNo: '', deliveryNote: '', note: '' };
-    var supList = (db.suppliers || []).map(function (x) { return x.name; }).filter(Boolean);
+    d = d || { date: today(), supplier: '', customer: '', customerPhone: '', product: '', qty: 1, buyPrice: 0, sellPrice: 0, status: 'pending', marginReceived: false, billNo: '', deliveryNote: '', note: '', deliveryDate: '', transportCharge: 0, marginAmount: '' };
+    var manMargin = directMarginIsManual(d) ? d.marginAmount : '';
     openModal(id ? 'Edit direct sale' : 'New direct sale', `<form data-form="directsale">
       <input type="hidden" name="id" value="${esc(id || '')}">
       <div class="grid2">
-        <div class="field"><label>Supplier (company) *</label>
-          <input class="inp" name="supplier" list="dsSupList" placeholder="Company name" autocomplete="off" required value="${esc(d.supplier || '')}">
-          <datalist id="dsSupList">${supList.map(function (v) { return `<option value="${esc(v)}">`; }).join('')}</datalist></div>
-        <div class="field"><label>Customer *</label>
-          <input class="inp" name="customer" placeholder="Customer name" autocomplete="off" required value="${esc(d.customer || '')}"></div>
+        <div class="field" style="position:relative"><label>Supplier (company) *</label>
+          <input class="inp" name="supplier" data-input="ds-supplier-name" placeholder="Search or type company name" autocomplete="off" required value="${esc(d.supplier || '')}">
+          <div id="dsSupPick" class="p-picks" style="margin-top:6px"></div></div>
+        <div class="field" style="position:relative"><label>Customer *</label>
+          <input class="inp" name="customer" data-input="ds-customer-name" placeholder="Search or type customer name" autocomplete="off" required value="${esc(d.customer || '')}">
+          <div id="dsCustPick" class="p-picks" style="margin-top:6px"></div></div>
       </div>
       <div class="grid2">
         <div class="field"><label>Customer phone</label><input class="inp" name="customerPhone" placeholder="Phone (optional)" autocomplete="off" value="${esc(d.customerPhone || '')}"></div>
-        <div class="field"><label>Date</label><input class="inp" type="date" name="date" value="${esc(d.date || today())}"></div>
+        <div class="field"><label>Order date</label><input class="inp" type="date" name="date" value="${esc(d.date || today())}"></div>
       </div>
-      <div class="field"><label>Product *</label><input class="inp" name="product" placeholder="Product name" autocomplete="off" required value="${esc(d.product || '')}"></div>
+      <div class="field" style="position:relative"><label>Product *</label>
+        <input class="inp" name="product" data-input="ds-product-name" placeholder="Search item or type product name" autocomplete="off" required value="${esc(d.product || '')}">
+        <div id="dsProdPick" class="p-picks" style="margin-top:6px"></div></div>
       <div class="grid2">
-        <div class="field"><label>Quantity</label><input class="inp" type="text" inputmode="decimal" name="qty" value="${d.qty != null ? d.qty : 1}"></div>
+        <div class="field"><label>Quantity</label><input class="inp" type="text" inputmode="decimal" name="qty" data-input="ds-calc" value="${d.qty != null ? d.qty : 1}"></div>
         <div class="field"><label>Delivery status</label><select class="inp" name="status">
           ${[['pending','Pending — not sent'],['ordered','Ordered to company'],['delivered','Delivered to customer'],['done','Done']].map(function (o) { return `<option value="${o[0]}"${(d.status || 'pending') === o[0] ? ' selected' : ''}>${o[1]}</option>`; }).join('')}
         </select></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>Company price (per unit, ₹)</label><input class="inp" type="text" inputmode="decimal" name="buyPrice" placeholder="What company charges" value="${Number(d.buyPrice) || ''}"></div>
-        <div class="field"><label>Customer price (per unit, ₹)</label><input class="inp" type="text" inputmode="decimal" name="sellPrice" placeholder="What customer pays company" value="${Number(d.sellPrice) || ''}"></div>
+        <div class="field"><label>Company price (per unit, ₹)</label><input class="inp" type="text" inputmode="decimal" name="buyPrice" data-input="ds-calc" placeholder="What company charges" value="${Number(d.buyPrice) || ''}"></div>
+        <div class="field"><label>Customer price (per unit, ₹)</label><input class="inp" type="text" inputmode="decimal" name="sellPrice" data-input="ds-calc" placeholder="What customer pays company" value="${Number(d.sellPrice) || ''}"></div>
       </div>
-      <div class="hint" id="dsMarginHint">Your margin = customer price − company price, per unit.</div>
       <div class="grid2">
+        <div class="field"><label>Transport charges (₹)</label><input class="inp" type="text" inputmode="decimal" name="transportCharge" data-input="ds-calc" placeholder="0" value="${Number(d.transportCharge) || ''}"></div>
+        <div class="field"><label>Your margin amount (₹) — optional</label><input class="inp" type="text" inputmode="decimal" name="marginAmount" data-input="ds-calc" placeholder="Leave empty for auto" value="${manMargin !== '' && manMargin != null ? esc(manMargin) : ''}"></div>
+      </div>
+      <div class="hint" id="dsMarginHint">Margin is calculated from customer price, company price and transport charges. Leave the margin amount empty unless you want to set it yourself.</div>
+      <div class="grid2">
+        <div class="field"><label>Delivery date</label><input class="inp" type="date" name="deliveryDate" value="${esc(d.deliveryDate || '')}"></div>
         <div class="field"><label>Company bill no.</label><input class="inp" name="billNo" placeholder="Bill sent to customer (optional)" autocomplete="off" value="${esc(d.billNo || '')}"></div>
+      </div>
+      <div class="grid2">
         <div class="field"><label>Margin received from company?</label><select class="inp" name="marginReceived">
           <option value="0"${!d.marginReceived ? ' selected' : ''}>Not yet — to collect</option>
           <option value="1"${d.marginReceived ? ' selected' : ''}>Received</option>
         </select></div>
+        <div class="field"><label>Delivery note</label><input class="inp" name="deliveryNote" placeholder="Address, tracking, note…" autocomplete="off" value="${esc(d.deliveryNote || '')}"></div>
       </div>
-      <div class="field"><label>Delivery note</label><input class="inp" name="deliveryNote" placeholder="Delivered on…, address, tracking…" autocomplete="off" value="${esc(d.deliveryNote || '')}"></div>
       <div class="field"><label>Note</label><input class="inp" name="note" placeholder="Anything else" autocomplete="off" value="${esc(d.note || '')}"></div>
-      <div class="hint">This is only your register. It does not change stock, bills, purchases or any report.</div>
+      <div class="hint">This is only your register. It does not change stock, bills, purchases or any other report.</div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
         <button class="btn primary" type="submit">${id ? 'Save changes' : 'Save direct sale'}</button>
@@ -6490,16 +6575,16 @@
     if (!S.isOwner()) return toast('Direct sales is only for the owner');
     var rows = directFiltered();
     var out = [['Direct sales report — owner only', '', '', '']];
-    out.push(['Date','Supplier (company)','Customer','Customer phone','Product','Qty','Company price','Customer price','Company total','Customer total','Your margin','Delivery status','Margin received','Company bill no.','Delivery note','Note']);
+    out.push(['Date','Supplier (company)','Customer','Customer phone','Product','Qty','Company price','Customer price','Company total','Customer total','Transport charges','Your margin','Margin type','Delivery status','Delivery date','Margin received','Company bill no.','Delivery note','Note']);
     rows.forEach(function (d) {
       out.push([d.date || '', d.supplier || '', d.customer || '', d.customerPhone || '', d.product || '', Number(d.qty) || 0,
-        r2(Number(d.buyPrice) || 0), r2(Number(d.sellPrice) || 0), directBuyAmt(d), directSellAmt(d), directMarginOf(d),
-        d.status || 'pending', d.marginReceived ? 'Received' : 'To collect', d.billNo || '', d.deliveryNote || '', d.note || '']);
+        r2(Number(d.buyPrice) || 0), r2(Number(d.sellPrice) || 0), directBuyAmt(d), directSellAmt(d), directTransport(d), directMarginOf(d), directMarginIsManual(d) ? 'Your amount' : 'Calculated',
+        d.status || 'pending', d.deliveryDate || '', d.marginReceived ? 'Received' : 'To collect', d.billNo || '', d.deliveryNote || '', d.note || '']);
     });
-    var tm = 0, ts = 0, tb = 0;
-    rows.forEach(function (d) { tm = r2(tm + directMarginOf(d)); ts = r2(ts + directSellAmt(d)); tb = r2(tb + directBuyAmt(d)); });
+    var tm = 0, ts = 0, tb = 0, tt = 0;
+    rows.forEach(function (d) { tm = r2(tm + directMarginOf(d)); ts = r2(ts + directSellAmt(d)); tb = r2(tb + directBuyAmt(d)); tt = r2(tt + directTransport(d)); });
     out.push([]);
-    out.push(['Totals','', '', '', '', '', '', '', tb, ts, tm]);
+    out.push(['Totals','', '', '', '', '', '', '', tb, ts, tt, tm]);
     if (!downloadCsv('direct-sales-' + today() + '.csv', out)) return toast('This browser cannot save the CSV');
     toast('Direct sales report downloaded');
   }
@@ -12629,6 +12714,33 @@
       save(); render();
       return toast('Direct sale deleted', { undo: { label: 'Restored', run: function () { if (!Array.isArray(db.directSales)) db.directSales = []; db.directSales.push(dsSnap); } } });
     }
+    if (action === 'ds-pick') {
+      if (!S.isOwner()) return toast('Direct sales is only for the owner');
+      var dsKind = el.getAttribute('data-kind') || '';
+      var dsName = el.getAttribute('data-name') || '';
+      var dsForm = el.closest ? el.closest('form[data-form="directsale"]') : null;
+      if (!dsForm) return;
+      if (dsKind === 'supplier') {
+        var sInp = dsForm.querySelector('[name="supplier"]'); if (sInp) sInp.value = dsName;
+        var sBox = document.getElementById('dsSupPick'); if (sBox) sBox.innerHTML = '';
+        if (sInp) sInp.focus();
+      } else if (dsKind === 'customer') {
+        var cInp = dsForm.querySelector('[name="customer"]'); if (cInp) cInp.value = dsName;
+        var ph = el.getAttribute('data-phone') || '';
+        if (ph) { var phInp = dsForm.querySelector('[name="customerPhone"]'); if (phInp && !phInp.value) phInp.value = ph; }
+        var cBox = document.getElementById('dsCustPick'); if (cBox) cBox.innerHTML = '';
+        if (cInp) cInp.focus();
+      } else if (dsKind === 'product') {
+        var pInp = dsForm.querySelector('[name="product"]'); if (pInp) pInp.value = dsName;
+        var pr = el.getAttribute('data-price'); var co = el.getAttribute('data-cost');
+        if (pr) { var sellInp = dsForm.querySelector('[name="sellPrice"]'); if (sellInp && !sellInp.value) sellInp.value = pr; }
+        if (co) { var buyInp = dsForm.querySelector('[name="buyPrice"]'); if (buyInp && !buyInp.value) buyInp.value = co; }
+        var pBox = document.getElementById('dsProdPick'); if (pBox) pBox.innerHTML = '';
+        directRefreshHint();
+        if (pInp) pInp.focus();
+      }
+      return;
+    }
     if (action === 'ds-export') {
       if (!S.isOwner()) return toast('Direct sales is only for the owner');
       return directExportCsv();
@@ -13949,18 +14061,24 @@
       if (!dsProduct) return toast('Product is required');
       var dsQty = Number(data.qty) || 0;
       if (!(dsQty > 0)) return toast('Enter quantity');
+      var dsTrans = r2(Number(data.transportCharge) || 0);
+      var dsManualRaw = data.marginAmount != null ? String(data.marginAmount).trim() : '';
+      var dsManual = dsManualRaw !== '' && isFinite(Number(dsManualRaw)) ? r2(Number(dsManualRaw)) : '';
       var dsRec = {
         supplier: dsSupplier, customer: dsCustomer,
         customerPhone: String(data.customerPhone || '').trim(),
         product: dsProduct, qty: dsQty,
         buyPrice: r2(Number(data.buyPrice) || 0), sellPrice: r2(Number(data.sellPrice) || 0),
+        transportCharge: dsTrans,
+        deliveryDate: String(data.deliveryDate || '').trim(),
         date: data.date || today(), status: data.status || 'pending',
         marginReceived: data.marginReceived === '1' || data.marginReceived === 1,
+        marginAmount: dsManual,
         billNo: String(data.billNo || '').trim(),
         deliveryNote: String(data.deliveryNote || '').trim(),
         note: String(data.note || '').trim()
       };
-      dsRec.margin = r2(dsRec.qty * dsRec.sellPrice - dsRec.qty * dsRec.buyPrice);
+      dsRec.margin = directMarginOf(dsRec);
       if (data.id) {
         var dsEx = db.directSales.filter(function (x) { return x.id === data.id; })[0];
         if (dsEx) { Object.keys(dsRec).forEach(function (k) { dsEx[k] = dsRec[k]; }); dsEx.created = dsEx.created || Date.now(); }
@@ -14223,6 +14341,19 @@
     if (kind === 'ds-q') {
       var dst = directState(); dst.q = el.value; return render();
     }
+    if (kind === 'ds-supplier-name') {
+      var boxS = document.getElementById('dsSupPick'); if (boxS) boxS.innerHTML = directSearchHTML('supplier', el.value);
+      return;
+    }
+    if (kind === 'ds-customer-name') {
+      var boxC = document.getElementById('dsCustPick'); if (boxC) boxC.innerHTML = directSearchHTML('customer', el.value);
+      return;
+    }
+    if (kind === 'ds-product-name') {
+      var boxP = document.getElementById('dsProdPick'); if (boxP) boxP.innerHTML = directSearchHTML('product', el.value);
+      return;
+    }
+    if (kind === 'ds-calc') { directRefreshHint(); return; }
     if (kind === 'prof-q') {
       var pst = profState();
       pst.q = el.value;
