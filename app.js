@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v221';
+           var APP_VERSION = 'v222';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -6382,10 +6382,10 @@
   function directSellAmt(d) { return r2((Number(d.qty) || 0) * (Number(d.sellPrice) || 0)); }
   function directBuyAmt(d) { return r2((Number(d.qty) || 0) * (Number(d.buyPrice) || 0)); }
   function directTransport(d) { return r2(Number(d.transportCharge) || 0); }
-  /* Optional manual margin: if owner later typed an amount, use it. */
+  /* Optional manual margin: only the owner's entered amount is counted. */
   function directMarginOf(d) {
     if (d.marginAmount != null && String(d.marginAmount).trim() !== '' && isFinite(Number(d.marginAmount))) return r2(Number(d.marginAmount));
-    return r2(directSellAmt(d) - directBuyAmt(d) - directTransport(d));
+    return 0;
   }
   function directMarginIsManual(d) {
     return d.marginAmount != null && String(d.marginAmount).trim() !== '' && isFinite(Number(d.marginAmount));
@@ -6442,8 +6442,8 @@
     var manualEl = form.querySelector('[name="marginAmount"]');
     var manual = manualEl && String(manualEl.value).trim() !== '' ? Number(manualEl.value) : null;
     var auto = r2(qty * sell - qty * buy - tr);
-    if (manual != null && isFinite(manual)) return 'Margin will be <b>' + esc(money(manual)) + '</b> (your amount). Leave the margin field empty to use the calculated margin.';
-    return 'Calculated margin: <b>' + esc(money(auto)) + '</b> = customer total − company total − transport charges. Add your own margin amount later if needed.';
+    if (manual != null && isFinite(manual)) return 'Margin will be saved as <b>' + esc(money(manual)) + '</b> (your amount).';
+    return 'Margin is optional. Suggested margin: <b>' + esc(money(auto)) + '</b> (customer total − company total − transport). Leave empty for now and add it later.';
   }
   function directRefreshHint() {
     var form = document.querySelector('form[data-form="directsale"]');
@@ -6506,7 +6506,7 @@
             <td class="num">${esc(money(directBuyAmt(d)))}<br><span class="sub">@ ${esc(money(Number(d.buyPrice) || 0))}</span></td>
             <td class="num">${esc(money(directSellAmt(d)))}<br><span class="sub">@ ${esc(money(Number(d.sellPrice) || 0))}</span></td>
             <td class="num">${directTransport(d) ? esc(money(directTransport(d))) : '<span class="sub">—</span>'}</td>
-            <td class="num"><b style="color:var(--primary)">${esc(money(m))}</b>${directMarginIsManual(d) ? '<br><span class="sub">your amount</span>' : ''}</td>
+            <td class="num">${directMarginIsManual(d) ? '<b style="color:var(--primary)">' + esc(money(m)) + '</b><br><span class="sub">your amount</span>' : '<span class="sub">—</span>'}</td>
             <td>${directStatusBadge(d.status)}${d.deliveryDate ? `<br><span class="sub">${esc(fmtDate(d.deliveryDate))}</span>` : ''}</td>
             <td>${d.marginReceived ? '<span class="badge ok">Received</span>' : '<span class="badge warn">To collect</span>'}</td>
             <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="ds-edit" data-id="${d.id}">Edit</button> <button class="btn sm danger ghost" data-act="ds-del" data-id="${d.id}">Delete</button></td></tr>`;
@@ -6551,7 +6551,7 @@
         <div class="field"><label>Transport charges (₹)</label><input class="inp" type="text" inputmode="decimal" name="transportCharge" data-input="ds-calc" placeholder="0" value="${Number(d.transportCharge) || ''}"></div>
         <div class="field"><label>Your margin amount (₹) — optional</label><input class="inp" type="text" inputmode="decimal" name="marginAmount" data-input="ds-calc" placeholder="Leave empty for auto" value="${manMargin !== '' && manMargin != null ? esc(manMargin) : ''}"></div>
       </div>
-      <div class="hint" id="dsMarginHint">Margin is calculated from customer price, company price and transport charges. Leave the margin amount empty unless you want to set it yourself.</div>
+      <div class="hint" id="dsMarginHint">Margin is optional. Leave it empty for now and add your margin amount later.</div>
       <div class="grid2">
         <div class="field"><label>Delivery date</label><input class="inp" type="date" name="deliveryDate" value="${esc(d.deliveryDate || '')}"></div>
         <div class="field"><label>Company bill no.</label><input class="inp" name="billNo" placeholder="Bill sent to customer (optional)" autocomplete="off" value="${esc(d.billNo || '')}"></div>
