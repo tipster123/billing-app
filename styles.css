@@ -2232,3 +2232,30 @@ html[data-theme="dark"] .ec-pickline b.bad{color:#f87171}
 .inv-del{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:700;
   padding:1px 6px;border-radius:999px;background:var(--brand-soft);color:var(--brand-ink);
   white-space:nowrap}
+
+/* ---------- direct sales: compact stats, filter and list (v223) ---------- */
+.ds-stats{display:flex;flex-wrap:wrap;gap:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);margin-bottom:8px;overflow:hidden}
+.ds-stat{flex:1 1 150px;padding:6px 10px;min-width:130px}
+.ds-stat + .ds-stat{border-left:1px solid var(--line-soft)}
+.ds-stat-v{font-size:16px;font-weight:700;line-height:1.2;white-space:nowrap}
+.ds-filter{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 8px;margin-bottom:8px}
+.ds-filter .searchbox{flex:1 1 140px;min-width:120px;height:30px}
+.ds-filter .inp.ds-f{flex:0 1 118px;width:auto;height:30px;padding:3px 6px;font-size:12px}
+.ds-filter .inp.ds-fdate{flex:0 1 118px;width:auto;height:30px;padding:3px 4px;font-size:12px}
+.ds-wrap{border-radius:var(--r-sm)}
+.ds-table{font-size:12px;min-width:0}
+.ds-table th,.ds-table td{padding:4px 7px;white-space:nowrap;line-height:1.3}
+.ds-table th{font-size:9.5px;padding-top:6px;padding-bottom:6px}
+.ds-table td .sub{font-size:11px}
+.ds-table .badge{font-size:10.5px;padding:2px 7px}
+.ds-acts{text-align:right;white-space:nowrap}
+.ds-act{padding:2px 7px;font-size:11px;line-height:1.25}
+@media (max-width:640px){
+  .ds-stat{flex:1 1 44%;padding:7px 10px}
+  .ds-stat + .ds-stat{border-left:0}
+  .ds-stat:nth-child(2){border-left:1px solid var(--line-soft)}
+  .ds-stat:nth-child(3){flex-basis:100%;border-top:1px solid var(--line-soft)}
+  .ds-filter .searchbox{flex-basis:100%}
+  .ds-filter .inp.ds-f{flex:1 1 42%}
+  .ds-filter .inp.ds-fdate{flex:1 1 42%}
+}

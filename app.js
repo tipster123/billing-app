@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v222';
+           var APP_VERSION = 'v223';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -6471,47 +6471,45 @@
     });
     var opts = [['all','All'],['pending','Pending'],['ordered','Ordered'],['delivered','Delivered'],['done','Done']];
     var supOpts = [''].concat((db.suppliers || []).map(function (x) { return x.name; })).filter(function (v, i, a) { return a.indexOf(v) === i; });
-    return `<div class="page-head"><div><h2>Direct sales</h2>
+    return `<div class="ds-page"><div class="page-head"><div><h2>Direct sales</h2>
       <div class="sub">Owner only · Company orders — no stock, no bill, separate report</div></div>
       <div class="row-actions"><button class="btn sm" data-act="ds-export">Export CSV</button>
       <button class="btn primary" data-act="ds-new">+ New direct sale</button></div></div>
-      <div class="grid3" style="margin-bottom:12px">
-        <div class="card"><div class="sub">Total orders</div><div style="font-size:22px;font-weight:700">${all.length}</div><div class="sub">${rows.length} shown</div></div>
-        <div class="card"><div class="sub">Customer price total</div><div style="font-size:22px;font-weight:700">${esc(money(totSell))}</div><div class="sub">What customers pay the company</div></div>
-        <div class="card"><div class="sub">Your margin</div><div style="font-size:22px;font-weight:700;color:var(--primary)">${esc(money(totMargin))}</div><div class="sub">Received ${esc(money(totRecv))} · ${esc(money(pendMargin))} to collect${totTrans ? ' · Transport ' + esc(money(totTrans)) : ''}</div></div>
+      <div class="ds-stats">
+        <div class="ds-stat"><div class="sub">Total orders</div><div class="ds-stat-v">${all.length}<span class="sub"> · ${rows.length} shown</span></div></div>
+        <div class="ds-stat"><div class="sub">Customer price total</div><div class="ds-stat-v">${esc(money(totSell))}</div></div>
+        <div class="ds-stat"><div class="sub">Your margin</div><div class="ds-stat-v" style="color:var(--primary)">${esc(money(totMargin))}</div><div class="sub">Received ${esc(money(totRecv))} · ${esc(money(pendMargin))} to collect${totTrans ? ' · Transport ' + esc(money(totTrans)) : ''}</div></div>
       </div>
-      <div class="card" style="margin-bottom:12px">
-        <div class="searchbox" style="margin-bottom:10px">${ico('search')}<input class="inp" data-input="ds-q" placeholder="Search supplier, customer, product, bill no…" value="${esc(st.q || '')}"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-          <label class="sub" style="flex:1 1 160px">Status<select class="inp" data-change="ds-status" style="width:100%">
-            ${opts.map(function (o) { return `<option value="${o[0]}"${st.status === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`; }).join('')}
-          </select></label>
-          <label class="sub" style="flex:1 1 140px">Supplier<select class="inp" data-change="ds-supplier" style="width:100%">
-            <option value=""${!st.supplier ? ' selected' : ''}>All suppliers</option>
-            ${supOpts.slice(1).map(function (v) { return `<option value="${esc(v)}"${st.supplier === v ? ' selected' : ''}>${esc(v)}</option>`; }).join('')}
-          </select></label>
-          <label class="sub" style="flex:1 1 130px">From<input class="inp" type="date" data-change="ds-from" value="${esc(st.from || '')}"></label>
-          <label class="sub" style="flex:1 1 130px">To<input class="inp" type="date" data-change="ds-to" value="${esc(st.to || '')}"></label>
-        </div>
+      <div class="card ds-filter">
+        <div class="searchbox compact">${ico('search')}<input class="inp" data-input="ds-q" placeholder="Search supplier, customer, product, bill no…" value="${esc(st.q || '')}"></div>
+        <select class="inp ds-f" data-change="ds-status" aria-label="Status">
+          ${opts.map(function (o) { return `<option value="${o[0]}"${st.status === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`; }).join('')}
+        </select>
+        <select class="inp ds-f" data-change="ds-supplier" aria-label="Supplier">
+          <option value=""${!st.supplier ? ' selected' : ''}>All suppliers</option>
+          ${supOpts.slice(1).map(function (v) { return `<option value="${esc(v)}"${st.supplier === v ? ' selected' : ''}>${esc(v)}</option>`; }).join('')}
+        </select>
+        <input class="inp ds-fdate" type="date" data-change="ds-from" value="${esc(st.from || '')}" aria-label="From date">
+        <input class="inp ds-fdate" type="date" data-change="ds-to" value="${esc(st.to || '')}" aria-label="To date">
       </div>
-      ${rows.length ? `<div class="table-wrap"><table class="data"><thead><tr>
+      ${rows.length ? `<div class="table-wrap ds-wrap"><table class="data ds-table"><thead><tr>
         <th>Date</th><th>Supplier (company)</th><th>Customer</th><th>Product</th><th class="num">Qty</th><th class="num">Company price</th><th class="num">Customer price</th><th class="num">Transport</th><th class="num">Your margin</th><th>Delivery</th><th>Margin</th><th></th>
         </tr></thead><tbody>${rows.map(function (d) {
           var m = directMarginOf(d);
           return `<tr><td>${esc(fmtDate(d.date))}</td>
-            <td><b>${esc(d.supplier || '—')}</b>${d.billNo ? `<br><span class="sub">Bill ${esc(d.billNo)}</span>` : ''}</td>
-            <td>${esc(d.customer || '—')}${d.customerPhone ? `<br><span class="sub">${esc(d.customerPhone)}</span>` : ''}</td>
-            <td>${esc(d.product || '—')}${d.note ? `<br><span class="sub">${esc(d.note)}</span>` : ''}</td>
+            <td><b>${esc(d.supplier || '—')}</b>${d.billNo ? ` <span class="sub">· Bill ${esc(d.billNo)}</span>` : ''}</td>
+            <td>${esc(d.customer || '—')}${d.customerPhone ? ` <span class="sub">· ${esc(d.customerPhone)}</span>` : ''}</td>
+            <td>${esc(d.product || '—')}${d.note ? ` <span class="sub">· ${esc(d.note)}</span>` : ''}</td>
             <td class="num">${num(d.qty)}</td>
-            <td class="num">${esc(money(directBuyAmt(d)))}<br><span class="sub">@ ${esc(money(Number(d.buyPrice) || 0))}</span></td>
-            <td class="num">${esc(money(directSellAmt(d)))}<br><span class="sub">@ ${esc(money(Number(d.sellPrice) || 0))}</span></td>
+            <td class="num">${esc(money(directBuyAmt(d)))} <span class="sub">@ ${esc(money(Number(d.buyPrice) || 0))}</span></td>
+            <td class="num">${esc(money(directSellAmt(d)))} <span class="sub">@ ${esc(money(Number(d.sellPrice) || 0))}</span></td>
             <td class="num">${directTransport(d) ? esc(money(directTransport(d))) : '<span class="sub">—</span>'}</td>
-            <td class="num">${directMarginIsManual(d) ? '<b style="color:var(--primary)">' + esc(money(m)) + '</b><br><span class="sub">your amount</span>' : '<span class="sub">—</span>'}</td>
-            <td>${directStatusBadge(d.status)}${d.deliveryDate ? `<br><span class="sub">${esc(fmtDate(d.deliveryDate))}</span>` : ''}</td>
+            <td class="num">${directMarginIsManual(d) ? '<b style="color:var(--primary)">' + esc(money(m)) + '</b> <span class="sub">your amount</span>' : '<span class="sub">—</span>'}</td>
+            <td>${directStatusBadge(d.status)}${d.deliveryDate ? ` <span class="sub">${esc(fmtDate(d.deliveryDate))}</span>` : ''}</td>
             <td>${d.marginReceived ? '<span class="badge ok">Received</span>' : '<span class="badge warn">To collect</span>'}</td>
-            <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="ds-edit" data-id="${d.id}">Edit</button> <button class="btn sm danger ghost" data-act="ds-del" data-id="${d.id}">Delete</button></td></tr>`;
+            <td class="ds-acts"><button class="btn sm ds-act" data-act="ds-edit" data-id="${d.id}">Edit</button> <button class="btn sm danger ghost ds-act" data-act="ds-del" data-id="${d.id}">Delete</button></td></tr>`;
         }).join('')}</tbody></table></div>`
-        : `<div class="empty"><b>No direct sales yet</b>Add an order the owner sent straight to a company. It will not change stock or any other report.</div>`}`;
+        : `<div class="empty"><b>No direct sales yet</b>Add an order the owner sent straight to a company. It will not change stock or any other report.</div>`}</div>`;
   }
 
   function directModal(id) {
