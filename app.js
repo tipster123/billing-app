@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v224';
+           var APP_VERSION = 'v225';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -6508,7 +6508,7 @@
             <td class="num">${directMarginIsManual(d) ? '<b style="color:var(--primary)">' + esc(money(m)) + '</b> <span class="sub">your amount</span>' : '<span class="sub">—</span>'}</td>
             <td>${directStatusBadge(d.status)}${d.deliveryDate ? ` <span class="sub">${esc(fmtDate(d.deliveryDate))}</span>` : ''}</td>
             <td>${d.marginReceived ? '<span class="badge ok">Received</span>' : '<span class="badge warn">To collect</span>'}</td>
-            <td class="ds-acts"><button class="btn sm ds-act" data-act="ds-edit" data-id="${d.id}">Edit</button> <button class="btn sm danger ghost ds-act" data-act="ds-del" data-id="${d.id}">Delete</button></td></tr>`;
+            <td class="ds-acts">${!d.marginReceived ? `<button class="btn sm primary ds-act" data-act="ds-settle" data-id="${d.id}">Settle</button> ` : ''}<button class="btn sm ds-act" data-act="ds-edit" data-id="${d.id}">Edit</button> <button class="btn sm danger ghost ds-act" data-act="ds-del" data-id="${d.id}">Delete</button></td></tr>`;
         }).join('')}</tbody></table></div>`
         : `<div class="empty"><b>No direct sales yet</b>Add an order the owner sent straight to a company. It will not change stock or any other report.</div>`}</div>`;
   }
@@ -12698,6 +12698,17 @@
     if (action === 'ds-new') {
       if (!S.isOwner()) return toast('Direct sales is only for the owner');
       return directModal(null);
+    }
+    if (action === 'ds-settle') {
+      if (!S.isOwner()) return toast('Direct sales is only for the owner');
+      var dsRec2 = (db.directSales || []).filter(function (x) { return x.id === id; })[0];
+      if (!dsRec2) return toast('Direct sale not found');
+      if (dsRec2.marginReceived) return toast('This margin is already settled');
+      dsRec2.marginReceived = true; dsRec2.settledAt = Date.now();
+      var dsM2 = directMarginOf(dsRec2);
+      logActivity('Settled direct sale margin: ' + (dsRec2.product || '') + ' for ' + (dsRec2.customer || '') + ' (' + money(dsM2) + ' margin)', 'sale');
+      save(); render();
+      return toast(dsM2 > 0 ? 'Margin settled: ' + money(dsM2) : 'Margin marked settled');
     }
     if (action === 'ds-edit') {
       if (!S.isOwner()) return toast('Direct sales is only for the owner');
