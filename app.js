@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v230';
+           var APP_VERSION = 'v231';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -13357,33 +13357,7 @@
       var ft = cloudMissingTable(cloudConf().lastError) || id || 'direct_sales';
       var sql = '';
       if (ft === 'direct_sales') {
-        sql = [
-          'create table if not exists public.direct_sales (',
-          '  id text primary key,',
-          '  date text,',
-          '  supplier text,',
-          '  customer text,',
-          '  product text,',
-          '  qty numeric,',
-          '  buy_price numeric,',
-          '  sell_price numeric,',
-          '  transport_charge numeric,',
-          '  margin_amount numeric,',
-          '  delivery_date text,',
-          '  margin numeric,',
-          '  status text,',
-          '  margin_received boolean,',
-          '  data jsonb not null,',
-          '  updated_at timestamptz not null default now()',
-          ');',
-          'alter table public.direct_sales enable row level security;',
-          'drop policy if exists "app all" on public.direct_sales;',
-          'create policy "app all" on public.direct_sales for all to anon using (true) with check (true);',
-          'alter table public.direct_sales add column if not exists transport_charge numeric;',
-          'alter table public.direct_sales add column if not exists margin_amount numeric;',
-          'alter table public.direct_sales add column if not exists delivery_date text;',
-          "notify pgrst, 'reload schema';"
-        ].join('\n');
+        sql = "create table if not exists public.direct_sales (id text primary key, date text, supplier text, customer text, product text, qty numeric, buy_price numeric, sell_price numeric, transport_charge numeric, margin_amount numeric, delivery_date text, margin numeric, status text, margin_received boolean, data jsonb not null, updated_at timestamptz not null default now()); alter table public.direct_sales enable row level security; drop policy if exists \"app all\" on public.direct_sales; create policy \"app all\" on public.direct_sales for all to anon using (true) with check (true); alter table public.direct_sales add column if not exists transport_charge numeric; alter table public.direct_sales add column if not exists margin_amount numeric; alter table public.direct_sales add column if not exists delivery_date text;";
       } else {
         sql = 'Create table public.' + ft + ' in Supabase, then press Run in SQL Editor.';
       }
