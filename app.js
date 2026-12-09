@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v228';
+           var APP_VERSION = 'v229';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -964,13 +964,24 @@
     d = d || {};
     return d.date || (d.created ? today() : '') || '';
   }
+  function cloudMissingTable(txt) {
+    var m = String(txt || '').match(/public\.([a-z_]+)/);
+    if (/Could not find the table|PGRST205/i.test(String(txt || '')) && m) return m[1];
+    return '';
+  }
   function pendingReason() {
     var c = cloudConf();
     if (!cloudReady()) return 'Supabase is not connected on this device. Add the details in Settings → Cloud.';
     if (netState().online === false) return 'No internet. Data is safe on this device. It will upload when internet comes back.';
     if (!c.auto) return 'Auto sync is off in Settings → Cloud. Press Retry to upload now.';
     if (cloudBusy) return 'Upload is running now. Please wait.';
-    if (c.lastError) return 'Last upload failed: ' + c.lastError;
+    if (c.lastError) {
+      var mt = cloudMissingTable(c.lastError);
+      if (mt === 'direct_sales') return 'Supabase does not have the direct_sales table yet. Run the fix below once. After that, press Retry upload.';
+      if (mt) return 'Supabase does not have the ' + mt + ' table yet. Run the fix below once. After that, press Retry upload.';
+      if (/Could not find the table|PGRST205/i.test(c.lastError)) return 'A cloud table is missing. Run the fix below once. After that, press Retry upload.';
+      return 'Last upload failed: ' + c.lastError;
+    }
     return 'Saved on this device. Not uploaded yet.';
   }
   function pendingList() {
@@ -1025,9 +1036,24 @@
         '<button class="btn sm" type="button" data-act="sync-check">Check connection</button></div></div></div>' +
         '<div class="sy-list">' + rows + '</div>';
     }
+    var missT = cloudMissingTable(c.lastError);
+    var friendlyErr = '';
+    if (c.lastError && list.length) {
+      friendlyErr = missT
+        ? 'Cloud table "' + missT + '" is missing in Supabase. Data is safe on this device.'
+        : 'Last upload failed: ' + String(c.lastError).slice(0, 180);
+    }
+    var fixCard = '';
+    if (missT) {
+      fixCard = '<div class="card sy-card sy-fix"><b>Fix once in Supabase</b>' +
+        '<div class="sub" style="margin-top:4px">Open Supabase → SQL Editor. Paste this. Press Run. Then come back and press Retry upload.</div>' +
+        '<div class="sy-actions row-actions"><button class="btn sm primary" type="button" data-act="sync-copy-fix" data-id="' + esc(missT) + '">Copy fix</button>' +
+        '<button class="btn sm" type="button" data-act="sync-retry">Retry upload</button></div>' +
+        '<div class="sub sy-foot">Your data is safe on this phone. Nothing is lost.</div></div>';
+    }
     var foot = '<div class="sub sy-foot">Internet: ' + (on ? 'On' : 'Off') + ' · Auto sync: ' + (c.auto === false ? 'Off' : 'On') +
       (c.syncedAt ? ' · Last upload: ' + esc(new Date(c.syncedAt).toLocaleString()) : '') +
-      (c.lastError && list.length ? '<br>Last error: ' + esc(c.lastError) : '') + '</div>';
+      (friendlyErr ? '<br>' + esc(friendlyErr) : '') + '</div>' + fixCard;
     return '<div class="sy-page">' + top + body + foot + '</div>';
   }
 
@@ -13326,6 +13352,44 @@
     if (action === 'net-refresh') {
       /* tapping the header dot checks the connection and sends anything waiting */
       return netTick({ manual: true });
+    }
+    if (action === 'sync-copy-fix') {
+      var ft = cloudMissingTable(cloudConf().lastError) || id || 'direct_sales';
+      var sql = '';
+      if (ft === 'direct_sales') {
+        sql = [
+          'create table if not exists public.direct_sales (',
+          '  id text primary key, date text, supplier text, customer text, product text,',
+          '  qty numeric, buy_price numeric, sell_price numeric,',
+          '  transport_charge numeric, margin_amount numeric, delivery_date text,',
+          '  margin numeric, status text, margin_received boolean,',
+          '  data jsonb not null, updated_at timestamptz not null default now());',
+          'alter table public.direct_sales enable row level security;',
+          'drop policy if exists "app all" on public.direct_sales;',
+          'create policy "app all" on public.direct_sales for all to anon using (true) with check (true);',
+          'alter table public.direct_sales add column if not exists transport_charge numeric;',
+          'alter table public.direct_sales add column if not exists margin_amount numeric;',
+          'alter table public.direct_sales add column if not exists delivery_date text;',
+          'notify pgrst, \'reload schema\';'
+        ].join('\n');
+      } else {
+        sql = 'Create table public.' + ft + ' in Supabase, then press Run in SQL Editor.';
+      }
+      var done = function () { toast('Fix copied. Paste it in Supabase SQL Editor and press Run.'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(sql).then(done, function () {
+          var ta = document.createElement('textarea');
+          ta.value = sql; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta); done();
+        });
+      } else {
+        var ta2 = document.createElement('textarea');
+        ta2.value = sql; document.body.appendChild(ta2); ta2.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta2); done();
+      }
+      return;
     }
     if (action === 'sync-retry') {
       if (!cloudReady()) return toast('Supabase is not connected');
