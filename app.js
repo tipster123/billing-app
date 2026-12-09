@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v227';
+           var APP_VERSION = 'v228';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -931,6 +931,106 @@
     return out;
   }
 
+
+  /* ----- pending upload details (header pill -> full page) ----- */
+  function pendingKindLabel(key) {
+    var m = {
+      invoices: 'Invoice', estimates: 'Estimate', purchases: 'Purchase',
+      sreturns: 'Sales return', preturns: 'Purchase return', transfers: 'Transfer',
+      items: 'Item', customers: 'Customer', suppliers: 'Supplier', branches: 'Branch',
+      staff: 'Staff', damages: 'Damage', complaints: 'Complaint', expenses: 'Expense',
+      staffLedger: 'Staff entry', activity: 'Activity', stockcounts: 'Stock count',
+      directSales: 'Direct sale', '__settings': 'Settings'
+    };
+    return m[key] || key;
+  }
+  function pendingRowLabel(t, r) {
+    var d = (r && r.data) || {};
+    if (t.single) return (d.settings && (d.settings.business || '')) || 'Shop settings';
+    if (d.no) return d.no;
+    if (t.key === 'items') return d.name || d.sku || r.id;
+    if (t.key === 'customers' || t.key === 'suppliers') return d.name || r.id;
+    if (t.key === 'branches' || t.key === 'staff') return d.name || r.id;
+    if (t.key === 'expenses') return (d.category || 'Expense') + (d.date ? ' · ' + fmtDate(d.date) : '');
+    if (t.key === 'damages') return d.name || r.id;
+    if (t.key === 'complaints') return d.no || d.text || r.id;
+    if (t.key === 'directSales') return d.customer || d.product || r.id;
+    if (t.key === 'staffLedger') return d.type || r.id;
+    if (t.key === 'activity') return String(d.text || '').slice(0, 60) || r.id;
+    if (d.date) return fmtDate(d.date);
+    return String(r.id || '').slice(0, 12);
+  }
+  function pendingDateOf(d) {
+    d = d || {};
+    return d.date || (d.created ? today() : '') || '';
+  }
+  function pendingReason() {
+    var c = cloudConf();
+    if (!cloudReady()) return 'Supabase is not connected on this device. Add the details in Settings → Cloud.';
+    if (netState().online === false) return 'No internet. Data is safe on this device. It will upload when internet comes back.';
+    if (!c.auto) return 'Auto sync is off in Settings → Cloud. Press Retry to upload now.';
+    if (cloudBusy) return 'Upload is running now. Please wait.';
+    if (c.lastError) return 'Last upload failed: ' + c.lastError;
+    return 'Saved on this device. Not uploaded yet.';
+  }
+  function pendingList() {
+    var out = [];
+    if (!cloudReady()) return out;
+    try {
+      cloudPlan().forEach(function (p) {
+        (p.changed || []).forEach(function (r) {
+          var d = (r && r.data) || {};
+          out.push({ table: p.t.table, key: p.t.key, id: r.id, label: pendingRowLabel(p.t, r),
+                     sub: pendingKindLabel(p.t.key), date: pendingDateOf(d), removed: false });
+        });
+        (p.removed || []).forEach(function (rid) {
+          out.push({ table: p.t.table, key: p.t.key, id: rid, label: 'Deleted record', sub: pendingKindLabel(p.t.key), date: '', removed: true });
+        });
+      });
+    } catch (e) {}
+    out.sort(function (a, b) {
+      var da = a.date || '', db2 = b.date || '';
+      if (da !== db2) return da < db2 ? 1 : -1;
+      return String(a.sub).localeCompare(String(b.sub));
+    });
+    return out;
+  }
+  function viewSync() {
+    var c = cloudConf();
+    var list = pendingList();
+    var reason = pendingReason();
+    var on = netState().online !== false;
+    var rows = list.map(function (x) {
+      var meta = [x.sub, x.table];
+      if (x.date) meta.push(fmtDate(x.date));
+      if (x.removed) meta.push('delete');
+      return '<div class="sy-row"><div class="sy-main"><div class="sy-title">' + esc(x.label) + '</div>' +
+        '<div class="sy-sub">' + esc(meta.join(' · ')) + ' · ' + esc(x.removed ? 'To delete' : 'Not uploaded') + '</div></div>' +
+        '<span class="badge warn">Waiting</span></div>';
+    }).join('');
+    var empty = '<div class="empty sy-empty"><b>Nothing is waiting</b><div class="sub">All data on this device is uploaded.</div></div>';
+    var top = '<div class="page-head sy-head"><div><h2>Pending upload</h2><div class="sub">' +
+      (list.length ? list.length + (list.length === 1 ? ' item' : ' items') + ' saved here, not on Supabase yet.' : 'No data is waiting.') +
+      '</div></div><button class="btn sm" type="button" data-act="tab" data-id="dashboard">Home</button></div>';
+    var body;
+    if (!cloudReady()) {
+      body = '<div class="card sy-card"><b>Supabase is not connected</b><div class="sub" style="margin-top:6px">' + esc(reason) + '</div>' +
+        '<div class="row-actions" style="margin-top:10px"><button class="btn" type="button" data-act="tab" data-id="settings">Open Cloud settings</button></div></div>';
+    } else if (!list.length) {
+      body = '<div class="card sy-card">' + empty + '</div>';
+    } else {
+      body = '<div class="card sy-card"><div class="sy-reason"><b>Why waiting?</b><div class="sub">' + esc(reason) + '</div>' +
+        '<div class="row-actions sy-actions"><button class="btn primary" type="button" data-act="sync-retry"' + (cloudBusy ? ' disabled' : '') + '>' +
+        (cloudBusy ? 'Uploading…' : 'Retry upload') + '</button>' +
+        '<button class="btn sm" type="button" data-act="sync-check">Check connection</button></div></div></div>' +
+        '<div class="sy-list">' + rows + '</div>';
+    }
+    var foot = '<div class="sub sy-foot">Internet: ' + (on ? 'On' : 'Off') + ' · Auto sync: ' + (c.auto === false ? 'Off' : 'On') +
+      (c.syncedAt ? ' · Last upload: ' + esc(new Date(c.syncedAt).toLocaleString()) : '') +
+      (c.lastError && list.length ? '<br>Last error: ' + esc(c.lastError) : '') + '</div>';
+    return '<div class="sy-page">' + top + body + foot + '</div>';
+  }
+
   function syncWaitPaint() {
     var el = document.querySelector('#syncWait');
     if (!el) return;
@@ -947,7 +1047,7 @@
     if (n) n.textContent = String(num);
     if (t) t.textContent = words;
     el.hidden = false;
-    el.setAttribute('aria-label', num + words + ' to upload — tap to send now');
+    el.setAttribute('aria-label', num + words + ' to upload — tap to see details');
   }
 
   /* hashing the whole database is not free: one pass per burst of saves */
@@ -2046,6 +2146,7 @@
   }
 
   function tabAllowed(id) {
+    if (id === 'sync') return !!S.currentStaff();
     if (id === 'direct') return !!S.isOwner();
     if (id === 'profile') return !!S.currentStaff();
     if (id === 'purchases') return !!(can('purchases') || canSubmitPurchase());
@@ -2505,6 +2606,7 @@
       else if (ui.tab === 'profile') v.innerHTML = viewProfile();
       else if (ui.tab === 'direct') v.innerHTML = viewDirect();
       else if (ui.tab === 'bin') v.innerHTML = viewBin();
+      else if (ui.tab === 'sync') v.innerHTML = viewSync();
       else v.innerHTML = viewSettings();
     } catch (e) {
       v.innerHTML = '<div class="card"><b>Could not open this page</b><div class="sub" style="margin-top:6px;white-space:pre-wrap">' + esc(String(e && (e.stack || e.message || e))) + '</div></div>';
@@ -13224,6 +13326,19 @@
     if (action === 'net-refresh') {
       /* tapping the header dot checks the connection and sends anything waiting */
       return netTick({ manual: true });
+    }
+    if (action === 'sync-retry') {
+      if (!cloudReady()) return toast('Supabase is not connected');
+      if (cloudBusy) return toast('Upload is already running');
+      return netProbe().then(function (ok) {
+        netApply(ok, { quiet: true });
+        if (!ok) { render(); return toast('No internet — data is safe here. Try again when internet comes back.'); }
+        return cloudPush(false).then(function (r) { syncWaitSoon(); render(); return r; });
+      });
+    }
+    if (action === 'sync-check') {
+      if (!cloudReady()) return toast('Supabase is not connected');
+      return netTick({ manual: true }).then(function () { render(); });
     }
     if (action === 'cloud-verify') {
       if (!cloudReady()) return toast('Add your Supabase details first');

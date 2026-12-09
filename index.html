@@ -12,8 +12,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Billing">
-<link rel="stylesheet" href="styles.css?v=bill-count227">
-<link rel="stylesheet" href="redesign.css?v=bill-count227">
+<link rel="stylesheet" href="styles.css?v=bill-count228">
+<link rel="stylesheet" href="redesign.css?v=bill-count228">
 </head>
 <body>
 <div class="app" id="app">
@@ -53,8 +53,8 @@
         <span class="net-txt" id="netTxt">Offline</span>
       </button>
       <!-- "N bills waiting": only while something saved here has not reached Supabase -->
-      <button class="sync-wait" id="syncWait" type="button" data-act="net-refresh" hidden aria-live="polite"
-              aria-label="Bills waiting to upload" title="Saved on this device, not in Supabase yet — tap to send now">
+      <button class="sync-wait" id="syncWait" type="button" data-act="tab" data-id="sync" hidden aria-live="polite"
+              aria-label="Data waiting to upload" title="Saved on this device, not in Supabase yet — tap to see details">
         <b id="syncWaitN">0</b><span class="sync-wait-l" id="syncWaitT"> bills waiting</span><span class="sync-wait-arw" aria-hidden="true">↑</span>
       </button>
 
@@ -129,6 +129,6 @@
 <script src="qrcode.min.js"></script>
 <script src="supabase.min.js"></script>
 <script src="store.js"></script>
-<script src="app.js?v=bill-count227"></script>
+<script src="app.js?v=bill-count228"></script>
 </body>
 </html>
