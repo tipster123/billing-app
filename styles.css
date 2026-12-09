@@ -2259,3 +2259,18 @@ html[data-theme="dark"] .ec-pickline b.bad{color:#f87171}
   .ds-filter .inp.ds-f{flex:1 1 42%}
   .ds-filter .inp.ds-fdate{flex:1 1 42%}
 }
+/* Direct sales: compact list + full details (v226) */
+.ds-list{padding:0;overflow:hidden}
+.ds-row{display:block;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line-soft);padding:7px 10px;cursor:pointer;color:inherit;font:inherit}
+.ds-row:last-child{border-bottom:0}
+.ds-row:hover{background:var(--surface-2,var(--line-soft))}
+.ds-row-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ds-row-main{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.ds-row-amt{font-weight:700;font-size:13px;white-space:nowrap}
+.ds-row-bot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:2px}
+.ds-row-bot .sub{font-size:11px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ds-row-badges{white-space:nowrap}
+.ds-row-badges .badge{font-size:10.5px;padding:2px 7px}
+.ds-view-row{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:13px}
+.ds-view-row .sub{white-space:nowrap}
+.ds-view-row b{text-align:right}

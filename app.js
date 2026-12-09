@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v225';
+           var APP_VERSION = 'v226';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -6493,26 +6493,49 @@
         <input class="inp ds-fdate" type="date" data-change="ds-from" value="${esc(st.from || '')}" aria-label="From date">
         <input class="inp ds-fdate" type="date" data-change="ds-to" value="${esc(st.to || '')}" aria-label="To date">
       </div>
-      ${rows.length ? `<div class="table-wrap ds-wrap"><table class="data ds-table"><thead><tr>
-        <th>Date</th><th>Supplier (company)</th><th>Customer</th><th>Product</th><th class="num">Qty</th><th class="num">Company price</th><th class="num">Customer price</th><th class="num">Transport</th><th class="num">Your margin</th><th>Delivery</th><th>Margin</th><th></th>
-        </tr></thead><tbody>${rows.map(function (d) {
-          var m = directMarginOf(d);
-          return `<tr><td>${esc(fmtDate(d.date))}</td>
-            <td><b>${esc(d.supplier || '—')}</b>${d.billNo ? ` <span class="sub">· Bill ${esc(d.billNo)}</span>` : ''}</td>
-            <td>${esc(d.customer || '—')}${d.customerPhone ? ` <span class="sub">· ${esc(d.customerPhone)}</span>` : ''}</td>
-            <td>${esc(d.product || '—')}${d.note ? ` <span class="sub">· ${esc(d.note)}</span>` : ''}</td>
-            <td class="num">${num(d.qty)}</td>
-            <td class="num">${esc(money(directBuyAmt(d)))} <span class="sub">@ ${esc(money(Number(d.buyPrice) || 0))}</span></td>
-            <td class="num">${esc(money(directSellAmt(d)))} <span class="sub">@ ${esc(money(Number(d.sellPrice) || 0))}</span></td>
-            <td class="num">${directTransport(d) ? esc(money(directTransport(d))) : '<span class="sub">—</span>'}</td>
-            <td class="num">${directMarginIsManual(d) ? '<b style="color:var(--primary)">' + esc(money(m)) + '</b> <span class="sub">your amount</span>' : '<span class="sub">—</span>'}</td>
-            <td>${directStatusBadge(d.status)}${d.deliveryDate ? ` <span class="sub">${esc(fmtDate(d.deliveryDate))}</span>` : ''}</td>
-            <td>${d.marginReceived ? '<span class="badge ok">Received</span>' : '<span class="badge warn">To collect</span>'}</td>
-            <td class="ds-acts">${!d.marginReceived ? `<button class="btn sm primary ds-act" data-act="ds-settle" data-id="${d.id}">Settle</button> ` : ''}<button class="btn sm ds-act" data-act="ds-edit" data-id="${d.id}">Edit</button> <button class="btn sm danger ghost ds-act" data-act="ds-del" data-id="${d.id}">Delete</button></td></tr>`;
-        }).join('')}</tbody></table></div>`
+      ${rows.length ? `<div class="card ds-list">${rows.map(function (d) {
+          var marginTxt = d.marginReceived ? '<span class="badge ok">Received</span>' : '<span class="badge warn">To collect</span>';
+          return `<button type="button" class="ds-row" data-act="ds-view" data-id="${d.id}">
+            <div class="ds-row-top"><div class="ds-row-main"><b>${esc(d.customer || '—')}</b><span class="sub"> · ${esc(d.product || '—')}</span></div><div class="ds-row-amt">${esc(money(directSellAmt(d)))}</div></div>
+            <div class="ds-row-bot"><span class="sub">${esc(fmtDate(d.date))} · ${esc(d.supplier || '—')}${d.billNo ? ' · Bill ' + esc(d.billNo) : ''}</span><span class="ds-row-badges">${directStatusBadge(d.status)} ${marginTxt}</span></div>
+          </button>`;
+        }).join('')}</div>`
         : `<div class="empty"><b>No direct sales yet</b>Add an order the owner sent straight to a company. It will not change stock or any other report.</div>`}</div>`;
+
   }
 
+  function directView(d) {
+    if (!S.isOwner()) return toast('Direct sales is only for the owner');
+    if (!d) return toast('Direct sale not found');
+    var m = directMarginOf(d);
+    var manMargin = directMarginIsManual(d);
+    var statMap = { pending: 'Pending', ordered: 'Ordered', delivered: 'Delivered', done: 'Done' };
+    var rows2 = [
+      ['Date', fmtDate(d.date)],
+      ['Supplier (company)', d.supplier || '—'],
+      ['Company bill no.', d.billNo || '—'],
+      ['Customer', d.customer || '—'],
+      ['Customer phone', d.customerPhone || '—'],
+      ['Product', d.product || '—'],
+      ['Quantity', num(d.qty)],
+      ['Company price (per unit)', money(Number(d.buyPrice) || 0)],
+      ['Company total', money(directBuyAmt(d))],
+      ['Customer price (per unit)', money(Number(d.sellPrice) || 0)],
+      ['Customer total', money(directSellAmt(d))],
+      ['Transport charges', directTransport(d) ? money(directTransport(d)) : '—'],
+      ['Your margin', manMargin ? money(m) + ' (your amount)' : '—'],
+      ['Delivery status', statMap[d.status] || d.status || '—'],
+      ['Delivery date', d.deliveryDate ? fmtDate(d.deliveryDate) : '—'],
+      ['Margin', d.marginReceived ? 'Received' : 'To collect'],
+      ['Delivery note', d.deliveryNote || '—'],
+      ['Note', d.note || '—']
+    ];
+    var html = '<div class="ds-view">' + rows2.map(function (r) { return '<div class="ds-view-row"><span class="sub">' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>'; }).join('');
+    html += '<div class="row-actions" style="justify-content:flex-end;margin-top:14px">';
+    if (!d.marginReceived) html += '<button class="btn primary" data-act="ds-settle" data-id="' + d.id + '">Settle invoice</button> ';
+    html += '<button class="btn" data-act="ds-edit" data-id="' + d.id + '">Edit</button> <button class="btn danger ghost" data-act="ds-del" data-id="' + d.id + '">Delete</button></div></div>';
+    openModal('Direct sale details', html);
+  }
   function directModal(id) {
     if (!S.isOwner()) return toast('Direct sales is only for the owner');
     var d = null;
@@ -12699,6 +12722,12 @@
       if (!S.isOwner()) return toast('Direct sales is only for the owner');
       return directModal(null);
     }
+    if (action === 'ds-view') {
+      if (!S.isOwner()) return toast('Direct sales is only for the owner');
+      var dsv = (db.directSales || []).filter(function (x) { return x.id === id; })[0];
+      if (!dsv) return toast('Direct sale not found');
+      return directView(dsv);
+    }
     if (action === 'ds-settle') {
       if (!S.isOwner()) return toast('Direct sales is only for the owner');
       var dsRec2 = (db.directSales || []).filter(function (x) { return x.id === id; })[0];
@@ -12707,7 +12736,7 @@
       dsRec2.marginReceived = true; dsRec2.settledAt = Date.now();
       var dsM2 = directMarginOf(dsRec2);
       logActivity('Settled direct sale margin: ' + (dsRec2.product || '') + ' for ' + (dsRec2.customer || '') + ' (' + money(dsM2) + ' margin)', 'sale');
-      save(); render();
+      save(); closeModal(); render();
       return toast(dsM2 > 0 ? 'Margin settled: ' + money(dsM2) : 'Margin marked settled');
     }
     if (action === 'ds-edit') {
@@ -12722,7 +12751,7 @@
       var dsSnap = JSON.parse(JSON.stringify(dsr));
       db.directSales = db.directSales.filter(function (x) { return x.id !== id; });
       logActivity('Deleted direct sale ' + (dsr.product || ''), 'delete');
-      save(); render();
+      save(); closeModal(); render();
       return toast('Direct sale deleted', { undo: { label: 'Restored', run: function () { if (!Array.isArray(db.directSales)) db.directSales = []; db.directSales.push(dsSnap); } } });
     }
     if (action === 'ds-pick') {
