@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v231';
+           var APP_VERSION = 'v232';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -860,6 +860,21 @@
      hearing the changes other devices save, **Offline** when it is not (no
      internet, or the live socket is not running). The reason goes in the
      title/aria-label so the header stays one short word. */
+  function liveFixNote() {
+    var e = (rt && rt.lastError) || '';
+    if (cloudMissingTable(e) === 'direct_sales') return 'fix';
+    if (/direct_sales/i.test(e)) return 'fix';
+    if (/realtime|publication|postgres_changes/i.test(e)) return 'fix';
+    if (/timed out|websocket|ws error|connection/i.test(e)) return 'net';
+    return (e ? 'see' : '');
+  }
+  function liveFixText() {
+    var k = liveFixNote();
+    if (k === 'fix') return 'The live line needs the direct_sales table in the live list. Run the one-line fix in Supabase, then tap Offline again. Upload still works.';
+    if (k === 'net') return 'The internet is on, but the live line did not join. Tap Offline again. Upload still works.';
+    if (k === 'see') return 'The live line has a problem. See Settings → Cloud. Upload still works.';
+    return '';
+  }
   function netPaint() {
     var pill = document.querySelector('#netPill');
     var txt = document.querySelector('#netTxt');
@@ -871,13 +886,14 @@
     pill.classList.toggle('is-off', !live);
     if (txt) txt.textContent = label;
     pill.setAttribute('aria-label', 'Live updates: ' + label);
+    var fixText = liveFixText();
     pill.title = live
       ? 'Live — a bill, item or payment saved on another device appears here by itself.'
       : !online
         ? 'Offline — no internet. Billing still works; changes go up when you are back online.'
         : !cloudReady()
           ? 'Offline — cloud sync is not set up on this device, so it works on its own.'
-          : 'Offline — live updates are not connected. Changes made here still save and upload normally.';
+          : 'Offline — live updates are not connected. Changes made here still save and upload normally.' + (fixText ? ' ' + fixText : '');
     syncWaitSoon();
   }
 
@@ -1817,6 +1833,16 @@
       esc(hint) + '</span></span><span class="val">' + badge + '</span></div>';
   }
 
+  function rtRefresh() {
+    if (!cloudReady()) return;
+    if (!onlineIsTrue()) return;
+    rtStop();
+    rt.state = 'connecting';
+    rtStart();
+  }
+  function onlineIsTrue() {
+    return netState().online !== false;
+  }
   function rtPaint() {
     var el = document.getElementById('rtStatus');
     if (el) el.innerHTML = rtStatusHTML();
@@ -13351,13 +13377,17 @@
     }
     if (action === 'net-refresh') {
       /* tapping the header dot checks the connection and sends anything waiting */
-      return netTick({ manual: true });
+      return netTick({ manual: true }).then(function (ok) {
+        if (ok && cloudReady() && cloudConf().auto !== false) rtRefresh();
+        netPaint();
+        return ok;
+      });
     }
     if (action === 'sync-copy-fix') {
       var ft = cloudMissingTable(cloudConf().lastError) || id || 'direct_sales';
       var sql = '';
       if (ft === 'direct_sales') {
-        sql = "create table if not exists public.direct_sales (id text primary key, date text, supplier text, customer text, product text, qty numeric, buy_price numeric, sell_price numeric, transport_charge numeric, margin_amount numeric, delivery_date text, margin numeric, status text, margin_received boolean, data jsonb not null, updated_at timestamptz not null default now()); alter table public.direct_sales enable row level security; drop policy if exists \"app all\" on public.direct_sales; create policy \"app all\" on public.direct_sales for all to anon using (true) with check (true); alter table public.direct_sales add column if not exists transport_charge numeric; alter table public.direct_sales add column if not exists margin_amount numeric; alter table public.direct_sales add column if not exists delivery_date text;";
+        sql = "create table if not exists public.direct_sales (id text primary key, date text, supplier text, customer text, product text, qty numeric, buy_price numeric, sell_price numeric, transport_charge numeric, margin_amount numeric, delivery_date text, margin numeric, status text, margin_received boolean, data jsonb not null, updated_at timestamptz not null default now()); alter table public.direct_sales enable row level security; drop policy if exists \"app all\" on public.direct_sales; create policy \"app all\" on public.direct_sales for all to anon using (true) with check (true); alter table public.direct_sales add column if not exists transport_charge numeric; alter table public.direct_sales add column if not exists margin_amount numeric; alter table public.direct_sales add column if not exists delivery_date text; alter publication supabase_realtime add table public.direct_sales;";
       } else {
         sql = 'Create table public.' + ft + ' in Supabase, then press Run in SQL Editor.';
       }
@@ -13388,7 +13418,14 @@
     }
     if (action === 'sync-check') {
       if (!cloudReady()) return toast('Supabase is not connected');
-      return netTick({ manual: true }).then(function () { render(); });
+      return netTick({ manual: true }).then(function (ok) {
+        if (ok && cloudConf().auto !== false) rtRefresh();
+        render();
+        var fx = liveFixText();
+        if (!ok) toast('No internet. Data is safe here.');
+        else if (fx) toast(fx);
+        else toast('Internet is on. Upload works.');
+      });
     }
     if (action === 'cloud-verify') {
       if (!cloudReady()) return toast('Add your Supabase details first');
