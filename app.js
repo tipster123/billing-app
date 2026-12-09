@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v232';
+           var APP_VERSION = 'v233';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -9555,12 +9555,14 @@
       return `<button type="button" data-act="settings-tab" data-id="${id}" class="${tab === id ? 'on' : ''}">${label}</button>`;
     };
     var head = `
-      <div class="page-head"><div><h2>Settings</h2><div class="sub">Company, appearance, bills, receipts and activity.</div></div></div>
-      <div class="seg" style="margin-bottom:14px;flex-wrap:wrap">${tabBtn('company', 'Company')}${tabBtn('invoice', 'Invoice / billing')}${tabBtn('activity', 'Activity')}${tabBtn('cloud', 'Cloud')}</div>`;
+      <div class="page-head"><div><h2>Settings</h2><div class="sub">Pick a group below. Each group has only its own settings.</div></div></div>
+      <div class="seg sett-tabs">${tabBtn('company', 'Shop &amp; app')}${tabBtn('invoice', 'Bill &amp; print')}${tabBtn('activity', 'Activity')}${tabBtn('cloud', 'Cloud')}</div>`;
 
     if (tab === 'activity') {
       var acts = (db.activity || []).slice(0, 80);
       return head + `
+      <div class="sett-jumps"><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-activity">Activity log</button></div>
+      <div class="sett-cat" id="setcat-activity"><span class="sett-cat-no">1</span><div class="sett-cat-main"><div class="sett-cat-t">Activity log</div><div class="sub">Who did what, newest first.</div></div></div>
         <div class="card"><h3>Recent activity</h3>
           <div class="sub" style="margin-bottom:10px">A simple record of who did what, newest first.</div>
           ${acts.length ? `<div class="row-list">${acts.map(function (a) {
@@ -9575,6 +9577,8 @@
     if (tab === 'cloud') {
       var cc = cloudConf();
       return head + `
+      <div class="sett-jumps"><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-cloud-conn">Connection</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-cloud-setup">One-time setup</button></div>
+      <div class="sett-cat" id="setcat-cloud-conn"><span class="sett-cat-no">1</span><div class="sett-cat-main"><div class="sett-cat-t">Cloud connection</div><div class="sub">Link this device to Supabase so data is copied to the cloud.</div></div></div>
         <div class="card"><h3>Cloud sync</h3>
           <div class="sub" style="margin-bottom:10px">Keep a copy of this shop in Supabase. Your device still works offline; changes go up when there is internet, and another phone can load the same shop.</div>
           <div id="cloudStatus" style="margin-bottom:12px">${cloudStatusHTML()}</div>
@@ -9599,6 +9603,7 @@
           </form>
         </div>
 
+      <div class="sett-cat" id="setcat-cloud-setup"><span class="sett-cat-no">2</span><div class="sett-cat-main"><div class="sett-cat-t">One-time setup</div><div class="sub">Run this SQL (a one-time setup code) in Supabase once.</div></div></div>
         <div class="card"><h3>One-time setup in Supabase</h3>
           <div class="sub">In your Supabase project open <b>SQL Editor</b>, paste the box below and press Run. Only needed once.</div>
           <pre class="cloud-sql" id="cloudSql">${esc(CLOUD_SQL)}</pre>
@@ -9610,6 +9615,8 @@
 
     if (tab === 'company') {
       return head + `
+      <div class="sett-jumps"><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-shop">Shop</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-branch">Branches</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-look">Look &amp; home</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-backup">Backup</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-app">App &amp; data</button></div>
+      <div class="sett-cat" id="setcat-shop"><span class="sett-cat-no">1</span><div class="sett-cat-main"><div class="sett-cat-t">Shop identity</div><div class="sub">Logo and business details. These print on bills.</div></div></div>
       <div class="card"><h3>Business logo</h3>
         <div class="logo-edit">
           ${s.logo ? `<img class="logo-prev" src="${s.logo}" alt="Business logo">` : '<div class="logo-empty">No logo</div>'}
@@ -9624,6 +9631,35 @@
         </div>
       </div>
 
+      <div class="card"><h3>Business details</h3><form data-form="settings">
+        <div class="grid2">
+          <div class="field"><label>Business name</label><input class="inp" name="business" value="${esc(s.business)}" required></div>
+          <div class="field"><label>Phone</label><input class="inp" name="phone" value="${esc(s.phone)}"></div>
+        </div>
+        <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(s.address)}"></div>
+        <div class="grid2">
+          <div class="field"><label>Email</label><input class="inp" name="email" value="${esc(s.email)}"></div>
+          <div class="field"><label>Currency symbol</label><input class="inp" name="currency" maxlength="3" value="${esc(s.currency)}"></div>
+        </div>
+        <div class="row-actions"><button class="btn primary" type="submit">Save company details</button></div>
+      </form></div>
+
+      <div class="sett-cat" id="setcat-branch"><span class="sett-cat-no">2</span><div class="sett-cat-main"><div class="sett-cat-t">Branches</div><div class="sub">All your shops or godowns.</div></div></div>
+      <div class="card"><h3>Branches</h3>
+        <div class="row-list">${db.branches.map(function (b) {
+          var staffCount = db.staff.filter(function (x) { return x.branchId === b.id; }).length;
+          var billsCount = db.invoices.filter(function (i) { return i.branchId === b.id; }).length;
+          var addrText = esc(b.address || 'No address');
+          return `<div class="rrow br-row"><div class="grow"><div class="title">${esc(b.name)}</div>
+            <div class="sub br-sub"><span class="br-addr" title="${addrText}">${addrText}</span><span class="br-meta">${staffCount} staff · ${billsCount} bills · ${esc((b.prefix || db.settings.prefix || 'INV').toUpperCase())}</span></div></div>
+            <div class="amt"><button class="btn sm" data-act="branch-edit" data-id="${b.id}">Edit</button>
+            <button class="btn sm danger" data-act="branch-del" data-id="${b.id}">Delete</button></div></div>`;
+        }).join('')}</div>
+        <div class="row-actions" style="margin-top:12px"><button class="btn" data-act="branch-add">+ Add branch</button></div>
+        <div class="sub" style="margin-top:10px">Open Edit on a branch to set its monthly sales and profit targets.</div>
+      </div>
+
+      <div class="sett-cat" id="setcat-look"><span class="sett-cat-no">3</span><div class="sett-cat-main"><div class="sett-cat-t">Look &amp; home screen</div><div class="sub">How the app looks, and what you see first.</div></div></div>
       <div class="card"><h3>Appearance</h3>
         <div class="sub" style="margin-bottom:10px">Choose how the app looks on this device.</div>
         <div class="field"><label>Mode</label>
@@ -9648,33 +9684,7 @@
         ${dashPrefListHTML()}
       </div>
 
-      <div class="card"><h3>Business details</h3><form data-form="settings">
-        <div class="grid2">
-          <div class="field"><label>Business name</label><input class="inp" name="business" value="${esc(s.business)}" required></div>
-          <div class="field"><label>Phone</label><input class="inp" name="phone" value="${esc(s.phone)}"></div>
-        </div>
-        <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(s.address)}"></div>
-        <div class="grid2">
-          <div class="field"><label>Email</label><input class="inp" name="email" value="${esc(s.email)}"></div>
-          <div class="field"><label>Currency symbol</label><input class="inp" name="currency" maxlength="3" value="${esc(s.currency)}"></div>
-        </div>
-        <div class="row-actions"><button class="btn primary" type="submit">Save company details</button></div>
-      </form></div>
-
-      <div class="card"><h3>Branches</h3>
-        <div class="row-list">${db.branches.map(function (b) {
-          var staffCount = db.staff.filter(function (x) { return x.branchId === b.id; }).length;
-          var billsCount = db.invoices.filter(function (i) { return i.branchId === b.id; }).length;
-          var addrText = esc(b.address || 'No address');
-          return `<div class="rrow br-row"><div class="grow"><div class="title">${esc(b.name)}</div>
-            <div class="sub br-sub"><span class="br-addr" title="${addrText}">${addrText}</span><span class="br-meta">${staffCount} staff · ${billsCount} bills · ${esc((b.prefix || db.settings.prefix || 'INV').toUpperCase())}</span></div></div>
-            <div class="amt"><button class="btn sm" data-act="branch-edit" data-id="${b.id}">Edit</button>
-            <button class="btn sm danger" data-act="branch-del" data-id="${b.id}">Delete</button></div></div>`;
-        }).join('')}</div>
-        <div class="row-actions" style="margin-top:12px"><button class="btn" data-act="branch-add">+ Add branch</button></div>
-        <div class="sub" style="margin-top:10px">Open Edit on a branch to set its monthly sales and profit targets.</div>
-      </div>
-
+      <div class="sett-cat" id="setcat-backup"><span class="sett-cat-no">4</span><div class="sett-cat-main"><div class="sett-cat-t">Backup &amp; safety</div><div class="sub">Daily copies and backup files, so data is never lost.</div></div></div>
       ${safetyNetHTML()}
 
       <div class="card"><h3>Backup &amp; restore</h3>
@@ -9684,6 +9694,7 @@
           <label class="btn" style="cursor:pointer">Restore backup<input type="file" accept="application/json,.json" data-change="restore" hidden></label>
         </div></div>
 
+      <div class="sett-cat" id="setcat-app"><span class="sett-cat-no">5</span><div class="sett-cat-main"><div class="sett-cat-t">App &amp; all data</div><div class="sub">App version, and owner-only download or delete.</div></div></div>
       <div class="card"><h3>App version</h3>
         <div class="sub" style="margin-bottom:10px">The copy of the app running on this device. Mention this if something looks wrong.</div>
         <div class="row-list">
@@ -9712,7 +9723,9 @@
     var on = function(k, d){ return (s[k] == null ? d !== false : !!s[k]); };
     var opt = function(val, cur, label){ return `<option value="${val}"${cur===val?' selected':''}>${label}</option>`; };
     return head + `
+      <div class="sett-jumps"><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-rules">Billing rules</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-look">Look &amp; paper</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-header">Header</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-number">Number &amp; tax</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-totals">Totals</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-footer">Footer</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-extra">Extra charges</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-pay">Payment</button><button type="button" class="sett-jump" data-act="sett-jump" data-id="setcat-bill-terms">Terms</button></div>
       <form data-form="invoicesettings">
+              <div class="sett-cat" id="setcat-bill-rules"><span class="sett-cat-no">1</span><div class="sett-cat-main"><div class="sett-cat-t">Billing rules</div><div class="sub">What happens when stock is less than the bill quantity.</div></div></div>
         <div class="card pset-card"><div class="pset-head">Billing behaviour</div>
           <div class="pset-row"><label>When billing more than stock</label>
             <select class="inp sm" name="stockPolicy">
@@ -9721,6 +9734,7 @@
             </select></div>
           <div class="hint">Invoice always saves, even if quantity is more than stock. Stock goes to minus, like 0 − 2 = −2 or 4 − 5 = −1.</div>
         </div>
+              <div class="sett-cat" id="setcat-bill-look"><span class="sett-cat-no">2</span><div class="sett-cat-main"><div class="sett-cat-t">Bill look &amp; paper</div><div class="sub">Layout, theme, text size and page size of the printed bill.</div></div></div>
         <div class="card pset-card"><div class="pset-head">Themes</div>
           <div class="pset-row"><label>Default layout</label>
             <select class="inp sm" name="receiptStyle">${BILL_LAYOUTS.map(function(l){return `<option value="${l.id}"${rstyle===l.id?' selected':''}>${l.name}</option>`;}).join('')}</select></div>
@@ -9735,6 +9749,7 @@
           <div class="hint">Page size and print/PDF follow the layout by default. "Auto" keeps each layout’s usual size.</div>
         </div>
 
+              <div class="sett-cat" id="setcat-bill-header"><span class="sett-cat-no">3</span><div class="sett-cat-main"><div class="sett-cat-t">Header on the bill</div><div class="sub">Shop name, logo and contact details at the top of the bill.</div></div></div>
         <div class="card pset-card"><div class="pset-head">Print Company Info/Header</div>
           <label class="pset-toggle"><span>Print repeat header in all pages</span><input type="checkbox" name="printRepeatHeader"${on('printRepeatHeader',1)?' checked':''}></label>
           <label class="pset-toggle"><span>Print Company Name</span><input type="checkbox" name="printCompanyName"${on('printCompanyName',1)?' checked':''}></label>
@@ -9752,6 +9767,7 @@
           <div class="field" style="margin-top:8px"><label>Address on invoice</label><input class="inp" name="invoiceAddress" value="${esc(s.invoiceAddress || '')}" placeholder="${esc(s.address || '')}"><div class="hint">Leave blank to use the branch address.</div></div>
         </div>
 
+              <div class="sett-cat" id="setcat-bill-number"><span class="sett-cat-no">4</span><div class="sett-cat-main"><div class="sett-cat-t">Number, tax &amp; discount</div><div class="sub">Bill number start, tax rate and discount type.</div></div></div>
         <div class="card pset-card"><div class="pset-head">Invoice numbering &amp; tax</div>
           <div class="grid3">
             <div class="field"><label>Invoice prefix</label><input class="inp" name="prefix" value="${esc(s.prefix)}" required></div>
@@ -9767,6 +9783,7 @@
           <div class="sub" style="margin-top:6px">A branch with its own prefix overrides this one. Next bill number in <b>${esc(branchName(ui.branch))}</b>: <b>${esc(branchPrefix(ui.branch))}-${nextBillSeq()}</b></div>
         </div>
 
+              <div class="sett-cat" id="setcat-bill-totals"><span class="sett-cat-no">5</span><div class="sett-cat-main"><div class="sett-cat-t">Totals on the bill</div><div class="sub">Total quantity, received and balance amounts, and tax details.</div></div></div>
         <div class="card pset-card"><div class="pset-head">Totals &amp; Taxes</div>
           <label class="pset-toggle"><span>Expand table to print on whole page</span><input type="checkbox" name="expandTable"${on('expandTable',0)?' checked':''}></label>
           <div class="pset-row"><label>Min. No. of rows in Item Table</label><input class="inp sm" type="text" inputmode="numeric" min="0" max="30" step="1" name="minRows" value="${Number(s.minRows)||0}" style="width:90px"></div>
@@ -9783,6 +9800,7 @@
           <label class="pset-toggle"><span>Round off total to nearest rupee</span><input type="checkbox" name="roundOffOn"${on("roundOffOn",0)?" checked":""}></label>
         </div>
 
+              <div class="sett-cat" id="setcat-bill-footer"><span class="sett-cat-no">6</span><div class="sett-cat-main"><div class="sett-cat-t">Footer &amp; signature</div><div class="sub">Notes, terms line, received-by and signature at the bottom.</div></div></div>
         <div class="card pset-card"><div class="pset-head">Footer</div>
           <label class="pset-toggle"><span>Print description / notes</span><input type="checkbox" name="printDescription"${on('printDescription',1)?' checked':''}></label>
           <label class="pset-toggle"><span>Terms &amp; Conditions</span><input type="checkbox" name="printTerms"${on('printTerms',1)?' checked':''}></label>
@@ -9795,6 +9813,7 @@
           <label class="pset-toggle"><span>Print Page Numbers</span><input type="checkbox" name="printPageNumbers"${on('printPageNumbers',1)?' checked':''}></label>
         </div>
 
+              <div class="sett-cat" id="setcat-bill-extra"><span class="sett-cat-no">7</span><div class="sett-cat-main"><div class="sett-cat-t">Extra charges &amp; bill fields</div><div class="sub">Extra charges like delivery, and extra fields on each bill.</div></div></div>
         <div class="card"><h3>Extra charges</h3>
           <div class="sub" style="margin-bottom:10px">Charges you can turn on for a bill, like delivery or packing.</div>
           <div id="chargeRows">${charges.length ? charges.map(function (c, i) {
@@ -9819,6 +9838,7 @@
           <div class="row-actions" style="margin-top:10px"><button class="btn sm" type="button" data-act="sc-field-add">+ Add field</button></div>
         </div>
 
+              <div class="sett-cat" id="setcat-bill-pay"><span class="sett-cat-no">8</span><div class="sett-cat-main"><div class="sett-cat-t">Payment details</div><div class="sub">Bank and UPI details printed on the bill, with a QR code.</div></div></div>
         <div class="card"><h3>Payment details &amp; QR code</h3>
           <div class="grid2">
             <div class="field"><label>Bank name</label><input class="inp" name="bankName" value="${esc(s.bankName || '')}"></div>
@@ -9833,6 +9853,7 @@
           <label class="check"><input type="checkbox" name="showUpiQrOnInvoice"${s.showUpiQrOnInvoice !== false ? ' checked' : ''}> Print a UPI QR code on bills</label>
         </div>
 
+              <div class="sett-cat" id="setcat-bill-terms"><span class="sett-cat-no">9</span><div class="sett-cat-main"><div class="sett-cat-t">Terms &amp; conditions</div><div class="sub">Rules printed at the bottom of every bill.</div></div></div>
         <div class="card" id="setTermsCard"><h3>Terms &amp; conditions</h3>
           <div class="sub" style="margin-bottom:10px">Printed as numbered points when "Terms &amp; Conditions" is on.</div>
           <div id="termRows">${terms.length ? terms.map(function (t, i) {
@@ -12451,6 +12472,16 @@
     if (action === 'prof-entry') return profEntryView(id);
     if (action === 'prof-damage') return profDamageView(id);
 
+    if (action === 'sett-jump') {
+      var jt = document.getElementById(id);
+      if (jt) {
+        jt.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        jt.classList.remove('flash');
+        void jt.offsetWidth;
+        jt.classList.add('flash');
+      }
+      return;
+    }
     if (action === 'settings-tab') {
       ui.settingsTab = (id === 'invoice' || id === 'activity' || id === 'cloud') ? id : 'company';
       ui.scCharges = null; ui.scTerms = null; ui.scFields = null;
