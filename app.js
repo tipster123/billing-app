@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v223';
+           var APP_VERSION = 'v224';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4875,6 +4875,7 @@
         ${ui.invMore === i.id ? `<div class="cust-menu cust-rowmenu">
           <button type="button" data-act="inv-view" data-id="${i.id}">View</button>
           <button type="button" data-act="inv-print" data-id="${i.id}">Print</button>
+          ${due > 0.009 ? `<button type="button" data-act="inv-pay-record" data-id="${i.id}">Settle invoice · ${money(due)} due</button><button type="button" data-act="inv-pay" data-id="${i.id}">Mark fully paid</button>` : ''}
           <button type="button" data-act="inv-delivery" data-id="${i.id}">Delivery${i.delivered ? ' · done' : (i.geo ? ' · pinned' : '')}</button>
           ${can('invoice.delete') ? `<button type="button" data-act="inv-edit" data-id="${i.id}">Edit</button>` : ''}
         </div>` : ''}
@@ -9842,8 +9843,9 @@
     var inv = invById(invId);
     if (!inv) return;
     var left = r2(inv.total - inv.paid);
+    if (left <= 0.009) return toast('This bill is already settled');
     var c = findCust(inv.customerId);
-    openModal('Record payment', `
+    openModal('Settle invoice', `
       <form data-form="invpayment">
         <input type="hidden" name="invId" value="${inv.id}">
         <div class="card" style="margin:0 0 12px">
@@ -11960,7 +11962,7 @@
             <button class="btn sm ghost" data-act="pdf-wa-image" data-id="${inv.id}">Attach image</button>
           </div>
           ${!paid ? `<div class="bp-section">
-            <button class="btn sm" data-act="inv-pay-record" data-id="${inv.id}">Record payment</button>
+            <button class="btn sm primary" data-act="inv-pay-record" data-id="${inv.id}">Settle invoice</button>
             <button class="btn sm primary-soft" data-act="inv-pay" data-id="${inv.id}">Mark fully paid</button>
             <button class="btn sm" data-act="pdf-wa-remind" data-id="${inv.id}">Send reminder</button>
           </div>` : ''}
@@ -12493,7 +12495,7 @@
     if (action === 'dues-open') return duesModal(id);
     if (action === 'inv-view') { ui.invMore = ''; return openBillPreview(invById(id)); }
     if (action === 'inv-print') { ui.invMore = ''; closeModal(); return printInvoice(id, db.settings.receiptStyle); }
-    if (action === 'inv-pay-record') return invPaymentModal(id);
+    if (action === 'inv-pay-record') { ui.invMore = ''; return invPaymentModal(id); }
     if (action === 'inv-pay') {
       var inv = invById(id);
       if (inv) {
@@ -12504,7 +12506,7 @@
         inv.payments = (inv.payments || []).concat([{ method: 'Cash', amount: left, at: Date.now(), full: true }]);
         logActivity('Marked bill ' + inv.no + ' fully paid (' + money(inv.total) + ')', 'payment');
         save(); closeModal(); render();
-        toast('Bill marked paid', { undo: { label: 'Payment undone', run: function () { inv.paid = before; inv.payments = (inv.payments || []).filter(function (x) { return !x.full; }); } } });
+        toast('Invoice settled — bill fully paid', { undo: { label: 'Payment undone', run: function () { inv.paid = before; inv.payments = (inv.payments || []).filter(function (x) { return !x.full; }); } } });
       }
       return;
     }
@@ -14207,7 +14209,8 @@
       ip.method = method;
       logActivity('Received ' + money(amount) + ' (' + method + ') on bill ' + ip.no, 'payment');
       save(); closeModal(); render();
-      toast(money(amount) + ' recorded on ' + ip.no);
+      var leftAfter = r2(ip.total - ip.paid);
+      toast(leftAfter <= 0.009 ? ('Invoice settled — ' + ip.no + ' fully paid') : (money(amount) + ' received on ' + ip.no + ' · ' + money(leftAfter) + ' still due'));
       return;
     }
 
