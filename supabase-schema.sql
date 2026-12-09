@@ -266,6 +266,25 @@ alter table public.stockcounts enable row level security;
 drop policy if exists "app all" on public.stockcounts;
 create policy "app all" on public.stockcounts for all to anon using (true) with check (true);
 
+create table if not exists public.direct_sales (
+  id text primary key,
+  date text,
+  supplier text,
+  customer text,
+  product text,
+  qty numeric,
+  buy_price numeric,
+  sell_price numeric,
+  margin numeric,
+  status text,
+  margin_received boolean,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.direct_sales enable row level security;
+drop policy if exists "app all" on public.direct_sales;
+create policy "app all" on public.direct_sales for all to anon using (true) with check (true);
+
 -- Live updates: this is what lets every open device hear about a row.
 -- Plain SQL (no DO/foreach loop) because the Supabase SQL editor rejects those
 -- blocks here; listing the whole set makes the statement safe to run again after
@@ -275,4 +294,4 @@ alter publication supabase_realtime set table
   public.customers, public.suppliers, public.invoices, public.estimates,
   public.purchases, public.sreturns, public.preturns, public.transfers,
   public.damages, public.complaints, public.expenses, public.staff_ledger,
-  public.activity, public.stockcounts;
+  public.activity, public.stockcounts, public.direct_sales;

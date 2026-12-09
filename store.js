@@ -208,7 +208,7 @@ window.Store = (function () {
       }],
       items: [], customers: [], invoices: [], transfers: [], expenses: [], cats: [],
       suppliers: [], purchases: [], preturns: [], sreturns: [], damages: [], complaints: [], staffLedger: [], activity: [],
-      estimates: [], stockcounts: [],
+      estimates: [], stockcounts: [], directSales: [],
       counter: 1040, ecounter: 100, tcounter: 100, pcounter: 200, rcounter: 300, ccomp: 1, seeded: true
     };
   }
@@ -390,7 +390,7 @@ window.Store = (function () {
     obj.branches = Array.isArray(obj.branches) && obj.branches.length ? obj.branches : base.branches;
     obj.branchArchive = obj.branchArchive && typeof obj.branchArchive === 'object' ? obj.branchArchive : {};
     obj.staff = Array.isArray(obj.staff) && obj.staff.length ? obj.staff : base.staff;
-    ['items', 'customers', 'invoices', 'estimates', 'transfers', 'expenses', 'suppliers', 'purchases', 'preturns', 'sreturns', 'damages', 'staffLedger', 'activity', 'cats', 'stockcounts'].forEach(function (k) {
+    ['items', 'customers', 'invoices', 'estimates', 'transfers', 'expenses', 'suppliers', 'purchases', 'preturns', 'sreturns', 'damages', 'staffLedger', 'activity', 'cats', 'stockcounts', 'directSales'].forEach(function (k) {
       obj[k] = Array.isArray(obj[k]) ? obj[k] : [];
     });
     /* older seeded bills stored their rows as `items`; normalise so every
