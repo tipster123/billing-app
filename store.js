@@ -795,7 +795,7 @@ window.Store = (function () {
   /* ---------------------------------------------------------------------- stock */
   function stockOf(item, branchId) {
     if (!item || !item.stock) return 0;
-    return Math.max(0, Number(item.stock[branchId]) || 0);
+    return r2(Number(item.stock[branchId]) || 0);
   }
   function totalStock(item) {
     if (!item) return 0;

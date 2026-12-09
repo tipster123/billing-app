@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v226';
+           var APP_VERSION = 'v227';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -3730,10 +3730,8 @@
     return (over || []).map(function (o) { return 'Only ' + num(o.have) + ' in ' + br + ' for ' + o.it.name; }).join('. ');
   }
   function allowOversell(over, branchId) {
-    var policy = (db.settings && db.settings.stockPolicy) || 'warn';
-    var msg = oversellMsg(over, branchId);
-    if (policy === 'block') { toast(msg || 'Not enough stock in this branch'); return false; }
-    return confirm((msg ? msg + '. ' : '') + 'Sell anyway? stock will go negative');
+    /* Invoices always save. Stock can go below zero and shows as minus. */
+    return true;
   }
 
 
@@ -3900,14 +3898,7 @@
         }
       }
     }
-    if (overDelta.length) {
-      var policy = (db.settings && db.settings.stockPolicy) || 'warn';
-      if (policy === 'block') {
-        return toast('Only ' + num(overDelta[0].have) + ' more ' + overDelta[0].it.name + ' in stock');
-      }
-      var msg = overDelta.map(function (o) { return 'Only ' + num(o.have) + ' more ' + o.it.name + ' in ' + branchName(inv.branchId); }).join('. ');
-      if (!confirm((msg ? msg + '. ' : '') + 'Sell anyway? stock will go negative')) return;
-    }
+    /* overDelta: stock will go minus on save. That is allowed. */
 
     var snapshot = JSON.parse(JSON.stringify(inv));
     var branchId = inv.branchId;
@@ -7884,7 +7875,7 @@
       var out = here <= 0;
       var sub = [it.sku, it.category].filter(Boolean).join(' · ') || 'No SKU';
       var stCls = out ? 'out' : low ? 'low' : 'ok';
-      var stTxt = out ? 'Out of stock' : low ? 'Low stock' : 'In stock';
+      var stTxt = (Number(here) || 0) < 0 ? 'Minus stock' : out ? 'Out of stock' : low ? 'Low stock' : 'In stock';
       var initial = String(it.name || '?').trim().charAt(0).toUpperCase() || '?';
       return `<div class="cust-row itm-row${it.discontinued ? ' is-discontinued' : ''}" data-act="item-open" data-id="${it.id}" tabindex="0" role="button">
         <span class="itm-tile" aria-hidden="true">${esc(initial)}</span>
@@ -9571,10 +9562,10 @@
         <div class="card pset-card"><div class="pset-head">Billing behaviour</div>
           <div class="pset-row"><label>When billing more than stock</label>
             <select class="inp sm" name="stockPolicy">
-              ${opt('warn', s.stockPolicy || 'warn', 'Warn, but allow')}
-              ${opt('block', s.stockPolicy || 'warn', 'Block the save')}
+              ${opt('warn', s.stockPolicy || 'warn', 'Allow minus stock')}
+              ${opt('warn', s.stockPolicy || 'warn', 'Allow minus stock (invoice always saves)')}
             </select></div>
-          <div class="hint">A warning shows how much is in the branch and asks before the bill goes negative. Block stops the save until the quantity is fixed.</div>
+          <div class="hint">Invoice always saves, even if quantity is more than stock. Stock goes to minus, like 0 − 2 = −2 or 4 − 5 = −1.</div>
         </div>
         <div class="card pset-card"><div class="pset-head">Themes</div>
           <div class="pset-row"><label>Default layout</label>
