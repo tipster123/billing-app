@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v236';
+           var APP_VERSION = 'v237';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2695,6 +2695,11 @@
       v.innerHTML = '<div class="card"><b>Could not open this page</b><div class="sub" style="margin-top:6px;white-space:pre-wrap">' + esc(String(e && (e.stack || e.message || e))) + '</div></div>';
       console.error(e);
     }
+    if (lastRenderedTab && lastRenderedTab !== ui.tab && !opts.noAnim) {
+      v.classList.remove('tab-in');
+      void v.offsetWidth;
+      v.classList.add('tab-in');
+    }
     restoreFocus(focusSnap);
     try { syncCreateButtons(); } catch (e) { console.error(e); }
     syncViewportHeight();
@@ -2756,6 +2761,75 @@
   }
   function targetPct(got, target) {
     return target > 0 ? Math.max(0, Math.round(got / target * 100)) : 0;
+  }
+
+  /* Targets card: pick any month and year in a popup, so a person can compare
+     their own target with another month and read each branch target there. */
+  function tgtCmpState() {
+    if (!ui.tgtCmp || !ui.tgtCmp.y) {
+      var n = ymNow().split('-');
+      ui.tgtCmp = { y: Number(n[0]), m: Number(n[1]) };
+    }
+    return ui.tgtCmp;
+  }
+  function tgtCmpYears(sel) {
+    var top = Number(ymNow().slice(0, 4)), out = [];
+    for (var y = top + 1; y >= top - 5; y--) out.push(y);
+    if (out.indexOf(sel) < 0) out.push(sel);
+    return out.sort(function (a, b) { return b - a; });
+  }
+  function tgtCmpHTML() {
+    var st = tgtCmpState();
+    var me = S.currentStaff();
+    var key = st.y + '-' + (st.m < 10 ? '0' : '') + st.m;
+    var cur = ymRange(key);
+    var prev = ymRange(ymShift(key, -1), Number(cur.to.slice(8, 10)));
+    var tg = me ? Math.max(0, Number(me.target) || 0) : 0;
+    var got = me ? staffSales(me.id, cur.from, cur.to) : 0;
+    var was = me ? staffSales(me.id, prev.from, prev.to) : 0;
+    var pc = targetPct(got, tg);
+    var cmp;
+    if (was > 0.009) {
+      var ch = Math.round((got - was) / was * 100);
+      cmp = '<span class="tcmp ' + (ch > 0 ? 'up' : (ch < 0 ? 'down' : '')) + '">' +
+        (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs ' + esc(ymLabel(prev.key)) + '</span>';
+    } else if (got > 0.009) {
+      cmp = '<span class="tcmp up">\u2191 new \u2014 nothing in ' + esc(ymLabel(prev.key)) + '</span>';
+    } else {
+      cmp = '<span class="tcmp">No sales in ' + esc(ymLabel(key)) + '</span>';
+    }
+    var months = TGT_MONTHS.map(function (m, i) {
+      return '<option value="' + (i + 1) + '"' + (st.m === i + 1 ? ' selected' : '') + '>' + m + '</option>';
+    }).join('');
+    var years = tgtCmpYears(st.y).map(function (y) {
+      return '<option value="' + y + '"' + (st.y === y ? ' selected' : '') + '>' + y + '</option>';
+    }).join('');
+    var branchRows = S.visibleBranches().map(function (b) {
+      var t = branchTarget(b.id), s = branchMonthStats(b.id, key);
+      if (!t.sales && !t.profit) return '';
+      return '<div class="tgt-row"><span>' + esc(b.name) + '</span>' +
+        '<b>' + (t.sales ? money(s.sales) + ' / ' + money(t.sales) : money(s.sales)) + '</b>' +
+        '<span class="sub">' + (t.sales ? targetPct(s.sales, t.sales) + '% of target' : 'No target') +
+        (t.profit ? ' \u00b7 profit ' + money(s.profit) + ' / ' + money(t.profit) : '') + '</span></div>';
+    }).filter(Boolean).join('');
+    return '<div class="tgt-cmp-filters">' +
+        '<label>Month<select class="inp" data-change="tgt-cmp-m">' + months + '</select></label>' +
+        '<label>Year<select class="inp" data-change="tgt-cmp-y">' + years + '</select></label>' +
+      '</div>' +
+      '<div class="tgt-cmp-card">' +
+        '<div class="tgt-cmp-head"><span>My target \u00b7 ' + esc(ymLabel(key)) + '</span><b>' + pc + '%</b></div>' +
+        '<div class="bar"><span style="width:' + Math.min(100, pc) + '%"></span></div>' +
+        '<div class="tgt-cmp-nums"><span>' + money(got) + ' sold</span><span>' + (tg > 0 ? money(tg) + ' target' : 'No target set') + '</span></div>' +
+        '<div style="margin-top:6px">' + cmp + '</div>' +
+      '</div>' +
+      (branchRows ? '<div class="tgt-cmp-branches"><div class="tgt-cmp-cap">Branch targets \u00b7 ' + esc(ymLabel(key)) + '</div>' + branchRows + '</div>' : '');
+  }
+  function tgtCmpRepaint() {
+    var box = $('#tgtCmpBody');
+    if (box) box.innerHTML = tgtCmpHTML();
+  }
+  function tgtCompareModal() {
+    openModal('Compare target', '<div id="tgtCmpBody">' + tgtCmpHTML() + '</div>');
   }
 
   /* An expense can be linked to one or more bills (one transport charge for two
@@ -3423,6 +3497,7 @@
         '<button type="button" class="tgt-now" data-act="tgt-month" data-id="0"' + (isNow ? '' : ' title="Back to this month"') + '>' +
           esc(ymLabel(cur.key)) + '</button>' +
         '<button type="button" data-act="tgt-month" data-id="1" aria-label="Next month"' + (isNow ? ' disabled' : '') + '>\u203a</button>' +
+        '<button type="button" class="tgt-cmp" data-act="tgt-compare" title="Compare another month">Compare</button>' +
       '</div>';
       return secHead('Targets', nav) + '<div class="dash-goal dash-targets">' + rows + '</div>';
     };
@@ -9581,6 +9656,7 @@
           <button type="button" data-act="prof-tgt-month" data-id="-1" aria-label="Previous month">\u2039</button>
           <button type="button" class="tgt-now" data-act="prof-tgt-month" data-id="0">${esc(ymLabel(cur.key))}</button>
           <button type="button" data-act="prof-tgt-month" data-id="1" aria-label="Next month"${isNow ? ' disabled' : ''}>\u203a</button>
+          <button type="button" class="tgt-cmp" data-act="tgt-compare" title="Compare another month">Compare</button>
         </div>
       </div>
       ${tg > 0 ? `<div class="bar" style="margin-top:8px"><span style="width:${pc}%"></span></div>
@@ -10271,6 +10347,81 @@
     if (dlg) dlg.classList.remove('modal-fullpage');
     if (typeof dlg.close === 'function' && dlg.open) dlg.close();
     else dlg.removeAttribute('open');
+  }
+
+  /* A small yes/no dialog with its own <dialog>, so a confirm can sit on top of
+     an open form without wiping the form. Every save, remove and delete asks
+     first, so a stray touch cannot change or lose data. */
+  /* what each remove / delete button asks before it runs */
+  var ASK_ACTS = {
+    'line-remove': { t: 'Remove this item?', x: 'The line is taken off this bill.' },
+    'p-remove-line': { t: 'Remove this item?', x: 'The line is taken off this purchase.' },
+    'est-del': { t: 'Delete this estimate?', x: 'It is removed from here and from the cloud copy.' },
+    'sc-charge-del': { t: 'Remove this extra charge?', x: 'It goes when you save the invoice settings.' },
+    'sc-field-del': { t: 'Remove this bill field?', x: 'It goes when you save the invoice settings.' },
+    'sc-term-del': { t: 'Remove this term?', x: 'It goes when you save the invoice settings.' },
+    'logo-remove': { t: 'Remove the logo?', x: 'The logo stops printing on bills.' },
+    'qk-reset': { t: 'Use the shop shortcuts?', x: 'Your own shortcuts are cleared.' },
+    'dash-reset': { t: 'Reset your dashboard?', x: 'Your own order and switches are cleared.' },
+    'exp-link-remove': { t: 'Unlink this bill?', x: 'The expense is no longer shared with this bill.' },
+    'tr-remove': { t: 'Remove this line?', x: 'The stock line is taken off this transfer.' },
+    'pay-remove': { t: 'Remove this payment?', x: 'The payment line is cleared from this bill.' },
+    'p-pay-remove': { t: 'Remove this payment?', x: 'The payment line is cleared from this purchase.' },
+    'pay-row-del': { t: 'Remove this payment?', x: 'The payment line is cleared from this expense.' }
+  };
+  /* title shown before a form is saved, by form kind */
+  var SAVE_ASK = {
+    item: 'Save this item?', purchase: 'Save this purchase?', 'purchase-pay': 'Save this payment?',
+    preturn: 'Save this supplier return?', supplier: 'Save this supplier?', customer: 'Save this customer?',
+    staff: 'Save this staff member?', staffentry: 'Save this entry?', damage: 'Save this damage entry?',
+    'stock-adjust': 'Save this stock change?', complaint: 'Save this complaint?',
+    'complaint-edit': 'Save this complaint?', 'complaint-supplier': 'Save this supplier request?',
+    expense: 'Save this expense?', branch: 'Save this branch?', settings: 'Save these settings?',
+    invoicesettings: 'Save these invoice settings?', cloud: 'Save this cloud setup?',
+    sreturn: 'Save this return?', directsale: 'Save this direct sale?', invpayment: 'Save this payment?',
+    linedetails: 'Save these line details?', 'profile-password': 'Change your password?'
+  };
+  var askResolve = null;
+  function askConfirm(opts) {
+    opts = opts || {};
+    var dlg = $('#askModal');
+    if (!dlg) return Promise.resolve(true);
+    if (askResolve) { var old = askResolve; askResolve = null; old(false); }
+    var t = $('#askTitle'), x = $('#askText'), y = $('#askYes'), n = $('#askNo');
+    if (t) t.textContent = opts.title || 'Are you sure?';
+    if (x) x.textContent = opts.text || 'Tap Yes to continue.';
+    if (y) { y.textContent = opts.ok || 'Save'; y.className = 'btn ' + (opts.danger ? 'danger' : 'primary'); }
+    if (n) n.textContent = opts.cancel || 'Cancel';
+    return new Promise(function (resolve) {
+      askResolve = resolve;
+      try {
+        if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); }
+        else dlg.setAttribute('open', '');
+      } catch (e) {
+        askResolve = null;
+        resolve(window.confirm(opts.title || 'Are you sure?'));
+      }
+    });
+  }
+  function askAnswer(ok) {
+    var r = askResolve;
+    askResolve = null;
+    var dlg = $('#askModal');
+    if (dlg) {
+      try { if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open'); } catch (e) {}
+    }
+    if (r) r(!!ok);
+  }
+  function askGate(action, id, el) {
+    var cfg = ASK_ACTS[action];
+    if (!cfg || !el) return false;
+    if (el.getAttribute('data-ask-ok') === '1') { el.removeAttribute('data-ask-ok'); return false; }
+    askConfirm({ title: cfg.t, text: cfg.x, ok: cfg.ok || 'Yes, do it', danger: cfg.d !== false }).then(function (ok) {
+      if (!ok || !el.isConnected) return;
+      el.setAttribute('data-ask-ok', '1');
+      el.click();
+    });
+    return true;
   }
 
   /* every category the shop knows: ones saved on items plus ones the user
@@ -11074,12 +11225,12 @@
     var emi = inv.emi;
     if (emi && (emi.finance || emi.monthly || emi.months || emi.date)) {
       if (emi.finance) out += sum('Finance', esc(emi.finance));
-      if (emi.monthly) out += sum('Monthly EMI', bmon(emi.monthly));
+      if (emi.monthly) out += sum('Monthly EMI', bmon(emi.monthly) + '/-');
       if (emi.date) out += sum('EMI starts', esc(fmtDate(emi.date)));
       if (emi.months) out += sum('Tenure', num(emi.months) + (emi.months === 1 ? ' month' : ' months'));
     }
     if (s.printBalance !== false && d.due > 0.009) out += sum('Balance due', bmon(d.due), 'due');
-    if (s.printCurrentBalance !== false && !inv.isEstimate) out += sum('Current balance', bmon(r2(prev + d.due)), 'due');
+    if (s.printCurrentBalance !== false && !inv.isEstimate && r2(prev + d.due) > 0.009) out += sum('Current balance', bmon(r2(prev + d.due)), 'due');
     var saved = r2((Number(d.lineDisc)||0) + (Number(d.billDisc)||0));
     if (s.printYouSaved !== false && saved > 0) out += sum('You saved', bmon(saved));
     return out;
@@ -11104,9 +11255,16 @@
       </div>`;
   }
 
+  function billExtraFields(inv) {
+    return (inv.fields || []).filter(function (f) {
+      return f && String(f.value == null ? '' : f.value).trim();
+    });
+  }
+
   function billFieldsHTML(inv) {
-    if (!(inv.fields || []).length) return '';
-    return `<div class="inv-tags">${inv.fields.map(function (f) {
+    var list = billExtraFields(inv);
+    if (!list.length) return '';
+    return `<div class="inv-tags">${list.map(function (f) {
       return `<span class="inv-tag"><i>${esc(f.label)}</i>${esc(f.value)}</span>`;
     }).join('')}</div>`;
   }
@@ -11313,6 +11471,9 @@
     var qtyTot = r2((inv.lines || []).reduce(function (a, l) { return a + (Number(l.qty) || 0); }, 0));
     var showDesc = s.printDescription !== false;
     var minRows = Math.max(0, Math.min(30, Math.floor(Number(s.minRows) || 0)));
+    /* a column that is empty on every line (Colour, for example) is left off
+       the paper instead of printing a row of empty boxes */
+    var hasColor = (inv.lines || []).some(function (l) { return String(l.color || '').trim(); });
     var rowsArr = (inv.lines || []).map(function (l, i) {
       var ls = r2((Number(l.qty) || 0) * (Number(l.price) || 0));
       var ld = Math.min(ls, Math.max(0, r2(Number(l.disc) || 0)));
@@ -11320,13 +11481,13 @@
       return `<tr>
         <td class="c">${i + 1}</td>
         <td class="name">${esc(l.name)}${showDesc && l.desc ? `<span class="sub2">${esc(l.desc)}</span>` : ''}${ld > 0 ? `<span class="sub2">Item disc − ${bmon(ld)}</span>` : ''}</td>
-        <td>${esc(l.color || '—')}</td>
+        ${hasColor ? `<td>${esc(l.color || '—')}</td>` : ''}
         <td class="n">${num(l.qty)}</td>
         <td class="n">${bnum(l.price)}</td>
         <td class="n">${bnum(amt)}</td>
       </tr>`;
     });
-    while (rowsArr.length < minRows) rowsArr.push('<tr><td class="c">&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>');
+    while (rowsArr.length < minRows) rowsArr.push('<tr><td class="c">&nbsp;</td><td></td>' + (hasColor ? '<td></td>' : '') + '<td></td><td></td><td></td></tr>');
     var rows = rowsArr.join('');
     var logo = (s.printLogo !== false && s.logo) ? `<img class="a5-logo" src="${s.logo}" alt="">` : '';
     var showName = s.printCompanyName !== false;
@@ -11346,9 +11507,10 @@
     var amtRow = `<div>Total: <b>${bmon(d.t.total)}</b><span class="a5-words">(${esc(amountInWords(d.t.total, s.amountWordsFormat || 'indian'))})</span></div>`;
     var strip5 = [];
     if (showRecv && !inv.isEstimate) strip5.push(`<div>Received: <b>${bmon(received)}</b></div>`);
-    if (showBal && !inv.isEstimate) strip5.push(`<div>Balance: <b>${bmon(balance)}</b></div>`);
-    if (showCurBal && !inv.isEstimate) strip5.push(`<div>Previous Balance: <b>${bmon(prev)}</b></div>`);
-    if (showCurBal && !inv.isEstimate) strip5.push(`<div>Current Balance: <b>${bmon(r2(prev + balance))}</b></div>`);
+    /* a zero balance is noise on the paper: print it only when money is due */
+    if (showBal && !inv.isEstimate && balance > 0.009) strip5.push(`<div>Balance: <b>${bmon(balance)}</b></div>`);
+    if (showCurBal && !inv.isEstimate && prev > 0.009) strip5.push(`<div>Previous Balance: <b>${bmon(prev)}</b></div>`);
+    if (showCurBal && !inv.isEstimate && r2(prev + balance) > 0.009) strip5.push(`<div>Current Balance: <b>${bmon(r2(prev + balance))}</b></div>`);
     var _savedA5 = r2((Number(d.lineDisc)||0) + (Number(d.billDisc)||0));
     if (showYouSaved && _savedA5 > 0) strip5.push(`<div>You Saved: <b>${bmon(_savedA5)}</b></div>`);
     var footBits = [];
@@ -11387,13 +11549,13 @@
             <div>${esc(delivery)}</div>
           </div>` : ''}
         </div>
-        ${(inv.fields || []).length ? `<div class="a5-fields">${(inv.fields || []).map(function (f) {
+        ${billExtraFields(inv).length ? `<div class="a5-fields">${billExtraFields(inv).map(function (f) {
           return `<span><i>${esc(f.label)}</i><b>${esc(f.value)}</b></span>`;
         }).join('')}</div>` : ''}
         <table class="a5-table">
           <thead>
             <tr>
-              <th class="c">#</th><th>Item Name</th><th>Colour</th>
+              <th class="c">#</th><th>Item Name</th>${hasColor ? '<th>Colour</th>' : ''}
               <th class="n">Quantity</th>
               <th class="n">Price / Unit (${esc(s.currency || '\u20B9')})</th>
               <th class="n">Amount (${esc(s.currency || '\u20B9')})</th>
@@ -11402,7 +11564,7 @@
           <tbody>
             ${rows}
             <tr class="a5-total">
-              <td colspan="3" class="a5-k">Total</td>
+              <td colspan="${hasColor ? 3 : 2}" class="a5-k">Total</td>
               <td class="n">${showQty ? num(qtyTot) : ''}</td>
               <td></td>
               <td class="n">${bnum(r2(d.t.subtotal - (Number(d.lineDisc) || 0)))}</td>
@@ -11418,7 +11580,7 @@
         </div>
         ${strip5.length ? `<div class="a5-strip a5-strip-5">${strip5.join('')}</div>` : ''}
         ${showPayMode && !inv.isEstimate ? `<div class="a5-strip">Payment Mode: <b>${esc(payMixText(inv))}</b></div>` : ''}
-        ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months) ? `<div class="a5-strip">EMI${inv.emi.finance ? `: <b>${esc(inv.emi.finance)}</b>` : ''}${inv.emi.monthly ? ` · <b>${bmon(inv.emi.monthly)}</b>/month` : ''}${inv.emi.months ? ` × ${num(inv.emi.months)} months` : ''}${inv.emi.date ? ` from ${esc(fmtDate(inv.emi.date))}` : ''}</div>` : ''}
+        ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months) ? `<div class="a5-strip">EMI${inv.emi.finance ? `: <b>${esc(inv.emi.finance)}</b>` : ''}${inv.emi.monthly ? ` · <b>${bmon(inv.emi.monthly)}/-</b>` : ''}${inv.emi.months ? ` × ${num(inv.emi.months)} months` : ''}${inv.emi.date ? ` from ${esc(fmtDate(inv.emi.date))}` : ''}</div>` : ''}
         ${(qr || d.bank.length || showTerms) ? `<div class="a5-paybox">
           <div class="a5-pay-left">
             ${qr ? `<div class="a5-qr">${qr}</div>` : ''}
@@ -11476,9 +11638,9 @@
         <div class="rcpt-center rcpt-strong">${esc(billTitle('receipt', inv) + ' ' + inv.no)}${s.printOriginalDuplicate ? ' (Original)' : ''}</div>
         <div class="rcpt-center rcpt-sub">${esc(fmtDate(inv.date))}${st ? ' · ' + esc(st.name) : ''}</div>
         <div class="rcpt-sub" style="margin-top:4px">${esc(c ? c.name : 'Walk-in customer')}${c && c.phone ? ' · ' + esc(c.phone) : ''}</div>
-        ${(inv.fields || []).length ? (inv.fields || []).map(function (f) {
+        ${billExtraFields(inv).map(function (f) {
           return `<div class="rcpt-sub">${esc(f.label)}: ${esc(f.value)}</div>`;
-        }).join('') : ''}
+        }).join('')}
         <div class="rcpt-rule"></div>
         ${inv.lines.map(function (l) {
           var ls = r2((Number(l.qty)||0)*(Number(l.price)||0));
@@ -11503,7 +11665,7 @@
         ${s.printBalance!==false && due > 0.009 ? sum('Balance due', bmon(due), 'due') : ''}
         ${s.printPaymentMode!==false && !inv.isEstimate ? sum('Payment mode', esc(payMixText(inv))) : ''}
         ${inv.emi && inv.emi.finance ? sum('Finance', esc(inv.emi.finance)) : ''}
-        ${inv.emi && inv.emi.monthly ? sum('Monthly EMI', bmon(inv.emi.monthly)) : ''}
+        ${inv.emi && inv.emi.monthly ? sum('Monthly EMI', bmon(inv.emi.monthly) + '/-') : ''}
         ${inv.emi && inv.emi.months ? sum('Tenure', num(inv.emi.months) + ' months') : ''}
         ${inv.emi && inv.emi.date ? sum('EMI starts', esc(fmtDate(inv.emi.date))) : ''}
         <div class="rcpt-rule"></div>
@@ -12340,7 +12502,7 @@
           <div class="bp-info">
             <div class="bp-cust">${esc(c ? c.name : 'Walk-in customer')}</div>
             <div class="bp-meta">${esc(fmtDate(inv.date))} · ${esc(payMixText(inv))}</div>
-            ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months) ? `<div class="bp-meta bp-emi">EMI${inv.emi.finance ? ' · ' + esc(inv.emi.finance) : ''}${inv.emi.monthly ? ' · ' + money(inv.emi.monthly) + '/month' : ''}${inv.emi.months ? ' × ' + num(inv.emi.months) + ' months' : ''}${inv.emi.date ? ' from ' + esc(fmtDate(inv.emi.date)) : ''}</div>` : ''}
+            ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months) ? `<div class="bp-meta bp-emi">EMI${inv.emi.finance ? ' · ' + esc(inv.emi.finance) : ''}${inv.emi.monthly ? ' · ' + money(inv.emi.monthly) + '/-' : ''}${inv.emi.months ? ' × ' + num(inv.emi.months) + ' months' : ''}${inv.emi.date ? ' from ' + esc(fmtDate(inv.emi.date)) : ''}</div>` : ''}
           </div>
           <div class="bp-money">
             <div class="bp-total">${money(inv.total)}</div>
@@ -12417,6 +12579,7 @@
   /* ----------------------------------------------------------------- actions */
   function act(action, id, el) {
     if (action.indexOf('cmp-') === 0) return complaintAction(action, id);
+    if (askGate(action, id, el)) return;
     if (action === 'do-undo') {
       if (!lastUndo || typeof lastUndo.run !== 'function') return;
       var fn = lastUndo.run, label = lastUndo.label || 'undone';
@@ -12523,6 +12686,7 @@
       return render();
     }
     /* Targets card: step one month back or forward, or jump back to now */
+    if (action === 'tgt-compare') return tgtCompareModal();
     if (action === 'tgt-month') {
       var step = Number(id) || 0;
       var nextYm = step === 0 ? ymNow() : ymShift(ymRange(ui.tgtMonth).key, step);
@@ -15246,6 +15410,8 @@
       save();
       return;
     }
+    if (kind === 'tgt-cmp-m') { tgtCmpState().m = Math.max(1, Math.min(12, Number(el.value) || 1)); return tgtCmpRepaint(); }
+    if (kind === 'tgt-cmp-y') { tgtCmpState().y = Math.max(2000, Math.min(2100, Number(el.value) || 2000)); return tgtCmpRepaint(); }
     if (kind === 'bin-kind') { binState().kind = el.value || 'all'; return render(); }
     if (kind === 'bin-sort') { binState().sort = el.value || 'new'; return render(); }
     if (kind === 'exp-paid-flag') { updateExpBalHint(); return; }
@@ -15573,7 +15739,19 @@
         }
         data[field.name] = field.type === 'checkbox' ? field.checked : field.value;
       });
-      submit(f.getAttribute('data-form'), data);
+      var kind = f.getAttribute('data-form');
+      if (kind === 'report' || kind === 'loginForm') return submit(kind, data);
+      askConfirm({ title: SAVE_ASK[kind] || 'Save this?', text: 'Check the details, then tap Save.', ok: 'Save' })
+        .then(function (ok) { if (ok) submit(kind, data); });
+    });
+    var askY = $('#askYes'), askN = $('#askNo'), askD = $('#askModal');
+    if (askY) askY.addEventListener('click', function () { askAnswer(true); });
+    if (askN) askN.addEventListener('click', function () { askAnswer(false); });
+    if (askD) askD.addEventListener('close', function () {
+      if (!askResolve) return;
+      var r = askResolve;
+      askResolve = null;
+      r(false);
     });
         document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') closeSidebar();

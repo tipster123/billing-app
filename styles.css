@@ -2274,3 +2274,21 @@ html[data-theme="dark"] .ec-pickline b.bad{color:#f87171}
 .ds-view-row{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:13px}
 .ds-view-row .sub{white-space:nowrap}
 .ds-view-row b{text-align:right}
+
+/* extra bill fields print on the A5 form (preview, print and PDF) */
+.inv .inv-doc.layout-a5 .a5-fields{
+  display:flex;flex-wrap:wrap;gap:2px 16px;
+  padding:4px 2px;border-bottom:1px solid #111827;
+  font-size:11px;line-height:1.35;color:#111827;
+}
+.inv .inv-doc.layout-a5 .a5-fields span{display:inline-flex;gap:4px}
+.inv .inv-doc.layout-a5 .a5-fields i{font-style:normal;color:#4b5563}
+.inv .inv-doc.layout-a5 .a5-fields b{font-weight:700}
+
+/* extra bill fields on the A4 layouts: a label and its value, not one blob */
+.inv .inv-doc .inv-tag{
+  display:inline-flex;align-items:baseline;gap:5px;
+  padding:2px 8px;border:1px solid #e5e7eb;border-radius:6px;
+  font-size:11px;line-height:1.35;color:#111827;
+}
+.inv .inv-doc .inv-tag i{font-style:normal;color:#6b7280}

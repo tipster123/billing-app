@@ -12,8 +12,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Billing">
-<link rel="stylesheet" href="styles.css?v=bill-count236">
-<link rel="stylesheet" href="redesign.css?v=bill-count236">
+<link rel="stylesheet" href="styles.css?v=bill-count237">
+<link rel="stylesheet" href="redesign.css?v=bill-count237">
 </head>
 <body>
 <div class="app" id="app">
@@ -123,12 +123,23 @@
   </div>
 </dialog>
 
+<dialog id="askModal" aria-labelledby="askTitle">
+  <div class="ask-box">
+    <h3 id="askTitle">Are you sure?</h3>
+    <p id="askText">Tap Yes to continue.</p>
+    <div class="ask-actions">
+      <button class="btn" type="button" id="askNo">Cancel</button>
+      <button class="btn primary" type="button" id="askYes">Save</button>
+    </div>
+  </div>
+</dialog>
+
 <div id="print"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="qrcode.min.js"></script>
 <script src="supabase.min.js"></script>
 <script src="store.js"></script>
-<script src="app.js?v=bill-count236"></script>
+<script src="app.js?v=bill-count237"></script>
 </body>
 </html>

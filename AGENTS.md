@@ -47,6 +47,19 @@ card as the dashboard (`profTargetCard`, `ui.prof.tgtMonth`, `prof-tgt-month`).
 
 ---
 
+v237: every tab switch fades the new screen in (`#view.tab-in`, `tabIn` keyframes,
+no motion with reduced motion); **every save, remove and delete asks first** — one
+small `<dialog id="askModal">` (`askConfirm`/`askAnswer`/`askGate`, the `ASK_ACTS`
+map for remove buttons, `SAVE_ASK` titles for forms) so a stray touch cannot
+change or lose data; the Targets card and **My profile → Account** have a
+**Compare** button that opens a month + year picker (`tgt-compare`,
+`tgtCmpState`/`tgtCmpHTML`, `tgt-cmp-m` / `tgt-cmp-y`); the Parties Export/Import
+chips wrap on a narrow phone (`.cust-chips` overrides); the A5 invoice hides the
+Colour column when no line has a colour, drops zero Balance / Previous Balance /
+Current Balance rows, prints only extra fields with a value (on A5, A4 and the
+receipt, plus `.inv-tag` / `.a5-fields` styling in `styles.css` so print matches
+the screen), and writes EMI as `₹ 2,315.00/-` instead of `/month`.
+
 ## 1. What this software is
 
 An offline-first **billing + inventory PWA** for a small retail shop, written as static
