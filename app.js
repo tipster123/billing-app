@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v235';
+           var APP_VERSION = 'v236';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -746,6 +746,36 @@
     return !!(String(c.url || '').trim() && String(c.key || '').trim() && String(c.shop || '').trim());
   }
   function cloudBase() { return String(cloudConf().url || '').trim().replace(/\/+$/, ''); }
+
+  /* The shop data already sits in Supabase, and Supabase answers HTTPS JSON on
+     its REST endpoint. These are the read paths for another app: the list is
+     paged with limit/offset and searched with ilike, and every call is limited
+     to this shop by the shop code. No new server is needed. */
+  function apiEndpoints() {
+    var base = cloudBase() + '/rest/v1';
+    var shop = String(cloudConf().shop || '').trim();
+    var shopQ = shop ? '&shop=eq.' + encodeURIComponent(shop) : '';
+    var mk = function (table, col) {
+      return {
+        list: base + '/' + table + '?select=*&limit=25&offset=0' + shopQ,
+        search: base + '/' + table + '?select=*&limit=25&offset=0&' + col + '=ilike.*ra*' + shopQ,
+        count: base + '/' + table + '?select=count' + shopQ
+      };
+    };
+    var out = [];
+    [['customers', 'Customers', 'name'], ['suppliers', 'Suppliers', 'name'],
+      ['items', 'Items & stock', 'name'], ['invoices', 'Invoices', 'no']].forEach(function (x) {
+      var e = mk(x[0], x[2]);
+      e.id = x[0]; e.label = x[1];
+      out.push(e);
+    });
+    return out;
+  }
+  function apiSample() {
+    var first = apiEndpoints()[0];
+    return 'curl "' + first.list + '" \\\n  -H "apikey: <public key>"\n\npage 2:   offset=25\nsearch:   ' +
+      first.search.replace(/^.*\?/, '?') + '\ncount:    ' + first.count.replace(/^.*\?/, '?');
+  }
 
   function cloudReq(path, opts) {
     var c = cloudConf();
@@ -5571,19 +5601,26 @@
       <div id="lgEntries">${entriesTable(shown, label, total, pages, start)}</div>`;
   }
 
+  /* one entry per row, compact: date, what happened and the new balance. The
+     old six-column table needed a sideways scroll on a phone. */
   function entriesTable(shown, label, total, pages, start) {
     var st = ledgerState();
     if (!total) return '<div class="empty"><b>No entries</b>Nothing matches this range.</div>';
-    return `<div class="table-wrap"><table class="data"><thead><tr>
-      <th>Date</th><th>Details</th><th>Ref</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th>
-      </tr></thead><tbody>${shown.map(function (e) {
-        var tag = e.kind ? `<span class="badge">${esc(kindName(e.kind))}</span> ` : '';
-        var info = e.info != null ? ` <b>${money(e.info)}</b>` : '';
-        return `<tr><td>${esc(fmtDate(e.date))}</td><td>${tag}${esc(e.label)}${info}</td><td>${esc(e.ref || '—')}</td>
-          <td class="num">${e.debit ? money(e.debit) : '—'}</td>
-          <td class="num">${e.credit ? money(e.credit) : '—'}</td>
-          <td class="num"><b>${money(e.balance)}</b></td></tr>`;
-      }).join('')}</tbody></table></div>
+    return `<div class="lg-entries">${shown.map(function (e) {
+      var tag = e.kind ? `<span class="badge">${esc(kindName(e.kind))}</span>` : '';
+      var dr = Number(e.debit) || 0, cr = Number(e.credit) || 0;
+      var move = dr > 0.009 ? `<b class="lg-dr">Debit ${money(dr)}</b>`
+        : (cr > 0.009 ? `<b class="lg-cr">Credit ${money(cr)}</b>` : '');
+      var sub = [esc(fmtDate(e.date)), e.ref ? esc(e.ref) : '', e.info != null ? money(e.info) : '']
+        .filter(Boolean).join(' · ');
+      return `<div class="lg-entry">
+        <span class="lg-e-main">
+          <span class="lg-e-t">${esc(e.label)} ${tag}</span>
+          <span class="lg-e-sub">${sub}</span>
+        </span>
+        <span class="lg-e-amt">${move}<span class="lg-e-bal">${money(e.balance)}</span></span>
+      </div>`;
+    }).join('')}</div>
       ${pagerHTML(total, st.page, pages, start, st.per, 'lg-page')}`;
   }
 
@@ -8351,6 +8388,76 @@
   }
 
   /* ---------------------------------------------------------------- customers */
+  /* ------------------------------------------------- customers & suppliers: file transfer */
+  /* Owner only. A customer or supplier list leaves as one small JSON file and
+     comes back the same way, matched by name, so a list can move between
+     phones without the cloud. Existing records only gain the details that are
+     filled in the file — nothing is ever cleared by an import. */
+  function partyCanTransfer() { return S.isOwner(); }
+  var partyFileFor = '';
+  function partyExport(kind) {
+    if (!partyCanTransfer()) return toast('Only the owner can export');
+    var list = kind === 'suppliers' ? (db.suppliers || []) : (db.customers || []);
+    var rows = list.map(function (x) {
+      return { name: x.name || '', phone: x.phone || '', email: x.email || '', address: x.address || '' };
+    });
+    var text = JSON.stringify({ app: 'billing', kind: kind, version: APP_VERSION, exported: today(), count: rows.length, rows: rows }, null, 2);
+    var url = '';
+    try { url = URL.createObjectURL(new Blob([text], { type: 'application/json' })); } catch (e) { url = ''; }
+    if (!url) return toast('Could not make the file');
+    var a = document.createElement('a');
+    a.href = url; a.download = kind + '-' + today() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2000);
+    return toast(rows.length + ' ' + kind + ' exported');
+  }
+  function partyImportFile(kind, file) {
+    if (!partyCanTransfer()) return toast('Only the owner can import');
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data = null;
+      try { data = JSON.parse(String(reader.result || '')); } catch (e) { data = null; }
+      if (!data) return toast('That file is not valid JSON');
+      var rows = Array.isArray(data) ? data : (Array.isArray(data.rows) ? data.rows : null);
+      if (!rows) return toast('No rows found in this file');
+      var target = kind === 'suppliers' ? db.suppliers : db.customers;
+      var byName = {};
+      target.forEach(function (x) { byName[String(x.name || '').trim().toLowerCase()] = x; });
+      var added = 0, updated = 0, skipped = 0;
+      rows.forEach(function (r) {
+        var name = String((r && r.name) || '').trim();
+        if (!name) { skipped++; return; }
+        var phone = String(r.phone || '').trim(), email = String(r.email || '').trim(), address = String(r.address || '').trim();
+        var hit = byName[name.toLowerCase()];
+        if (hit) {
+          var changed = false;
+          if (phone && phone !== hit.phone) { hit.phone = phone; changed = true; }
+          if (email && email !== hit.email) { hit.email = email; changed = true; }
+          if (address && address !== hit.address) { hit.address = address; changed = true; }
+          if (changed) updated++; else skipped++;
+        } else {
+          var rec = { id: uid(), name: name, phone: phone, email: email, address: address };
+          if (kind !== 'suppliers') rec.created = Date.now();
+          target.push(rec);
+          byName[name.toLowerCase()] = rec;
+          added++;
+        }
+      });
+      logActivity('Imported ' + kind + ': ' + added + ' new, ' + updated + ' updated', 'import');
+      save(); render();
+      return toast(added + ' new, ' + updated + ' updated' + (skipped ? ', ' + skipped + ' unchanged' : ''));
+    };
+    reader.onerror = function () { toast('Could not read that file'); };
+    reader.readAsText(file);
+  }
+  function partyTransferHTML(kind) {
+    if (!partyCanTransfer()) return '';
+    return `<button type="button" class="cust-chip" data-act="party-export" data-id="${kind}" title="Download a JSON file">Export</button>` +
+      `<label class="cust-chip" style="cursor:pointer" title="Load a JSON file">Import
+        <input type="file" accept=".json,application/json" data-change="party-import" data-id="${kind}" hidden></label>`;
+  }
+
   /* Parties page: customers and suppliers live together under two tabs */
   function canSeeSuppliers() { return S.isOwner() || can('purchases'); }
 
@@ -8448,6 +8555,7 @@
         ${chips.map(function (x) {
           return `<button type="button" class="cust-chip${f === x[0] ? ' on' : ''}" data-act="sup-filter" data-val="${x[0]}">${x[1]}</button>`;
         }).join('')}
+        ${partyTransferHTML('suppliers')}
       </div>
       <div style="margin-top:10px">${supplierListHTML()}</div>
     </div>`;
@@ -8473,6 +8581,7 @@
           var on = (ui.custFilter || 'all') === x[0];
           return `<button type="button" class="cust-chip${on ? ' on' : ''}" data-act="cust-filter" data-val="${x[0]}">${x[1]}</button>`;
         }).join('')}
+        ${partyTransferHTML('customers')}
         <button type="button" class="cust-chip${fn ? ' on' : ''}" data-act="f-open" data-view="customers">Filters${fn ? ' · ' + fn : ''}</button>
         ${fn ? `<button type="button" class="cust-chip" data-act="f-clear" data-view="customers">Clear</button>` : ''}
         <div class="cust-sortwrap">
@@ -9244,6 +9353,7 @@
     if (['ledger', 'sales', 'purchases', 'damage', 'account'].indexOf(ui.prof.tab) < 0) ui.prof.tab = 'ledger';
     if (!(ui.prof.limit > 0)) ui.prof.limit = PROF_PER;
     if (typeof ui.prof.q !== 'string') ui.prof.q = '';
+    if (typeof ui.prof.tgtMonth !== 'string') ui.prof.tgtMonth = '';
     return ui.prof;
   }
 
@@ -9444,18 +9554,50 @@
         q ? profNoHit(q, 'damage entries') : '<b>No damage entries</b>Losses you record appear here with their details.')}`;
   }
 
+  /* the person's own target for any month, with the same "against last month"
+     line the dashboard card uses, so staff and owner read one set of numbers */
+  function profTargetCard(me, tg) {
+    var st = profState();
+    var cur = ymRange(st.tgtMonth);
+    var prev = ymRange(ymShift(cur.key, -1), Number(cur.to.slice(8, 10)));
+    var got = staffSales(me.id, cur.from, cur.to);
+    var was = staffSales(me.id, prev.from, prev.to);
+    var pc = tg > 0 ? Math.min(100, Math.round(got / tg * 100)) : 0;
+    var isNow = cur.key === ymNow();
+    var cmp = '';
+    if (was > 0.009) {
+      var ch = Math.round((got - was) / was * 100);
+      cmp = '<span class="tcmp ' + (ch > 0 ? 'up' : (ch < 0 ? 'down' : '')) + '">' +
+        (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs last month</span>';
+    } else if (got > 0.009) {
+      cmp = '<span class="tcmp up">\u2191 new \u2014 nothing last month</span>';
+    } else {
+      cmp = '<span class="tcmp">No sales in this month or the month before</span>';
+    }
+    return `<div class="card prof-goal" style="margin-bottom:12px">
+      <div class="tgt-head">
+        <span class="tgt-cap">${tg > 0 ? money(got) + ' of ' + money(tg) : money(got)}</span>
+        <div class="tgt-nav">
+          <button type="button" data-act="prof-tgt-month" data-id="-1" aria-label="Previous month">\u2039</button>
+          <button type="button" class="tgt-now" data-act="prof-tgt-month" data-id="0">${esc(ymLabel(cur.key))}</button>
+          <button type="button" data-act="prof-tgt-month" data-id="1" aria-label="Next month"${isNow ? ' disabled' : ''}>\u203a</button>
+        </div>
+      </div>
+      ${tg > 0 ? `<div class="bar" style="margin-top:8px"><span style="width:${pc}%"></span></div>
+        <div class="sub" style="margin-top:6px">${pc}% · ${money(Math.max(0, tg - got))} left in ${esc(ymLabel(cur.key))}</div>`
+        : '<div class="sub" style="margin-top:6px">The owner has not set a monthly target for you.</div>'}
+      <div style="margin-top:6px">${cmp}</div>
+    </div>`;
+  }
+
   function profAccountTab(me, tg, sold, pct, rem) {
     var perms = (S.isOwner() ? S.ALL_PERMS.slice() : (me.perms || []).slice());
     var permText = S.isOwner()
       ? 'Everything — owner'
       : (perms.length ? perms.map(function (k) { return esc(S.PERM_LABELS[k] || k); }).join(', ') : 'None');
     var joined = me.created ? fmtDate(new Date(me.created).toISOString().slice(0, 10)) : '—';
-    return `<div class="prof-sec"><b>My target</b><span>${tg > 0 ? pct + '% done' : 'Not set'}</span></div>
-      <div class="card" style="margin-bottom:12px">
-        ${tg > 0
-          ? `<div class="sub">${money(sold)} of ${money(tg)} · ${money(rem)} left this month</div><div class="bar" style="margin-top:8px"><span style="width:${pct}%"></span></div>`
-          : '<div class="sub">The owner has not set a monthly target for you.</div>'}
-      </div>
+    return `<div class="prof-sec"><b>My target</b><span>${tg > 0 ? 'Month by month' : 'Not set'}</span></div>
+      ${profTargetCard(me, tg)}
 
       <div class="prof-sec"><b>My details</b><span>Read only</span></div>
       <div class="card" style="margin-bottom:12px"><div class="prof-rows">
@@ -9664,6 +9806,21 @@
           <pre class="cloud-sql" id="cloudSql">${esc(CLOUD_SQL)}</pre>
           <div class="row-actions" style="margin-top:8px"><button class="btn sm" type="button" data-act="cloud-sql-copy">Copy setup SQL</button></div>
           <div class="note" style="margin-top:12px">The anon key is meant to be public, and the shop code is what keeps your data private — so make it long. Anyone with the project URL, the key and the shop code can read this shop. Separate logins per person need Supabase sign-in, which can be added later.</div>
+        </div>
+
+      <div class="sett-cat" id="setcat-cloud-api"><span class="sett-cat-no">3</span><div class="sett-cat-main"><div class="sett-cat-t">JSON API (HTTPS)</div><div class="sub">Read customers, suppliers, stock and invoices from another app.</div></div></div>
+        <div class="card"><h3>Read-only JSON API</h3>
+          ${cloudReady()
+            ? `<div class="sub">Supabase answers these HTTPS URLs with JSON. Send the public key as the <b>apikey</b> header. <b>limit</b> and <b>offset</b> move through the list, <b>ilike</b> searches a column, and only this shop's rows come back.</div>
+              <div class="field" style="margin-top:10px"><label>Public key (send as apikey)</label>
+                <input class="inp" type="text" readonly value="${esc(cc.key || '')}" spellcheck="false"></div>
+              <div class="row-actions" style="margin-top:10px;flex-wrap:wrap;gap:6px">${apiEndpoints().map(function (e) {
+                return `<button class="btn sm" type="button" data-act="api-copy" data-val="${esc(e.list)}">${esc(e.label)} · list</button>` +
+                  `<button class="btn sm" type="button" data-act="api-copy" data-val="${esc(e.search)}">${esc(e.label)} · search</button>`;
+              }).join('')}</div>
+              <pre class="cloud-sql" style="margin-top:10px">${esc(apiSample())}</pre>
+              <div class="hint" style="margin-top:8px">A row keeps the full record in its <b>data</b> column, so nothing is lost. This API is read-only; the app is the only writer.</div>`
+            : '<div class="sub">Connect Supabase above first. The API reads the same tables the app syncs to.</div>'}
         </div>
 `;
     }
@@ -11230,6 +11387,9 @@
             <div>${esc(delivery)}</div>
           </div>` : ''}
         </div>
+        ${(inv.fields || []).length ? `<div class="a5-fields">${(inv.fields || []).map(function (f) {
+          return `<span><i>${esc(f.label)}</i><b>${esc(f.value)}</b></span>`;
+        }).join('')}</div>` : ''}
         <table class="a5-table">
           <thead>
             <tr>
@@ -11316,6 +11476,9 @@
         <div class="rcpt-center rcpt-strong">${esc(billTitle('receipt', inv) + ' ' + inv.no)}${s.printOriginalDuplicate ? ' (Original)' : ''}</div>
         <div class="rcpt-center rcpt-sub">${esc(fmtDate(inv.date))}${st ? ' · ' + esc(st.name) : ''}</div>
         <div class="rcpt-sub" style="margin-top:4px">${esc(c ? c.name : 'Walk-in customer')}${c && c.phone ? ' · ' + esc(c.phone) : ''}</div>
+        ${(inv.fields || []).length ? (inv.fields || []).map(function (f) {
+          return `<div class="rcpt-sub">${esc(f.label)}: ${esc(f.value)}</div>`;
+        }).join('') : ''}
         <div class="rcpt-rule"></div>
         ${inv.lines.map(function (l) {
           var ls = r2((Number(l.qty)||0)*(Number(l.price)||0));
@@ -11482,6 +11645,15 @@
         d.status.cls === 'paid' ? 122 : d.status.cls === 'part' ? 120 : 30,
         d.status.cls === 'paid' ? 87 : 20);
     doc.text(String(d.status.txt), right, y - (who.length * (small * 0.52 + 1.1)) - body * 0.46 - 1.2 + (who.length ? 0 : 0), { align: 'right' });
+
+    /* extra bill fields (for example "Processing Fee") print here too, so the
+       paper, the preview and the PDF never disagree */
+    (inv.fields || []).forEach(function (f) {
+      if (!f || !f.label || !f.value) return;
+      doc.splitTextToSize(String(f.label) + ': ' + String(f.value), right - m).forEach(function (ln) {
+        doc.text(ln, m, y); y += small * 0.52 + 1.1;
+      });
+    });
 
     y += 3;
     rule(y, true);
@@ -13539,6 +13711,24 @@
       if (!confirm('Load the cloud copy? What is on this device will be replaced by what is in the cloud.')) return;
       return cloudPull();
     }
+    if (action === 'party-export') return partyExport(id === 'suppliers' ? 'suppliers' : 'customers');
+    if (action === 'api-copy') {
+      var apiUrl = String((el && el.getAttribute('data-val')) || '');
+      if (!apiUrl) return;
+      try {
+        navigator.clipboard.writeText(apiUrl);
+        return toast('URL copied');
+      } catch (e) {
+        return toast(apiUrl);
+      }
+    }
+    if (action === 'prof-tgt-month') {
+      var pStep = Number(id) || 0;
+      var pNext = pStep === 0 ? ymNow() : ymShift(profState().tgtMonth, pStep);
+      if (pNext > ymNow()) pNext = ymNow();
+      profState().tgtMonth = pNext;
+      return render();
+    }
     if (action === 'cloud-sql-copy') {
       try {
         navigator.clipboard.writeText(CLOUD_SQL);
@@ -15101,6 +15291,11 @@
     }
     if (kind === 'inv-status') { invState().status = el.value || 'all'; invState().page = 1; var it = $('#invTable'); if (it) it.innerHTML = invoiceTable(); return; }
     if (kind === 'logo-upload') { handleLogoUpload(el.files && el.files[0]); return; }
+    if (kind === 'party-import') {
+      partyImportFile(el.getAttribute('data-id') === 'suppliers' ? 'suppliers' : 'customers', el.files && el.files[0]);
+      el.value = '';
+      return;
+    }
     if (kind === 'qk-pick') {
       var meQk = S.currentStaff();
       if (!meQk) return;

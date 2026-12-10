@@ -34,6 +34,17 @@ business-logo upload a **square cropper** (drag to pan, slide to zoom, saved as 
 also fixes the forced first-login password change, whose submit handler had been left nested inside
 the staff branch and never ran.)
 
+v236: the Parties page gives the **owner** *Export* and *Import* for customers and
+suppliers — one small JSON file each (`party-export`, a hidden `data-change="party-import"`
+file input, records matched by name, an import only fills fields and never clears them);
+ledger entries are compact rows instead of the sideways-scrolling six-column table
+(`entriesTable`, `.lg-*`); Settings → Cloud gains a **JSON API** card with copyable Supabase
+REST URLs for customers, suppliers, items and invoices (`limit`/`offset` paging, `ilike`
+search, `shop=eq.` scope, `apiEndpoints`/`apiSample`, `api-copy`); extra bill fields now
+print on the A5 and 80 mm layouts and in the text PDF (a "Processing Fee" field used to
+vanish from the preview); and **My profile → Account** has the same month-by-month target
+card as the dashboard (`profTargetCard`, `ui.prof.tgtMonth`, `prof-tgt-month`).
+
 ---
 
 ## 1. What this software is
