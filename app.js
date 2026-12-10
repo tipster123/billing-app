@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v233';
+           var APP_VERSION = 'v234';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2454,7 +2454,7 @@
       return {
         itemId: l.itemId || '', name: l.name, qty: Number(l.qty) || 1,
         price: Number(l.price) || 0, cost: Number(l.cost) || 0, disc: Number(l.disc) || 0,
-        desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '')
+        desc: String(l.desc || ''), color: String(l.color || ''), imei: String(l.imei || ''), serial: String(l.serial || '')
       };
     });
     var fields = {};
@@ -3791,6 +3791,7 @@
 
   function cartLine(l, i, t) {
     var details = [];
+    if (l.color) details.push('Color: ' + esc(l.color));
     if (l.desc) details.push(esc(l.desc));
     if (l.imei) details.push('IMEI: ' + esc(l.imei));
     if (l.serial) details.push('Serial: ' + esc(l.serial));
@@ -3836,7 +3837,8 @@
         <div class="field"><label>Discount on this item (₹)</label><input class="inp" type="text" inputmode="decimal" name="disc" value="${ldisc ? ldisc : ''}" placeholder="0"></div>
         <div class="field"><label></label><div class="hint" style="margin-top:6px">Item sale price: ${money((itemById(l.itemId) || {}).price || 0)}</div></div>
       </div>
-      <div class="field"><label>Description</label><input class="inp" name="desc" value="${esc(l.desc || '')}" placeholder="Colour, size, condition…"></div>
+      <div class="field"><label>Description</label><input class="inp" name="desc" value="${esc(l.desc || '')}" placeholder="Size, condition…"></div>
+      <div class="field"><label>Color</label><input class="inp" name="color" value="${esc(l.color || '')}" placeholder="e.g. Red, Black, White"></div>
       <div class="grid2">
         <div class="field"><label>IMEI number</label><input class="inp" name="imei" value="${esc(l.imei || '')}" placeholder="For phones/devices"></div>
         <div class="field"><label>Serial number</label><input class="inp" name="serial" value="${esc(l.serial || '')}" placeholder="Product serial"></div>
@@ -4070,7 +4072,7 @@
     inv.lines = b.lines.map(function (l) {
       return {
         itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, cost: l.cost, disc: r2(Number(l.disc) || 0),
-        desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '')
+        desc: String(l.desc || ''), color: String(l.color || ''), imei: String(l.imei || ''), serial: String(l.serial || '')
       };
     });
     inv.discount = Number(b.discount) || 0;
@@ -4182,7 +4184,7 @@
       date: (b.date && /^\d{4}-\d{2}-\d{2}$/.test(b.date)) ? b.date : today(), created: Date.now(),
       branchId: ui.branch, staffId: staff ? staff.id : '',
       customerId: b.customerId || '',
-      lines: b.lines.map(function (l) { return { itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, cost: l.cost, disc: r2(Number(l.disc) || 0), desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '') }; }),
+      lines: b.lines.map(function (l) { return { itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, cost: l.cost, disc: r2(Number(l.disc) || 0), desc: String(l.desc || ''), color: String(l.color || ''), imei: String(l.imei || ''), serial: String(l.serial || '') }; }),
       discount: b.discount,
       taxRate: (db.settings.taxOn !== false && ui.bill.taxOn === true ? (Number(db.settings.taxRate) || 0) : 0),
       charges: billChargesOn(),
@@ -4222,7 +4224,7 @@
       date: (b.date && /^\d{4}-\d{2}-\d{2}$/.test(b.date)) ? b.date : today(), created: Date.now(),
       branchId: ui.branch, staffId: staff ? staff.id : '',
       customerId: b.customerId || '',
-      lines: b.lines.map(function (l) { return { itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, cost: l.cost, disc: r2(Number(l.disc) || 0), desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '') }; }),
+      lines: b.lines.map(function (l) { return { itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, cost: l.cost, disc: r2(Number(l.disc) || 0), desc: String(l.desc || ''), color: String(l.color || ''), imei: String(l.imei || ''), serial: String(l.serial || '') }; }),
       discount: b.discount,
       taxRate: (db.settings.taxOn !== false && b.taxOn === true ? (Number(db.settings.taxRate) || 0) : 0),
       charges: billChargesOn(),
@@ -4356,7 +4358,7 @@
       return {
         itemId: l.itemId || '', name: l.name, qty: Number(l.qty) || 1,
         price: Number(l.price) || 0, cost: Number(l.cost) || 0, disc: Number(l.disc) || 0,
-        desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '')
+        desc: String(l.desc || ''), color: String(l.color || ''), imei: String(l.imei || ''), serial: String(l.serial || '')
       };
     });
     var fields = {};
@@ -4399,7 +4401,7 @@
     e.customerId = b.customerId || '';
     e.lines = b.lines.map(function (l) {
       return { itemId: l.itemId, name: l.name, qty: l.qty, price: l.price, cost: l.cost, disc: r2(Number(l.disc) || 0),
-        desc: String(l.desc || ''), imei: String(l.imei || ''), serial: String(l.serial || '') };
+        desc: String(l.desc || ''), color: String(l.color || ''), imei: String(l.imei || ''), serial: String(l.serial || '') };
     });
     e.discount = Number(b.discount) || 0;
     e.charges = charges;
@@ -10824,7 +10826,7 @@
       var ls = r2((Number(l.qty) || 0) * (Number(l.price) || 0));
       var ld = Math.min(ls, Math.max(0, r2(Number(l.disc) || 0)));
       var la = r2(ls - ld);
-      var extraParts = [showDesc ? l.desc : '', l.imei ? 'IMEI ' + l.imei : '', l.serial ? 'S/N ' + l.serial : '', ld > 0 ? 'Item disc ' + billMoney(ld, s) : ''].filter(Boolean);
+      var extraParts = [l.color ? 'Color: ' + l.color : '', showDesc ? l.desc : '', l.imei ? 'IMEI ' + l.imei : '', l.serial ? 'S/N ' + l.serial : '', ld > 0 ? 'Item disc ' + billMoney(ld, s) : ''].filter(Boolean);
       var extra = extraParts.map(esc).join(' · ');
       return `<tr><td class="idx">${n + 1}</td>
         <td class="item"><span class="inv-item">${esc(l.name)}</span>${extra ? `<span class="inv-item-sub">${extra}</span>` : ''}</td>
@@ -11266,7 +11268,7 @@
           var ls = r2((Number(l.qty)||0)*(Number(l.price)||0));
           var ld = Math.min(ls, Math.max(0, r2(Number(l.disc)||0)));
           var la = r2(ls - ld);
-          var extra = [s.printDescription!==false?l.desc:'', l.imei ? 'IMEI ' + l.imei : '', l.serial ? 'S/N ' + l.serial : '', ld>0 ? 'Item disc ' + bmon(ld) : ''].filter(Boolean).map(esc).join(' · ');
+          var extra = [l.color ? 'Color: ' + l.color : '', s.printDescription!==false?l.desc:'', l.imei ? 'IMEI ' + l.imei : '', l.serial ? 'S/N ' + l.serial : '', ld>0 ? 'Item disc ' + bmon(ld) : ''].filter(Boolean).map(esc).join(' · ');
           return `<div class="rcpt-item">
             <div class="rcpt-name">${esc(l.name)}</div>
             ${extra ? `<div class="rcpt-sub">${extra}</div>` : ''}
@@ -11465,6 +11467,7 @@
       var ld = Math.min(ls, Math.max(0, r2(Number(l.disc) || 0)));
       var la = r2(ls - ld);
       var bits = [];
+      if (l.color) bits.push('Color: ' + String(l.color));
       if (showDesc && l.desc) bits.push(String(l.desc));
       if (l.imei) bits.push('IMEI ' + l.imei);
       if (l.serial) bits.push('S/N ' + l.serial);
@@ -14417,6 +14420,7 @@
       var ndisc = Math.max(0, r2(Number(data.disc) || 0));
       var nprice = Math.max(0, r2(Number(data.price) || 0));
       var ndesc = String(data.desc || '').trim();
+      var ncolor = String(data.color || '').trim();
       var nimei = String(data.imei || '').trim();
       var nserial = String(data.serial || '').trim();
       var line = ui.bill.lines[idx];
@@ -14430,6 +14434,7 @@
       line.price = nprice;
       line.disc = ndisc;
       line.desc = ndesc;
+      line.color = ncolor;
       line.imei = nimei;
       line.serial = nserial;
       closeModal(); render(); return;
