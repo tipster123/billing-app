@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v234';
+           var APP_VERSION = 'v235';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -28,6 +28,7 @@
     bin: { q: '', kind: 'all', sort: 'new' },
     prof: { tab: 'ledger', limit: 12 },
     direct: { q: '', status: 'all', from: '', to: '' },
+    tgtMonth: '',
     net: { online: true, at: 0 }
   };
 
@@ -2685,8 +2686,31 @@
     var t = branchTargets()[branchId] || {};
     return { sales: Math.max(0, Number(t.sales) || 0), profit: Math.max(0, Number(t.profit) || 0) };
   }
-  function branchMonthStats(branchId) {
-    var from = S.monthStart(), to = today();
+  /* Targets are per month. The Targets card can look at any month, so both its
+     numbers and the month-over-month comparison go through these helpers.
+     A month key is 'YYYY-MM'; a range never runs past today. */
+  var TGT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function ymNow() { return today().slice(0, 7); }
+  function ymShift(ym, n) {
+    var p = String(ym || ymNow()).split('-');
+    var d = new Date(Number(p[0]) || new Date().getFullYear(), (Number(p[1]) || 1) - 1 + (Number(n) || 0), 1);
+    return d.getFullYear() + '-' + (d.getMonth() + 1 < 10 ? '0' : '') + (d.getMonth() + 1);
+  }
+  function ymRange(ym, capDay) {
+    var key = /^\d{4}-\d{2}$/.test(String(ym || '')) ? String(ym) : ymNow();
+    var y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7));
+    var end = new Date(y, m, 0).getDate();
+    if (capDay) end = Math.min(end, Math.max(1, Number(capDay) || end));
+    var last = key + '-' + (end < 10 ? '0' : '') + end;
+    return { key: key, from: key + '-01', to: last > today() ? today() : last };
+  }
+  function ymLabel(ym) {
+    var key = ymRange(ym).key;
+    return TGT_MONTHS[Number(key.slice(5, 7)) - 1] + ' ' + key.slice(0, 4);
+  }
+  function branchMonthStats(branchId, ym) {
+    var r = ymRange(ym);
+    var from = r.from, to = r.to;
     var sales = 0, gross = 0;
     db.invoices.forEach(function (i) {
       if (i.branchId !== branchId || i.date < from || i.date > to) return;
@@ -3321,27 +3345,56 @@
 
     /* every target on one compact card — the personal target and each branch
        target, so the dashboard no longer shows a separate card per target */
-    var goalRow = function(label, got, target){
+    /* one target row; `prev` is the same number for the month before, so the
+       card can say whether the shop went up or down since then */
+    var goalRow = function(label, got, target, prev){
       var pc = targetPct(got, target);
+      var cmp = '';
+      if (typeof prev === 'number') {
+        if (prev > 0.009) {
+          var ch = Math.round((got - prev) / prev * 100);
+          cmp = '<span class="tcmp ' + (ch > 0 ? 'up' : (ch < 0 ? 'down' : '')) + '">' +
+            (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs last month</span>';
+        } else if (got > 0.009) {
+          cmp = '<span class="tcmp up">\u2191 new \u2014 nothing last month</span>';
+        }
+      }
       return '<div class="trow">' +
         '<span class="tl">' + esc(label) + '</span>' +
         '<span class="tv">' + money(got) + ' / ' + money(target) + '</span>' +
         '<b class="tp">' + pc + '%</b>' +
-        '<span class="tbar"><span style="width:' + Math.min(100, pc) + '%"></span></span></div>';
+        '<span class="tbar"><span style="width:' + Math.min(100, pc) + '%"></span></span>' +
+        cmp + '</div>';
     };
     sec.btargets = function(){
       var showProfit = can('profit.view');
+      /* the month picked on this card (default: the current one). The previous
+         month is cut at the same day, so a half-finished month is never
+         compared against a whole one. */
+      var cur = ymRange(ui.tgtMonth);
+      var prev = ymRange(ymShift(cur.key, -1), Number(cur.to.slice(8, 10)));
+      var isNow = cur.key === ymNow();
       var rows = '';
-      if (myTarget > 0) rows += goalRow('My target', mySales, myTarget);
+      if (myTarget > 0) {
+        rows += goalRow('My target', me ? staffSales(me.id, cur.from, cur.to) : 0, myTarget,
+          me ? staffSales(me.id, prev.from, prev.to) : 0);
+      }
       S.visibleBranches().forEach(function (b) {
         var tg = branchTarget(b.id);
         if (!tg.sales && !(tg.profit && showProfit)) return;
-        var st = branchMonthStats(b.id);
-        if (tg.sales) rows += goalRow(b.name, st.sales, tg.sales);
-        if (tg.profit && showProfit) rows += goalRow(b.name + ' \u00b7 profit', st.profit, tg.profit);
+        var st = branchMonthStats(b.id, cur.key);
+        var was = branchMonthStats(b.id, prev.key);
+        if (tg.sales) rows += goalRow(b.name, st.sales, tg.sales, was.sales);
+        if (tg.profit && showProfit) rows += goalRow(b.name + ' \u00b7 profit', st.profit, tg.profit, was.profit);
       });
       if (!rows) return '';
-      return secHead('Targets \u00b7 this month') + '<div class="dash-goal dash-targets">' + rows + '</div>';
+      var nav = '<div class="tgt-nav">' +
+        '<button type="button" data-act="tgt-month" data-id="-1" aria-label="Previous month">\u2039</button>' +
+        '<button type="button" class="tgt-now" data-act="tgt-month" data-id="0"' + (isNow ? '' : ' title="Back to this month"') + '>' +
+          esc(ymLabel(cur.key)) + '</button>' +
+        '<button type="button" data-act="tgt-month" data-id="1" aria-label="Next month"' + (isNow ? ' disabled' : '') + '>\u203a</button>' +
+      '</div>';
+      return secHead('Targets', nav) + '<div class="dash-goal dash-targets">' + rows + '</div>';
     };
     sec.attention = function(){
       var rows = '';
@@ -12295,6 +12348,14 @@
 
     if (action === 'dash-metric') {
       ui.dashMetric = id === 'profit' ? 'profit' : 'sales';
+      return render();
+    }
+    /* Targets card: step one month back or forward, or jump back to now */
+    if (action === 'tgt-month') {
+      var step = Number(id) || 0;
+      var nextYm = step === 0 ? ymNow() : ymShift(ymRange(ui.tgtMonth).key, step);
+      if (nextYm > ymNow()) nextYm = ymNow();
+      ui.tgtMonth = nextYm;
       return render();
     }
     if (action === 'exp-chart') {

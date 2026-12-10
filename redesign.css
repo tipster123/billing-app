@@ -1459,7 +1459,7 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
 
   /* target bar */
   .dash-goal{
-    margin-top:10px;padding:10px 12px;
+    margin-top:4px;padding:10px 12px;
     background:var(--surface);border:1px solid var(--line);border-radius:12px;
   }
   .dash-goal-top{
@@ -1486,6 +1486,26 @@ html[data-theme="dark"] #pSheetHost .sheet-search .inp {
     border-radius:999px;background:var(--line);overflow:hidden;
   }
   .dash-targets .tbar > span{display:block;height:100%;border-radius:999px;background:var(--brand)}
+  /* the month the card shows, and how it compares with the month before */
+  .tgt-nav{display:flex;align-items:center;gap:2px}
+  .dash-sec .tgt-nav button{
+    width:24px;height:24px;padding:0;border-radius:8px;
+    display:grid;place-items:center;
+    color:var(--muted);font-size:15px;line-height:1;
+  }
+  .dash-sec .tgt-nav button:hover{background:var(--surface-2);color:var(--text)}
+  .dash-sec .tgt-nav button:disabled{opacity:.35;cursor:default;background:transparent;color:var(--muted)}
+  .dash-sec .tgt-nav .tgt-now{
+    width:auto;padding:0 6px;font-size:12px;font-weight:650;color:var(--text);
+    font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  .dash-targets .tcmp{
+    grid-column:1/-1;display:block;margin-top:3px;
+    font-size:10.5px;font-weight:600;color:var(--muted-2);
+    font-variant-numeric:tabular-nums;
+  }
+  .dash-targets .tcmp.up{color:var(--ok)}
+  .dash-targets .tcmp.down{color:var(--bad)}
 
   /* section heads */
   .dash-sec{
