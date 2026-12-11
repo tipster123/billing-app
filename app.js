@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v246';
+           var APP_VERSION = 'v247';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4032,7 +4032,7 @@
       return secHead('Low stock', low.length > n ? seeAll('items') : '') + '<div class="dash-list">' + rows + '</div>';
     };
 
-    var body = incBannerHTML();
+    var body = incBannerHTML(ui.branch);
     secOrder.forEach(function(id){ if (secOn(id) && sec[id]) body += sec[id](); });
 
     return `
@@ -9491,10 +9491,13 @@
      sales target for a month, staff see a congratulations card with a
      Claim button. The owner then presses Release, staff press Settle, and
      every step is kept in the record history. */
-  function incBannerHTML() {
+  function incBannerHTML(onlyBranchId) {
     var me = S.currentStaff(); if (!me) return '';
     var html = '';
-    S.visibleBranches().forEach(function (b) {
+    var branches = S.visibleBranches();
+    var only = onlyBranchId || ui.branch;
+    if (only && only !== 'all') branches = branches.filter(function (b) { return b.id === only; });
+    branches.forEach(function (b) {
       var row = incRowFor(b, ymNow(), false);
       var tg = branchTarget(b.id);
       if (!row.saved && row.status !== 'achieved') return;
@@ -9569,7 +9572,7 @@
       var val = String(st.year) + '-' + mm;
       return '<option value="' + val + '"' + (st.month === val ? ' selected' : '') + '>' + nm + ' ' + st.year + '</option>';
     }).join('');
-    var banner = incBannerHTML();
+    var banner = incBannerHTML(incState().branch);
     var notices = '';
     if (S.isOwner()) {
       var pending = incRecords().filter(function (r) {
@@ -14579,7 +14582,9 @@
     if (action === 'sync-copy-fix') {
       var ft = cloudMissingTable(cloudConf().lastError) || id || 'direct_sales';
       var sql = '';
-      if (ft === 'direct_sales') {
+      if (ft === 'incentives') {
+        sql = "create table if not exists public.incentives (id text primary key, date text, month text, branch_id text, branch_name text, status text, target numeric, incentive numeric, data jsonb not null, updated_at timestamptz not null default now()); alter table public.incentives enable row level security; drop policy if exists \"app all\" on public.incentives; create policy \"app all\" on public.incentives for all to anon using (true) with check (true); alter publication supabase_realtime add table public.incentives;";
+      } else if (ft === 'direct_sales') {
         sql = "create table if not exists public.direct_sales (id text primary key, date text, supplier text, customer text, product text, qty numeric, buy_price numeric, sell_price numeric, transport_charge numeric, margin_amount numeric, delivery_date text, margin numeric, status text, margin_received boolean, data jsonb not null, updated_at timestamptz not null default now()); alter table public.direct_sales enable row level security; drop policy if exists \"app all\" on public.direct_sales; create policy \"app all\" on public.direct_sales for all to anon using (true) with check (true); alter table public.direct_sales add column if not exists transport_charge numeric; alter table public.direct_sales add column if not exists margin_amount numeric; alter table public.direct_sales add column if not exists delivery_date text; alter publication supabase_realtime add table public.direct_sales;";
       } else {
         sql = 'Create table public.' + ft + ' in Supabase, then press Run in SQL Editor.';

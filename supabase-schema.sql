@@ -317,3 +317,4 @@ create table if not exists public.incentives (
 alter table public.incentives enable row level security;
 drop policy if exists "app all" on public.incentives;
 create policy "app all" on public.incentives for all to anon using (true) with check (true);
+alter publication supabase_realtime add table public.incentives;
