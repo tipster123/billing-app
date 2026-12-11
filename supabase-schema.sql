@@ -285,7 +285,7 @@ create table if not exists public.direct_sales (
   updated_at timestamptz not null default now()
 );
 alter table public.direct_sales enable row level security;
-drop policy if exists "app all" on public.direct_sales;
+drop policy if exists "app all" on public.direct_sales, public.incentives;
 create policy "app all" on public.direct_sales for all to anon using (true) with check (true);
 alter table public.direct_sales add column if not exists transport_charge numeric;
 alter table public.direct_sales add column if not exists margin_amount numeric;
@@ -301,3 +301,19 @@ alter publication supabase_realtime set table
   public.purchases, public.sreturns, public.preturns, public.transfers,
   public.damages, public.complaints, public.expenses, public.staff_ledger,
   public.activity, public.stockcounts, public.direct_sales;
+
+create table if not exists public.incentives (
+  id text primary key,
+  date text,
+  month text,
+  branch_id text,
+  branch_name text,
+  status text,
+  target numeric,
+  incentive numeric,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.incentives enable row level security;
+drop policy if exists "app all" on public.incentives;
+create policy "app all" on public.incentives for all to anon using (true) with check (true);

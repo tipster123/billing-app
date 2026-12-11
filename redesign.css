@@ -2591,3 +2591,16 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
   .cmp-chart-s{text-align:left}
   .cmp-chart .cmp-axis{font-size:9px}
 }
+
+/* target incentives */
+.inc-banner{border:2px solid var(--ok,#1a7f4b);background:linear-gradient(135deg,#eaf7ee,#fff);margin-bottom:14px}
+.inc-banner-t{font-weight:800;font-size:16px}
+.inc-banner-s{color:var(--muted,#667);margin-top:4px}
+.inc-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.inc-b{font-weight:800;font-size:15px}
+.inc-bar{margin:10px 0 8px}
+.inc-amts{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
+.inc-hist{margin-top:3px}
+.inc-filters{align-items:end}
+.inc-card{margin-top:12px}
+@media(max-width:640px){.inc-filters{grid-template-columns:1fr!important}}

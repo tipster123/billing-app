@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v243';
+           var APP_VERSION = 'v244';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -710,6 +710,22 @@
     "alter table public.direct_sales add column if not exists margin_amount numeric;",
     "alter table public.direct_sales add column if not exists delivery_date text;",
     "",
+    "create table if not exists public.incentives (",
+    "  id text primary key,",
+    "  date text,",
+    "  month text,",
+    "  branch_id text,",
+    "  branch_name text,",
+    "  status text,",
+    "  target numeric,",
+    "  incentive numeric,",
+    "  data jsonb not null,",
+    "  updated_at timestamptz not null default now()",
+    ");",
+    "alter table public.incentives enable row level security;",
+    "drop policy if exists \"app all\" on public.incentives;",
+    "create policy \"app all\" on public.incentives for all to anon using (true) with check (true);",
+    "",
     "-- Live updates: this is what lets every open device hear about a row.",
     "-- Plain SQL (no DO/foreach loop) because the Supabase SQL editor rejects",
     "-- those blocks here; listing the whole set makes the statement safe to run",
@@ -720,7 +736,7 @@
     "  public.customers, public.suppliers, public.invoices, public.estimates,",
     "  public.purchases, public.sreturns, public.preturns, public.transfers,",
     "  public.damages, public.complaints, public.expenses, public.staff_ledger,",
-    "  public.activity, public.stockcounts, public.direct_sales;",
+    "  public.activity, public.stockcounts, public.direct_sales, public.incentives;",
     "",
   ].join('\n');
 
@@ -987,7 +1003,7 @@
       items: 'Item', customers: 'Customer', suppliers: 'Supplier', branches: 'Branch',
       staff: 'Staff', damages: 'Damage', complaints: 'Complaint', expenses: 'Expense',
       staffLedger: 'Staff entry', activity: 'Activity', stockcounts: 'Stock count',
-      directSales: 'Direct sale', '__settings': 'Settings'
+      directSales: 'Direct sale', incentives: 'Incentive', '__settings': 'Settings'
     };
     return m[key] || key;
   }
@@ -1268,6 +1284,9 @@
       } },
     { key: 'directSales', table: 'direct_sales', row: function (d) {
         return { id: d.id, date: d.date || '', supplier: d.supplier || '', customer: d.customer || '', product: d.product || '', qty: Number(d.qty) || 0, buy_price: Number(d.buyPrice) || 0, sell_price: Number(d.sellPrice) || 0, transport_charge: Number(d.transportCharge) || 0, margin_amount: d.marginAmount === '' || d.marginAmount == null ? null : Number(d.marginAmount), delivery_date: d.deliveryDate || '', margin: Number(d.margin) || 0, status: d.status || 'pending', margin_received: !!d.marginReceived, data: d };
+      } },
+    { key: 'incentives', table: 'incentives', row: function (r) {
+        return { id: r.id, date: r.month ? (r.month + '-01') : (r.date || ''), month: r.month || '', branch_id: r.branchId || '', branch_name: r.branchName || '', status: r.status || 'achieved', target: Number(r.target) || 0, incentive: Number(r.incentive) || 0, data: r };
       } },
     { key: 'stockcounts', table: 'stockcounts', row: function (sc) {
         var items = Array.isArray(sc.items) ? sc.items : [];
@@ -2175,6 +2194,7 @@
     { id: 'ledgers', label: 'Ledgers', icon: 'book', perm: 'ledgers', title: 'Ledgers' },
     { id: 'expenses', label: 'Expenses', icon: 'money', perm: 'expenses', title: 'Expenses' },
     { id: 'reports', label: 'Reports', icon: 'chart', perm: 'reports', title: 'Reports' },
+    { id: 'incentives', label: 'Incentives', icon: 'money', perm: 'dashboard', title: 'Target incentives' },
     { id: 'staff', label: 'Staff & access', icon: 'staff', perm: 'staff', title: 'Staff & access' },
     { id: 'bin', label: 'Bin', icon: 'bin', perm: 'settings', title: 'Bin' },
     { id: 'settings', label: 'Settings', icon: 'gear', perm: 'settings', title: 'Settings' },
@@ -2236,6 +2256,7 @@
     if (id === 'sync') return !!S.currentStaff();
     if (id === 'direct') return !!S.isOwner();
     if (id === 'profile') return !!S.currentStaff();
+    if (id === 'incentives') return !!S.currentStaff();
     if (id === 'purchases') return !!(can('purchases') || canSubmitPurchase());
     if (id === 'damage') return !!(can('damage') || can('damage.entry') || can('damage.settle') || can('damage.delete'));
     var d = tabDef(id);
@@ -2689,6 +2710,7 @@
       else if (ui.tab === 'ledgers') v.innerHTML = viewLedgers();
       else if (ui.tab === 'expenses') v.innerHTML = viewExpenses();
       else if (ui.tab === 'reports') v.innerHTML = viewReports();
+      else if (ui.tab === 'incentives') v.innerHTML = viewIncentives();
       else if (ui.tab === 'staff') v.innerHTML = viewStaff();
       else if (ui.tab === 'profile') v.innerHTML = viewProfile();
       else if (ui.tab === 'compare') v.innerHTML = viewCompare();
@@ -2724,7 +2746,94 @@
   }
   function branchTarget(branchId) {
     var t = branchTargets()[branchId] || {};
-    return { sales: Math.max(0, Number(t.sales) || 0), profit: Math.max(0, Number(t.profit) || 0) };
+    return { sales: Math.max(0, Number(t.sales) || 0), profit: Math.max(0, Number(t.profit) || 0), incentive: Math.max(0, Number(t.incentive) || 0) };
+  }
+  function branchIncentiveAmt(branchId) { return branchTarget(branchId).incentive || 0; }
+  function incRecords() { if (!Array.isArray(db.incentives)) db.incentives = []; return db.incentives; }
+  function incById(id) { return incRecords().filter(function (r) { return r.id === id; })[0] || null; }
+  function incKey(branchId, ym) { return String(branchId || '') + '|' + String(ym || ''); }
+  function incFind(branchId, ym) { var k = incKey(branchId, ym); return incRecords().filter(function (r) { return incKey(r.branchId, r.month) === k; })[0] || null; }
+  function incMonthName(ym) { return ymLabel(ym); }
+  function incStatusLabel(st) {
+    return { achieved: 'Achieved — ready to claim', claimed: 'Claimed — waiting for owner', released: 'Released — ready to settle', settled: 'Settled', not_target: 'Not achieved' }[st] || st || '';
+  }
+  function incLog(r, text) {
+    if (!Array.isArray(r.history)) r.history = [];
+    var me = S.currentStaff() || {};
+    r.history.push({ at: Date.now(), date: today(), text: String(text || ''), by: me.name || '' });
+  }
+  /* One live row per visible branch for a month. A saved claim keeps its snapshot
+     amounts, so a later target change cannot rewrite history. */
+  function incRowFor(branch, ym, liveOnly) {
+    var key = String(ym || ymNow());
+    var rec = incFind(branch.id, key);
+    var tg = branchTarget(branch.id);
+    var st = branchMonthStats(branch.id, key);
+    var salesTarget = tg.sales || 0;
+    var pct = targetPct(st.sales, salesTarget);
+    var achieved = !!(salesTarget > 0 && st.sales >= salesTarget);
+    if (rec) {
+      return { id: rec.id, saved: true, branchId: branch.id, branchName: branch.name, month: key,
+        target: Number(rec.target) || salesTarget, achievedAmt: Number(rec.achievedAmt) || 0,
+        pct: Number(rec.pct) || 0, incentive: Number(rec.incentive) || 0,
+        status: rec.status || 'achieved', rec: rec, liveSales: st.sales };
+    }
+    if (liveOnly && !achieved) return null;
+    return { id: '', saved: false, branchId: branch.id, branchName: branch.name, month: key,
+      target: salesTarget, achievedAmt: st.sales, pct: pct,
+      incentive: achieved ? (tg.incentive || 0) : 0,
+      status: achieved ? 'achieved' : 'not_target', rec: null, liveSales: st.sales };
+  }
+  function incCanSee(branchId) {
+    return S.visibleBranches().some(function (b) { return b.id === branchId; });
+  }
+  function incEnsureRec(branchId, ym) {
+    var b = S.branchById(branchId); if (!b) return null;
+    var row = incRowFor(b, ym, false);
+    if (!row || row.status === 'not_target' || !(row.incentive > 0)) return null;
+    if (row.saved) return row.rec;
+    var me = S.currentStaff() || {};
+    var rec = { id: uid(), branchId: branchId, branchName: b.name, month: row.month,
+      target: row.target, achievedAmt: row.achievedAmt, pct: row.pct, incentive: row.incentive,
+      status: 'achieved', claimedById: '', claimedByName: '', claimedAt: 0,
+      releasedByName: '', releasedAt: 0, settledById: '', settledByName: '', settledAt: 0,
+      reminders: [], note: '', created: Date.now(), history: [] };
+    incLog(rec, 'Target achieved in ' + incMonthName(row.month) + ' — ' + money(row.achievedAmt) + ' of ' + money(row.target) + ' (' + row.pct + '%). Reward ' + money(row.incentive) + '.');
+    incRecords().push(rec);
+    return rec;
+  }
+  function incState() {
+    if (!ui.inc || typeof ui.inc !== 'object') ui.inc = {};
+    var st = ui.inc;
+    if (!st.month) st.month = ymNow();
+    if (!/^\d{4}-\d{2}$/.test(String(st.month))) st.month = ymNow();
+    if (!st.branch) st.branch = 'all';
+    if (!st.status) st.status = 'all';
+    if (!st.year) st.year = String(Number(st.month.slice(0, 4)) || new Date().getFullYear());
+    return st;
+  }
+  function incRows(month, branchFilter, statusFilter) {
+    var out = [];
+    var branches = S.visibleBranches().filter(function (b) { return !branchFilter || branchFilter === 'all' || b.id === branchFilter; });
+    branches.forEach(function (b) {
+      var row = incRowFor(b, month, false);
+      /* months with no target and no claim are not history rows */
+      if (!row.saved && !(row.target > 0)) return;
+      if (statusFilter && statusFilter !== 'all' && row.status !== statusFilter) return;
+      out.push(row);
+    });
+    /* saved claims for branches no longer visible stay out; archived branch claims still show for owner filter all */
+    return out;
+  }
+  function incAllMonthsRows() {
+    var st = incState(); var out = [];
+    var keys = {}; keys[st.month] = true; keys[ymNow()] = true;
+    incRecords().forEach(function (r) { if (r.month) keys[r.month] = true; });
+    Object.keys(keys).forEach(function (ym) {
+      incRows(ym, S.isOwner() ? 'all' : st.branch, 'all').forEach(function (r) { out.push(r); });
+    });
+    out.sort(function (a, b) { return a.month < b.month ? 1 : -1; });
+    return out;
   }
   /* Targets are per month. The Targets card can look at any month, so both its
      numbers and the month-over-month comparison go through these helpers.
@@ -3810,6 +3919,24 @@
     sec.attention = function(){
       var rows = '';
       if (S.isOwner()) {
+        incRecords().forEach(function (r) {
+          if (!incCanSee(r.branchId)) return;
+          if (r.status === 'claimed') {
+            rows += '<button type="button" class="dash-alert" data-act="inc-go-page">' +
+              '<span class="dot warn"></span>' +
+              '<span class="grow"><b>Incentive claim to release</b><span class="sub">' + esc(r.branchName || branchName(r.branchId)) + ' · ' + esc(incMonthName(r.month)) + ' · ' + money(r.incentive) + '</span></span>' +
+              '<span class="dash-go">›</span></button>';
+          }
+          if ((r.reminders || []).length && r.status === 'claimed') {
+            var last = r.reminders[r.reminders.length - 1];
+            rows += '<button type="button" class="dash-alert" data-act="inc-go-page">' +
+              '<span class="dot warn"></span>' +
+              '<span class="grow"><b>Reminder: release incentive</b><span class="sub">' + esc(r.branchName || branchName(r.branchId)) + ' · ' + esc(incMonthName(r.month)) + ' · ' + esc(last.byName || 'Staff') + '</span></span>' +
+              '<span class="dash-go">›</span></button>';
+          }
+        });
+      }
+      if (S.isOwner()) {
         if (purchPend.length) rows += alertRow('warn', 'Purchases waiting for approval',
           purchPend.length + ' request' + (purchPend.length === 1 ? '' : 's') + ' to review', purchPend.length, 'purchases');
       } else if (purchNotices.length) {
@@ -3905,7 +4032,7 @@
       return secHead('Low stock', low.length > n ? seeAll('items') : '') + '<div class="dash-list">' + rows + '</div>';
     };
 
-    var body = '';
+    var body = incBannerHTML();
     secOrder.forEach(function(id){ if (secOn(id) && sec[id]) body += sec[id](); });
 
     return `
@@ -9358,6 +9485,238 @@
   }
 
   /* ------------------------------------------------------------------ reports */
+  /* ------------------------------------------------- target incentives
+     Owner sets, per branch, a month sales target and a fixed reward on the
+     branch form (Settings -> Branches -> Edit). When a branch reaches its
+     sales target for a month, staff see a congratulations card with a
+     Claim button. The owner then presses Release, staff press Settle, and
+     every step is kept in the record history. */
+  function incBannerHTML() {
+    var me = S.currentStaff(); if (!me) return '';
+    var html = '';
+    S.visibleBranches().forEach(function (b) {
+      var row = incRowFor(b, ymNow(), false);
+      var tg = branchTarget(b.id);
+      if (!row.saved && row.status !== 'achieved') return;
+      if (!row.saved && !(tg.incentive > 0)) return;
+      var rec = row.rec;
+      if (rec && rec.status === 'settled') return;
+      var title = '', sub = '', btn = '';
+      if (!rec || rec.status === 'achieved') {
+        title = 'Congratulations! ' + b.name + ' achieved its ' + incMonthName(row.month) + ' target.';
+        sub = money(row.achievedAmt) + ' of ' + money(row.target) + ' (' + row.pct + '%) · Your reward is ' + money(row.incentive) + '.';
+        btn = '<button type="button" class="btn primary" data-act="inc-claim" data-id="' + esc(b.id) + '">Claim reward</button>';
+      } else if (rec.status === 'claimed') {
+        title = b.name + ' reward claimed in ' + incMonthName(row.month) + '.';
+        sub = money(row.incentive) + ' · Claimed by ' + (rec.claimedByName || 'staff') + ' · Waiting for the owner to release it.';
+        if (S.isOwner()) btn = '<button type="button" class="btn primary" data-act="inc-go-page">Release incentive</button>';
+        else btn = '<button type="button" class="btn sm" data-act="inc-remind" data-id="' + esc(rec.id) + '">Remind owner</button>';
+      } else if (rec.status === 'released') {
+        title = 'Your ' + incMonthName(row.month) + ' reward is released, ' + b.name + '.';
+        sub = money(row.incentive) + ' · Press Settle after you receive it.';
+        btn = '<button type="button" class="btn primary" data-act="inc-settle" data-id="' + esc(rec.id) + '">Settle</button>';
+      }
+      if (!title) return;
+      html += '<div class="card inc-banner"><div class="inc-banner-t">' + esc(title) + '</div>' +
+        '<div class="inc-banner-s">' + esc(sub) + '</div>' +
+        '<div class="row-actions" style="margin-top:10px">' + btn +
+        '<button type="button" class="btn" data-act="inc-go-page">View incentives</button></div></div>';
+    });
+    return html;
+  }
+  function incCsvEscape(v) {
+    var s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function incExportRows(rows) {
+    var head = ['Month', 'Branch', 'Target', 'Achieved', 'Achieved %', 'Incentive', 'Status', 'Claimed by', 'Claimed on', 'Released by', 'Released on', 'Settled by', 'Settled on'];
+    var lines = [head.map(incCsvEscape).join(',')];
+    rows.forEach(function (r) {
+      var rec = r.rec || {};
+      lines.push([r.month, r.branchName, r.target, r.achievedAmt, r.pct + '%', r.incentive, incStatusLabel(r.status),
+        rec.claimedByName || '', rec.claimedAt ? fmtDate(new Date(rec.claimedAt).toISOString().slice(0, 10)) : '',
+        rec.releasedByName || '', rec.releasedAt ? fmtDate(new Date(rec.releasedAt).toISOString().slice(0, 10)) : '',
+        rec.settledByName || '', rec.settledAt ? fmtDate(new Date(rec.settledAt).toISOString().slice(0, 10)) : ''].map(incCsvEscape).join(','));
+    });
+    return lines.join('\n');
+  }
+  function incDownloadCsv(rows, month) {
+    var text = incExportRows(rows);
+    var name = 'incentives-' + (month || ymNow()) + '.csv';
+    var url = '';
+    try { url = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' })); } catch (e) { url = ''; }
+    if (!url) return toast('Could not make the file');
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 4000);
+    toast('Exported ' + rows.length + ' row' + (rows.length === 1 ? '' : 's'));
+  }
+  function viewIncentives() {
+    var st = incState();
+    var branches = S.visibleBranches();
+    var branchOpts = '<option value="all"' + (st.branch === 'all' ? ' selected' : '') + '>All branches</option>' +
+      branches.map(function (b) {
+        return '<option value="' + esc(b.id) + '"' + (st.branch === b.id ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+      }).join('');
+    var statusOpts = [['all', 'All statuses'], ['not_target', 'Not achieved'], ['achieved', 'Achieved'], ['claimed', 'Claimed'], ['released', 'Released'], ['settled', 'Settled']]
+      .map(function (o) { return '<option value="' + o[0] + '"' + (st.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    var years = []; var y0 = Number(ymNow().slice(0, 4));
+    for (var y = y0; y >= y0 - 4; y--) years.push(y);
+    var yearOpts = years.map(function (yy) { return '<option value="' + yy + '"' + (String(st.year) === String(yy) ? ' selected' : '') + '>' + yy + '</option>'; }).join('');
+    var monthOpts = TGT_MONTHS.map(function (nm, i) {
+      var mm = (i + 1 < 10 ? '0' : '') + (i + 1);
+      var val = String(st.year) + '-' + mm;
+      return '<option value="' + val + '"' + (st.month === val ? ' selected' : '') + '>' + nm + ' ' + st.year + '</option>';
+    }).join('');
+    var banner = incBannerHTML();
+    var notices = '';
+    if (S.isOwner()) {
+      var pending = incRecords().filter(function (r) {
+        return r.status === 'claimed' && incCanSee(r.branchId);
+      });
+      var rem = incRecords().filter(function (r) { return (r.reminders || []).length; });
+      if (pending.length || rem.length) {
+        var rows2 = '';
+        pending.forEach(function (r) {
+          rows2 += '<div class="rrow"><div class="grow"><div class="title">' + esc(r.branchName || branchName(r.branchId)) + ' · ' + esc(incMonthName(r.month)) + '</div>' +
+            '<div class="sub">' + money(r.incentive) + ' claimed by ' + esc(r.claimedByName || 'staff') + (r.claimedAt ? ' · ' + fmtDate(new Date(r.claimedAt).toISOString().slice(0, 10)) : '') + '</div></div>' +
+            '<div class="amt"><button class="btn primary sm" type="button" data-act="inc-release" data-id="' + esc(r.id) + '">Release incentive</button></div></div>';
+        });
+        rem.forEach(function (r) {
+          var last = r.reminders[r.reminders.length - 1];
+          rows2 += '<div class="rrow"><div class="grow"><div class="title">Reminder: ' + esc(r.branchName || branchName(r.branchId)) + ' · ' + esc(incMonthName(r.month)) + '</div>' +
+            '<div class="sub">' + esc(last.byName || 'Staff') + ' asked for the release' + (last.at ? ' · ' + fmtDate(new Date(last.at).toISOString().slice(0, 10)) : '') + ' · ' + r.reminders.length + ' reminder' + (r.reminders.length === 1 ? '' : 's') + '</div></div></div>';
+        });
+        notices = '<div class="card"><h3>Waiting for you</h3><div class="row-list" style="margin-top:8px">' + rows2 + '</div></div>';
+      }
+    }
+    var filterBranch = S.isOwner() ? st.branch : (branches[0] ? branches[0].id : st.branch);
+    var rows = incRows(st.month, filterBranch, st.status);
+    /* export uses the same filters, but without the status filter dropping rows */
+    var exportRows = incRows(st.month, filterBranch, 'all');
+    var allRows = incAllMonthsRows();
+    var totalInc = 0, achievedCount = 0, pendingCount = 0;
+    rows.forEach(function (r) {
+      if (r.incentive > 0 && r.status !== 'not_target') totalInc = r2(totalInc + r.incentive);
+      if (r.status === 'achieved' || r.status === 'claimed' || r.status === 'released' || r.status === 'settled') achievedCount++;
+      if (r.status === 'claimed' || r.status === 'achieved') pendingCount++;
+    });
+    var list = rows.map(function (r) {
+      var rec = r.rec || {};
+      var pc = r.target > 0 ? r.pct : 0;
+      var hist = (rec.history || []).map(function (h) {
+        return '<div class="sub inc-hist">' + esc(h.date ? fmtDate(h.date) : '') + (h.by ? ' · ' + esc(h.by) : '') + ' — ' + esc(h.text) + '</div>';
+      }).join('');
+      var btns = '';
+      if (r.status === 'achieved' && r.incentive > 0) btns += '<button class="btn primary sm" type="button" data-act="inc-claim" data-id="' + esc(r.branchId) + '">Claim reward</button>';
+      if (r.status === 'claimed') {
+        if (S.isOwner()) btns += '<button class="btn primary sm" type="button" data-act="inc-release" data-id="' + esc(rec.id || '') + '">Release incentive</button>';
+        else btns += '<button class="btn sm" type="button" data-act="inc-remind" data-id="' + esc(rec.id || '') + '">Remind owner</button>';
+      }
+      if (r.status === 'released' && !S.isOwner()) btns += '<button class="btn primary sm" type="button" data-act="inc-settle" data-id="' + esc(rec.id || '') + '">Settle</button>';
+      var meta = [];
+      if (rec.claimedByName) meta.push('Claimed by ' + rec.claimedByName + (rec.claimedAt ? ' · ' + fmtDate(new Date(rec.claimedAt).toISOString().slice(0, 10)) : ''));
+      if (rec.releasedByName) meta.push('Released by ' + rec.releasedByName + (rec.releasedAt ? ' · ' + fmtDate(new Date(rec.releasedAt).toISOString().slice(0, 10)) : ''));
+      if (rec.settledByName) meta.push('Settled by ' + rec.settledByName + (rec.settledAt ? ' · ' + fmtDate(new Date(rec.settledAt).toISOString().slice(0, 10)) : ''));
+      if ((rec.reminders || []).length) {
+        var lr = rec.reminders[rec.reminders.length - 1];
+        meta.push('Last reminder by ' + (lr.byName || 'staff') + (lr.at ? ' · ' + fmtDate(new Date(lr.at).toISOString().slice(0, 10)) : ''));
+      }
+      return '<div class="card inc-card"><div class="inc-top"><div><div class="inc-b">' + esc(r.branchName) + '</div>' +
+        '<div class="sub">' + esc(incMonthName(r.month)) + ' · ' + money(r.achievedAmt) + ' of ' + money(r.target) + ' · ' + pc + '%</div></div>' +
+        '<span class="badge ' + (r.status === 'settled' ? 'ok' : (r.status === 'achieved' ? 'ok' : (r.status === 'not_target' ? '' : 'warn'))) + '">' + esc(incStatusLabel(r.status)) + '</span></div>' +
+        '<div class="tbar inc-bar"><span style="width:' + Math.min(100, pc) + '%"></span></div>' +
+        '<div class="inc-amts"><span>Reward <b>' + money(r.incentive || 0) + '</b></span>' +
+        (r.target > 0 ? '<span>Still needed <b>' + money(Math.max(0, r2(r.target - r.achievedAmt))) + '</b></span>' : '') + '</div>' +
+        (meta.length ? '<div class="sub" style="margin-top:6px">' + meta.map(esc).join('<br>') + '</div>' : '') +
+        (hist ? '<div style="margin-top:8px">' + hist + '</div>' : '') +
+        (btns ? '<div class="row-actions" style="margin-top:10px">' + btns + '</div>' : '') +
+        '</div>';
+    }).join('');
+    var historyRows = allRows.filter(function (r) { return r.saved || r.status !== 'not_target' || r.target > 0; }).map(function (r) {
+      return '<div class="rrow"><div class="grow"><div class="title">' + esc(r.branchName) + ' · ' + esc(incMonthName(r.month)) + '</div>' +
+        '<div class="sub">' + money(r.achievedAmt) + ' of ' + money(r.target) + ' · ' + r.pct + '% · ' + esc(incStatusLabel(r.status)) + '</div></div>' +
+        '<div class="amt">' + money(r.incentive || 0) + '</div></div>';
+    }).join('');
+    var exportBtn = '<button class="btn sm" type="button" data-act="inc-export-month" data-id="' + esc(st.month) + '">Export month: ' + rows.length + ' rows</button>';
+    return banner + '<div class="page-head"><div><h2>Target incentives</h2><div class="sub">Month target achieved, reward claimed, released and settled — for every branch you can see.</div></div></div>' +
+      notices +
+      '<div class="card"><div class="grid3 inc-filters">' +
+      '<div class="field"><label>Year</label><select class="inp" data-change="inc-year">' + yearOpts + '</select></div>' +
+      '<div class="field"><label>Month</label><select class="inp" data-change="inc-month">' + monthOpts + '</select></div>' +
+      '<div class="field"><label>Branch</label><select class="inp" data-change="inc-branch">' + branchOpts + '</select></div>' +
+      '</div>' +
+      '<div class="grid2 inc-filters" style="margin-top:8px">' +
+      '<div class="field"><label>Status</label><select class="inp" data-change="inc-status">' + statusOpts + '</select></div>' +
+      '<div class="field"><label>&nbsp;</label><div class="row-actions">' + exportBtn + '<button class="btn sm" type="button" data-act="inc-export-all">Export all history</button></div></div>' +
+      '</div>' +
+      '<div class="sub" style="margin-top:8px">' + esc(incMonthName(st.month)) + ' · ' + rows.length + ' branch' + (rows.length === 1 ? '' : 'es') + ' · ' + achievedCount + ' achieved · Incentive total ' + money(totalInc) + (pendingCount ? ' · ' + pendingCount + ' waiting' : '') + ' · Export rows: ' + exportRows.length + '</div>' +
+      '</div>' +
+      (rows.length ? list : '<div class="card"><div class="empty"><b>No target for this month</b><div class="sub">The owner sets the month target and reward in Settings → Branches → Edit.</div></div></div>') +
+      '<div class="card"><h3>All history</h3><div class="sub" style="margin-bottom:8px">Every month on record for the branches you can see.</div>' +
+      (historyRows ? '<div class="row-list">' + historyRows + '</div>' : '<div class="empty compact"><b>No history yet</b>Claims, releases and settlements will appear here.</div>') +
+      '</div>';
+  }
+  function incActionClaim(branchId) {
+    var me = S.currentStaff(); if (!me) return toast('Sign in first');
+    if (!incCanSee(branchId)) return toast('You cannot claim for this branch');
+    var rec = incEnsureRec(branchId, ymNow());
+    if (!rec) {
+      var b = S.branchById(branchId);
+      var row = b ? incRowFor(b, ymNow(), false) : null;
+      return toast(row && row.status === 'not_target' ? 'Target not achieved yet in ' + incMonthName(row.month) : 'No reward set for this branch — ask the owner to set the incentive in Settings → Branches → Edit');
+    }
+    if (rec.status === 'claimed') return toast('Already claimed — waiting for the owner to release it');
+    if (rec.status === 'released') return toast('Already released — press Settle after you receive it');
+    if (rec.status === 'settled') return toast('Already settled');
+    rec.status = 'claimed';
+    rec.claimedById = me.id; rec.claimedByName = me.name || ''; rec.claimedAt = Date.now();
+    incLog(rec, 'Reward claimed by ' + (rec.claimedByName || 'staff') + '. Waiting for the owner to release ' + money(rec.incentive) + '.');
+    logActivity('Claimed ' + incMonthName(rec.month) + ' incentive for ' + branchName(rec.branchId), 'incentive');
+    save(); render();
+    toast('Claim sent to the owner. Waiting for release.');
+  }
+  function incActionRelease(id) {
+    if (!S.isOwner()) return toast('Only the owner can release an incentive');
+    var rec = incById(id); if (!rec) return toast('Claim not found');
+    if (rec.status === 'released') return toast('Already released');
+    if (rec.status === 'settled') return toast('Already settled');
+    if (rec.status !== 'claimed') return toast('Staff must claim first');
+    var me = S.currentStaff() || {};
+    rec.status = 'released';
+    rec.releasedByName = me.name || 'Owner'; rec.releasedAt = Date.now();
+    incLog(rec, 'Incentive released by ' + rec.releasedByName + '. Staff can now press Settle after receiving ' + money(rec.incentive) + '.');
+    logActivity('Released ' + incMonthName(rec.month) + ' incentive for ' + branchName(rec.branchId), 'incentive');
+    save(); render();
+    toast('Incentive released. Staff can settle now.');
+  }
+  function incActionSettle(id) {
+    var me = S.currentStaff(); if (!me) return toast('Sign in first');
+    var rec = incById(id); if (!rec) return toast('Incentive not found');
+    if (!incCanSee(rec.branchId)) return toast('You cannot settle for this branch');
+    if (rec.status === 'settled') return toast('Already settled');
+    if (rec.status !== 'released') return toast('Owner has not released it yet');
+    rec.status = 'settled';
+    rec.settledById = me.id; rec.settledByName = me.name || ''; rec.settledAt = Date.now();
+    incLog(rec, 'Settled by ' + (rec.settledByName || 'staff') + '. Reward received: ' + money(rec.incentive) + '.');
+    logActivity('Settled ' + incMonthName(rec.month) + ' incentive for ' + branchName(rec.branchId), 'incentive');
+    save(); render();
+    toast('Settled. Thank you — ' + rec.branchName + ' ' + incMonthName(rec.month) + ' reward closed.');
+  }
+  function incActionRemind(id) {
+    var me = S.currentStaff(); if (!me) return toast('Sign in first');
+    var rec = incById(id); if (!rec) return toast('Incentive not found');
+    if (rec.status === 'released' || rec.status === 'settled') return toast('No reminder needed — ' + incStatusLabel(rec.status));
+    if (rec.status === 'achieved') return toast('Claim the reward first, then remind the owner');
+    if (!Array.isArray(rec.reminders)) rec.reminders = [];
+    rec.reminders.push({ at: Date.now(), date: today(), byId: me.id, byName: me.name || '' });
+    incLog(rec, 'Reminder sent to the owner by ' + (me.name || 'staff') + '.');
+    logActivity('Reminded owner about ' + incMonthName(rec.month) + ' incentive for ' + branchName(rec.branchId), 'incentive');
+    save(); render();
+    toast('Reminder sent to the owner.');
+  }
+
   function viewReports() {
     var from = ui.rep.from || today(), to = ui.rep.to || today();
     /* the report reads one branch or, with All branches, every branch at once */
@@ -11057,9 +11416,11 @@
       <div class="section-title" style="margin-top:0">Monthly targets</div>
       <div class="hint" style="margin-bottom:8px">Measured against this month's sales. Staff see the sales target; the profit target is yours only. Profit is what is left after cost, expenses and damage. Leave a box empty for no target.</div>
       <div class="grid2">
-        <div class="field"><label>Sales target</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetSales" value="${tg.sales || ''}" placeholder="0" autocomplete="off"></div>
+        <div class="field"><label>Month target (sales)</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetSales" value="${tg.sales || ''}" placeholder="500000" autocomplete="off"></div>
         <div class="field"><label>Profit target</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetProfit" value="${tg.profit || ''}" placeholder="0" autocomplete="off"></div>
       </div>
+      <div class="field" style="margin-top:8px"><label>Incentive (reward when month target is achieved)</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetIncentive" value="${tg.incentive || ''}" placeholder="10000" autocomplete="off"></div>
+      <div class="hint" style="margin-bottom:8px">Example: Month target 500000, incentive 10000. When this branch reaches the sales target in a month, staff see a congratulations card with a Claim reward button on the Incentives page.</div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
         <button class="btn primary" type="submit">Save branch</button>
@@ -14126,6 +14487,32 @@
       return toast('Branch deleted' + (moved ? ' · ' + moved + (moved === 1 ? ' login moved' : ' logins moved') + ' to ' + keep.name : ''));
     }
 
+    if (action === 'inc-claim') return incActionClaim(id);
+    if (action === 'inc-release') return incActionRelease(id);
+    if (action === 'inc-settle') return incActionSettle(id);
+    if (action === 'inc-remind') return incActionRemind(id);
+    if (action === 'inc-go-page') { go('incentives'); return; }
+    if (action === 'inc-export') {
+      var st2 = incState();
+      var filtB = S.isOwner() ? st2.branch : (S.visibleBranches()[0] ? S.visibleBranches()[0].id : st2.branch);
+      return incDownloadCsv(incRows(st2.month, filtB, 'all'), st2.month);
+    }
+    if (action === 'inc-export-month') {
+      var st3 = incState();
+      var filtB2 = S.isOwner() ? st3.branch : (S.visibleBranches()[0] ? S.visibleBranches()[0].id : st3.branch);
+      return incDownloadCsv(incRows(id || st3.month, filtB2, 'all'), id || st3.month);
+    }
+    if (action === 'inc-export-all') {
+      var st4 = incState();
+      var filtB3 = S.isOwner() ? 'all' : st4.branch;
+      /* all history rows, ignoring month filter */
+      var keys = {}; incRecords().forEach(function (r) { if (r.month) keys[r.month] = true; }); keys[ymNow()] = true; keys[st4.month] = true;
+      var all = [];
+      Object.keys(keys).forEach(function (ym) { incRows(ym, S.isOwner() ? filtB3 : (S.visibleBranches()[0] ? S.visibleBranches()[0].id : filtB3), 'all').forEach(function (r) { all.push(r); }); });
+      all.sort(function (a, b) { return a.month < b.month ? 1 : -1; });
+      return incDownloadCsv(all, 'all');
+    }
+
     /* one delete dialog for every kind of record */
     if (action === 'del-ask') {
       var delKind = String((el && el.getAttribute('data-kind')) || '');
@@ -14806,8 +15193,9 @@
       var tgtId = data.id ? data.id : nb.id;
       var ts = Math.max(0, r2(Number(data.targetSales) || 0));
       var tp = Math.max(0, r2(Number(data.targetProfit) || 0));
+      var ti = Math.max(0, r2(Number(data.targetIncentive) || 0));
       var bt = branchTargets();
-      if (ts || tp) bt[tgtId] = { sales: ts, profit: tp }; else delete bt[tgtId];
+      if (ts || tp || ti) bt[tgtId] = { sales: ts, profit: tp, incentive: ti }; else delete bt[tgtId];
       logActivity('Updated branch targets', 'settings');
       save(); closeModal(); render(); return toast('Branch saved');
     }
@@ -15766,6 +16154,10 @@
     if (kind === 'tgt-cmp-p1') { tgtCmpState().p1 = el.value || ''; return tgtCmpRepaint(); }
     if (kind === 'tgt-cmp-p2') { tgtCmpState().p2 = el.value || ''; return tgtCmpRepaint(); }
     if (kind === 'tgt-cmp-mp') { tgtCmpState().mp = el.value || ''; return tgtCmpRepaint(); }
+    if (kind === 'inc-year') { var stY = incState(); stY.year = el.value || String(new Date().getFullYear()); stY.month = stY.year + '-' + String(stY.month || ymNow()).slice(5, 7); return render(); }
+    if (kind === 'inc-month') { var stM = incState(); stM.month = el.value || ymNow(); if (stM.month) stM.year = stM.month.slice(0, 4); return render(); }
+    if (kind === 'inc-branch') { incState().branch = el.value || 'all'; return render(); }
+    if (kind === 'inc-status') { incState().status = el.value || 'all'; return render(); }
     if (kind === 'bin-kind') { binState().kind = el.value || 'all'; return render(); }
     if (kind === 'bin-sort') { binState().sort = el.value || 'new'; return render(); }
     if (kind === 'exp-paid-flag') { updateExpBalHint(); return; }
