@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v273';
+           var APP_VERSION = 'v274';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1393,8 +1393,9 @@
     });
   }
 
-  var CLOUD_DELETE_TABLES = ['app_settings', 'branches', 'staff', 'items', 'customers', 'suppliers',
-    'invoices', 'estimates', 'purchases', 'sreturns', 'preturns', 'transfers', 'damages', 'complaints', 'expenses', 'staff_ledger', 'activity', 'stockcounts', 'direct_sales'];
+  /* every synced table, taken from CLOUD_TABLES so a new table (incentives
+     was missing here once) can never be left behind by a wipe */
+  var CLOUD_DELETE_TABLES = cloudAllTables().map(function (t) { return t.table; });
 
   function cloudWipeAll() {
     if (!cloudReady()) return Promise.resolve({ ok: false, error: 'Cloud is not set up' });
@@ -10774,6 +10775,10 @@
               <button class="btn" type="button" data-act="cloud-pull">Load from cloud</button>
               <button class="btn" type="button" data-act="cloud-verify">Check data</button>
             </div>
+            ${S.isOwner() ? `<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+              <div class="sub" style="margin-bottom:10px"><b>Delete all data.</b> This removes every bill, item, customer, purchase, expense, incentive and other record from <b>this device and from Supabase</b>. Your shop details, branches, staff logins and cloud connection stay. This cannot be undone.</div>
+              <button class="btn danger" type="button" data-act="cloud-wipe-all">Delete all data — device &amp; Supabase</button>
+            </div>` : ''}
             <div id="cloudCheck" style="margin-top:12px"></div>
           </form>
         </div>
@@ -14874,6 +14879,38 @@
       if (!cloudReady()) return toast('Add your Supabase details first');
       return cloudPush(false);
     }
+    if (action === 'cloud-wipe-all') {
+      if (!S.isOwner()) return toast('Only the owner can delete all data');
+      return askConfirm({
+        title: 'Delete all data?',
+        text: 'Every bill, item, customer, purchase, expense, incentive and other record is deleted from this device and from Supabase. Your shop details, branches and staff logins stay. This cannot be undone.',
+        ok: 'Delete all', danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        /* clear this device first, including the Bin and daily snapshots,
+           so deleted records cannot come back from a restore */
+        ['invoices', 'estimates', 'items', 'customers', 'suppliers', 'purchases', 'sreturns', 'preturns',
+         'transfers', 'damages', 'complaints', 'expenses', 'staffLedger', 'activity', 'stockcounts',
+         'directSales', 'incentives', 'cats'].forEach(function (k) { db[k] = []; });
+        db.ccomp = 1;
+        try { localStorage.removeItem(TRASH_KEY); } catch (e) {}
+        try { localStorage.removeItem(SNAP_KEY); } catch (e) {}
+        try { localStorage.removeItem(CLOUD_SYNC_KEY); } catch (e) {}
+        S.save();
+        newBill();
+        render();
+        if (!cloudReady()) {
+          toast('Deleted on this device. Supabase is not connected, so nothing was deleted there.');
+          render();
+          return;
+        }
+        toast('Deleted on this device — deleting from Supabase…');
+        return cloudWipeAll().then(function (r) {
+          toast(r.ok ? 'All data deleted, here and in Supabase' : 'Deleted on this device. Supabase said: ' + r.error);
+          render();
+        });
+      });
+    }
     if (action === 'cloud-check') {
       if (!cloudReady()) return toast('Add your Supabase details first');
       return cloudCheck();
@@ -14957,7 +14994,12 @@
     if (action === 'reset-all') {
       if (!S.isOwner()) return toast('Only the owner can erase data');
       if (!confirm('Erase ALL data — on this device and in Supabase?\n\nBills, stock, customers, purchases, expenses, staff accounts (except the owner) and the activity log are deleted. The owner login and the shop settings stay. This cannot be undone.')) return;
-      db = S.reset(false); ui.branch = startBranchId(); newBill(); render();
+      var keepCloud = JSON.parse(JSON.stringify(cloudConf()));
+      db = S.reset(false);
+      db.settings.cloud = keepCloud; S.save();
+      try { localStorage.removeItem(TRASH_KEY); } catch (e) {}
+      try { localStorage.removeItem(SNAP_KEY); } catch (e) {}
+      ui.branch = startBranchId(); newBill(); render();
       toast('Erased on this device — emptying Supabase…');
       cloudWipeAll().then(function (r) {
         toast(r.ok ? 'All data erased, here and in Supabase' : 'Erased here. Supabase said: ' + r.error);
@@ -14977,6 +15019,9 @@
       db.invoices = []; db.items = []; db.customers = []; db.suppliers = [];
       db.purchases = []; db.sreturns = []; db.preturns = []; db.transfers = [];
       db.damages = []; db.expenses = []; db.staffLedger = []; db.complaints = []; db.activity = [];
+      db.estimates = []; db.stockcounts = []; db.directSales = []; db.incentives = []; db.cats = [];
+      try { localStorage.removeItem(TRASH_KEY); } catch (e) {}
+      try { localStorage.removeItem(SNAP_KEY); } catch (e) {}
       db.ccomp = 1;
       S.save();
       newBill();
