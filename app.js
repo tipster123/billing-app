@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v271';
+           var APP_VERSION = 'v273';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4660,7 +4660,7 @@
         </div>` : ''}
       </div>`;
     }).join('') + (more > 0 ? '<div class="empty sheet-empty"><div class="sub">Showing first 60 of ' + num(matched) + ' — type to search.</div></div>' : '') : '<div class="empty sheet-empty"><div class="sheet-empty-ico">📦</div><b>No items found</b><div class="sub">Try a different search, or add a new item.</div></div>';
-    return `<div class="sheet-overlay open" data-act="close-item-sheet">
+    return `<div class="sheet-overlay sheet-overlay-full open" data-act="close-item-sheet">
       <div class="sheet-panel sheet-panel-full" data-stop-sheet="1">
         <div class="sheet-head">
           <div><b>Select items</b><div class="sub">${selCount} selected</div></div>
@@ -4695,6 +4695,7 @@
       var nl = host.querySelector('.sheet-list');
       if (nl && st) nl.scrollTop = st;
     }
+    if (typeof syncViewportHeight === 'function') syncViewportHeight();
     var ae = document.activeElement;
     if (opts.focusSearch && !(ae && ae.classList && ae.classList.contains('sheet-qty-inp'))) {
       var si = host.querySelector('[data-input="item-sheet-q"]');
@@ -6883,7 +6884,7 @@
         </div>` : ''}
       </div>`;
     }).join('') + (pMore > 0 ? '<div class="empty" style="margin:8px 0"><div class="sub">Showing first 60 of ' + num(pMatched) + ' — type to search.</div></div>' : '') : '<div class="empty" style="margin:8px 0"><b>' + (db.items.length ? 'No items found' : 'No items yet') + '</b>' + (db.items.length ? 'Try a different search.' : 'Tap “+ New item” below to add your first item.') + '</div>';
-    return `<div class="sheet-overlay open" data-act="close-p-item-sheet">
+    return `<div class="sheet-overlay sheet-overlay-full open" data-act="close-p-item-sheet">
       <div class="sheet-panel sheet-panel-full" data-stop-sheet="1">
         <div class="sheet-head">
           <div><b>Select items</b><div class="sub">${selCount} selected</div></div>
@@ -6918,6 +6919,7 @@
       purchaseModal();
       if (sh.open) { ui.pItemSheet = sh; var h2 = $('#pSheetHost'); if (h2) h2.innerHTML = pItemSheetHTML(); host = h2; }
     }
+    if (typeof syncViewportHeight === 'function') syncViewportHeight();
     if (host) {
       var list = host.querySelector('.sheet-list');
       if (list && !opts.resetScroll) list.scrollTop = scrollTop;
@@ -16614,6 +16616,9 @@
     try {
       var h = (window.visualViewport && window.visualViewport.height) ? window.visualViewport.height : window.innerHeight;
       document.documentElement.style.setProperty('--vvh', h + 'px');
+      /* v272: also mark the page while the item sheet is open (for browsers
+         that do not support :has); CSS hides the bottom menu with this. */
+      document.body.classList.toggle('sheet-open-xs', (document.querySelectorAll('.sheet-overlay-full.open').length > 0));
       var ov = document.querySelector('.sheet-overlay.open');
       if (ov) {
         var panel = ov.querySelector('.sheet-panel-full');

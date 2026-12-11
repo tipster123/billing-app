@@ -3138,6 +3138,7 @@ body:has(.sheet-overlay.open .sheet-panel-full) .fab{
    inset:0 makes the box sit on the screen top (not at its place in the
    page). The script sets --svh to the visible height when the keyboard
    opens, so the sheet stays above the keyboard. */
+.sheet-overlay.sheet-overlay-full,
 .sheet-overlay:has(.sheet-panel-full){
   position:fixed!important;
   inset:0!important;
@@ -3148,3 +3149,54 @@ body:has(.sheet-overlay.open .sheet-panel-full) .fab{
   align-items:flex-end!important;
   justify-content:center!important;
 }
+/* A transformed parent can trap position:fixed in some browsers.
+   Remove the tab animation transform while the item sheet is open. */
+body:has(.sheet-overlay.open .sheet-panel-full) #view,
+body:has(.sheet-overlay.open .sheet-panel-full) #view.tab-in{
+  transform:none!important;
+  animation:none!important;
+}
+
+/* v272: show the item sheet in every browser, and hide the bottom menu.
+   Some browsers do not understand :has(). The script adds a class to the
+   page, and the sheet markup adds a class to the box. These rules use
+   plain classes only. They are last, so they win over older rules. */
+.sheet-overlay.sheet-overlay-full{
+  position:fixed!important;
+  inset:0!important;
+  width:auto!important;height:var(--svh,var(--vvh,100dvh))!important;
+  max-height:var(--svh,var(--vvh,100dvh))!important;
+  display:flex!important;align-items:flex-end!important;justify-content:center!important;
+}
+.sheet-overlay.sheet-overlay-full .sheet-panel-full{
+  width:100%!important;max-width:none!important;
+  height:100%!important;max-height:100%!important;min-height:0!important;
+  border-radius:0!important;box-shadow:none!important;
+  display:flex!important;flex-direction:column!important;overflow:hidden!important;
+}
+.sheet-overlay.sheet-overlay-full .sheet-panel-full .sheet-list{min-height:0!important}
+.sheet-overlay.sheet-overlay-full .sheet-panel-full .sheet-foot{flex:0 0 auto!important}
+body.sheet-open-xs #view,
+body.sheet-open-xs #view.tab-in{transform:none!important;animation:none!important}
+body.sheet-open-xs .bnav,
+body.sheet-open-xs .bottom-nav,
+body.sheet-open-xs .fab{display:none!important}
+@media (min-width:700px){
+  .sheet-overlay.sheet-overlay-full .sheet-panel-full{
+    width:min(680px,calc(100% - 32px))!important;max-width:680px!important;
+    height:auto!important;max-height:calc(var(--vvh,100dvh) - 48px)!important;
+    border-radius:20px!important;box-shadow:0 24px 64px rgba(15,23,42,.24)!important;
+  }
+}
+
+/* v272b: browsers without :has() ignore the rules above, so the panel
+   fell back to height:auto and the list could grow past the screen,
+   pushing the footer off. The plain-class rules below set the full
+   layout directly. */
+.sheet-overlay.sheet-overlay-full .sheet-panel-full{
+  display:flex!important;flex-direction:column!important;overflow:hidden!important;min-height:0!important;
+}
+.sheet-overlay.sheet-overlay-full .sheet-panel-full .sheet-head{flex:0 0 auto!important}
+.sheet-overlay.sheet-overlay-full .sheet-panel-full .sheet-search{flex:0 0 auto!important}
+.sheet-overlay.sheet-overlay-full .sheet-panel-full .sheet-list{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}
+.sheet-overlay.sheet-overlay-full .sheet-panel-full .sheet-foot{flex:0 0 auto!important}
