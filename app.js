@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v268';
+           var APP_VERSION = 'v269';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -16618,9 +16618,10 @@
       if (ov) {
         var panel = ov.querySelector('.sheet-panel-full');
         if (panel) {
-          /* Bottom sheet (v267): the sheet sits at the bottom of the part
-             of the screen the user can see, so the buttons stay on screen.
-             The links bar is below the screen the user sees. */
+          /* Item select sheet (v269): the overlay is as tall as the part
+             of the screen the user sees, so the sheet footer (New item /
+             Cancel / Add) stays on screen above the keyboard and the
+             browser links bar. CSS owns --svh; keep it in sync here. */
           ov.style.bottom = 'auto';
           ov.style.top = '0px';
           ov.style.height = h + 'px';
