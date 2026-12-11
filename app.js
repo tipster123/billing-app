@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v239';
+           var APP_VERSION = 'v240';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2771,11 +2771,181 @@
     var now = ymNow();
     if (!ui.tgtCmp || typeof ui.tgtCmp !== 'object') ui.tgtCmp = {};
     var st = ui.tgtCmp;
+    if (!st.mode) st.mode = 'months';
     /* older builds kept one month in {y,m}; keep that choice once */
     if (!st.a) st.a = st.y ? (st.y + '-' + (Number(st.m) < 10 ? '0' : '') + st.m) : now;
     if (!st.b) st.b = ymShift(st.a, -1);
+    if (!st.year) st.year = Number(now.slice(0, 4));
+    var me = S.currentStaff();
+    if (!st.p1) st.p1 = me ? me.id : '';
+    if (st.p2 === undefined) {
+      var other = (db.staff || []).filter(function (s) { return s.active !== false && s.id !== st.p1; })[0];
+      st.p2 = other ? other.id : '';
+    }
+    if (!st.mp) st.mp = me ? me.id : '';
     delete st.y; delete st.m;
     return st;
+  }
+  /* the popup has three ways to compare: my months, two people, two periods */
+  function tgtCmpModes(st) {
+    var mode = st.mode || 'months';
+    var tab = function (id, label) {
+      return '<button type="button" class="cmp-mode' + (mode === id ? ' on' : '') + '" data-act="tgt-cmp-mode" data-id="' + id + '"' +
+        ' aria-pressed="' + (mode === id) + '">' + label + '</button>';
+    };
+    return '<div class="cmp-modes" role="tablist">' + tab('months', 'My months') + tab('people', 'People') + tab('periods', 'Periods') + '</div>';
+  }
+  function cmpStaffOptions(sel) {
+    var list = (db.staff || []).filter(function (s) { return s.active !== false; });
+    if (!list.some(function (s) { return s.id === sel; })) {
+      var extra = (db.staff || []).filter(function (s) { return s.id === sel; })[0];
+      if (extra) list = list.concat([extra]);
+    }
+    return list.map(function (s) {
+      return '<option value="' + esc(s.id) + '"' + (s.id === sel ? ' selected' : '') + '>' + esc(s.name) + '</option>';
+    }).join('');
+  }
+  function cmpStaffTarget(id) {
+    var s = (db.staff || []).filter(function (x) { return x.id === id; })[0];
+    return s ? Math.max(0, Number(s.target) || 0) : 0;
+  }
+  function cmpBarClass(hit) { return hit ? ' hit' : ' miss'; }
+  /* one person, every month of one year, bars against a target line */
+  function tgtCmpYearGraph(staffId, year) {
+    var target = cmpStaffTarget(staffId);
+    var keys = [], vals = [], i;
+    for (i = 1; i <= 12; i++) {
+      var k = year + '-' + (i < 10 ? '0' : '') + i;
+      keys.push(k);
+      vals.push(k > ymNow() ? null : staffSales(staffId, ymRange(k).from, ymRange(k).to));
+    }
+    var hi = target || 1;
+    vals.forEach(function (v) { if (v !== null && v > hi) hi = v; });
+    hi = hi * 1.15;
+    var W = 330, H = 150, padT = 14, padB = 20, innerH = H - padT - padB;
+    var slot = W / 12, bw = slot * 0.56;
+    var bars = '', labels = '';
+    keys.forEach(function (k, n) {
+      var v = vals[n];
+      if (v === null) return;
+      var x = slot * n + (slot - bw) / 2;
+      if (v > 0) {
+        var h = (v / hi) * innerH;
+        bars += '<rect class="cmp-bar' + cmpBarClass(target > 0 && v >= target - 0.009) + '" x="' + x.toFixed(1) +
+          '" y="' + (H - padB - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0.8, h).toFixed(1) + '" rx="2">' +
+          '<title>' + esc(ymLabel(k) + ' \u00b7 ' + money(v)) + '</title></rect>';
+      }
+      labels += '<text class="cmp-lbl" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 5) +
+        '" text-anchor="middle">' + esc(TGT_MONTHS[n]) + '</text>';
+    });
+    var ty = (H - padB - (target / hi) * innerH).toFixed(1);
+    var line = target > 0
+      ? '<line class="cmp-target" x1="0" y1="' + ty + '" x2="' + W + '" y2="' + ty + '"/>' +
+        '<text class="cmp-target-lbl" x="' + (W - 2) + '" y="' + (Number(ty) - 4).toFixed(1) +
+        '" text-anchor="end">Target ' + esc(money(target)) + '</text>'
+      : '';
+    return '<div class="cmp-graph"><div class="cmp-graph-cap">' + esc(String(year)) + ' \u00b7 green means on target</div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Monthly sales against the target">' +
+      line + bars + labels + '</svg></div>';
+  }
+  /* two people, the last six months next to each other */
+  function tgtCmpPeopleGraph(p1, p2, endKey) {
+    var keys = [], i;
+    for (i = 5; i >= 0; i--) keys.push(ymShift(endKey, -i));
+    var series = [p1, p2].map(function (id) {
+      return keys.map(function (k) { var r = ymRange(k); return id ? staffSales(id, r.from, r.to) : 0; });
+    });
+    var hi = 1;
+    series.forEach(function (arr) { arr.forEach(function (v) { if (v > hi) hi = v; }); });
+    hi = hi * 1.15;
+    var W = 330, H = 140, padT = 10, padB = 20, innerH = H - padT - padB;
+    var slot = W / keys.length, bw = slot * 0.28;
+    var bars = '', labels = '';
+    keys.forEach(function (k, n) {
+      var mid = slot * n + slot / 2;
+      [0, 1].forEach(function (s) {
+        var v = series[s][n];
+        if (!(v > 0)) return;
+        var h = (v / hi) * innerH;
+        var x = mid + (s === 0 ? -bw - 1 : 1);
+        bars += '<rect class="cmp-bar ' + (s === 0 ? 'a' : 'b') + '" x="' + x.toFixed(1) +
+          '" y="' + (H - padB - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0.8, h).toFixed(1) + '" rx="2">' +
+          '<title>' + esc(ymLabel(k) + ' \u00b7 ' + money(v)) + '</title></rect>';
+      });
+      labels += '<text class="cmp-lbl" x="' + mid.toFixed(1) + '" y="' + (H - 5) +
+        '" text-anchor="middle">' + esc(TGT_MONTHS[Number(k.slice(5, 7)) - 1]) + '</text>';
+    });
+    return '<div class="cmp-graph"><div class="cmp-graph-cap">Last six months</div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Two people side by side">' + bars + labels + '</svg></div>';
+  }
+  function tgtCmpPeopleHTML() {
+    var st = tgtCmpState();
+    var a = ymRange(st.a);
+    var p1 = st.p1, p2 = st.p2;
+    var s1 = p1 ? staffSales(p1, a.from, a.to) : 0;
+    var s2 = p2 ? staffSales(p2, a.from, a.to) : 0;
+    var t1 = cmpStaffTarget(p1), t2 = cmpStaffTarget(p2);
+    var nm = function (id) {
+      var s = (db.staff || []).filter(function (x) { return x.id === id; })[0];
+      return s ? s.name : '\u2014';
+    };
+    var d = r2(s1 - s2);
+    var diff;
+    if (p1 && p2) {
+      diff = '<span class="cmp-diff-val ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' +
+        (d > 0 ? '\u2191 +' : d < 0 ? '\u2193 \u2212' : '') + money(Math.abs(d)) + '</span>' +
+        '<span class="cmp-diff-sub">' + esc(nm(d >= 0 ? p1 : p2)) + ' is ahead in ' + esc(ymLabel(a.key)) + '</span>';
+    } else {
+      diff = '<span class="cmp-diff-val">' + money(s1) + '</span><span class="cmp-diff-sub">Pick a second person to compare</span>';
+    }
+    return '<div class="cmp-filters">' +
+        '<label>Month<input class="inp cmp-date" type="date" value="' + a.from + '" max="' + today() + '"' +
+          ' data-change="tgt-cmp-a" aria-label="Compare month"></label>' +
+        '<label>Person A<select class="inp" data-change="tgt-cmp-p1">' + cmpStaffOptions(p1) + '</select></label>' +
+        '<label>Person B<select class="inp" data-change="tgt-cmp-p2">' + cmpStaffOptions(p2) + '</select></label>' +
+      '</div>' +
+      tgtCmpPeopleGraph(p1, p2, a.key) +
+      '<div class="cmp-legend"><i class="a"></i>' + esc(nm(p1)) + '<i class="b"></i>' + esc(nm(p2)) + '</div>' +
+      '<div class="tgt-cmp-card cmp-diff-card"><div class="cmp-diff-cap">Difference \u00b7 ' + esc(ymLabel(a.key)) + '</div>' + diff + '</div>' +
+      '<div class="cmp-table">' +
+        '<div class="cmp-tr cmp-head"><span></span><span>' + esc(nm(p1)) + '</span><span>' + esc(nm(p2)) + '</span></div>' +
+        '<div class="cmp-tr"><span>Sales</span><b>' + money(s1) + '</b><b>' + money(s2) + '</b></div>' +
+        '<div class="cmp-tr"><span>Target</span><b>' + (t1 > 0 ? money(t1) : '\u2014') + '</b><b>' + (t2 > 0 ? money(t2) : '\u2014') + '</b></div>' +
+        '<div class="cmp-tr"><span>Reached</span><b>' + (t1 > 0 ? targetPct(s1, t1) + '%' : '\u2014') + '</b><b>' + (t2 > 0 ? targetPct(s2, t2) + '%' : '\u2014') + '</b></div>' +
+      '</div>';
+  }
+  function tgtCmpMonthsHTML() {
+    var st = tgtCmpState();
+    var sid = st.mp || (S.currentStaff() || {}).id || '';
+    var year = st.year;
+    var target = cmpStaffTarget(sid);
+    var total = 0, hits = 0, counted = 0, bestKey = '', bestVal = -1, i;
+    for (i = 1; i <= 12; i++) {
+      var k = year + '-' + (i < 10 ? '0' : '') + i;
+      if (k > ymNow()) break;
+      var v = staffSales(sid, ymRange(k).from, ymRange(k).to);
+      total += v; counted++;
+      if (target > 0 && v >= target - 0.009) hits++;
+      if (v > bestVal) { bestVal = v; bestKey = k; }
+    }
+    var years = [], top = Number(ymNow().slice(0, 4));
+    for (i = top; i >= top - 6; i--) years.push(i);
+    if (years.indexOf(year) < 0) years.unshift(year);
+    var yearOpts = years.map(function (y) {
+      return '<option value="' + y + '"' + (Number(year) === Number(y) ? ' selected' : '') + '>' + y + '</option>';
+    }).join('');
+    var person = (db.staff || []).filter(function (s) { return s.id === sid; })[0];
+    return '<div class="cmp-filters">' +
+        '<label>Person<select class="inp" data-change="tgt-cmp-mp">' + cmpStaffOptions(sid) + '</select></label>' +
+        '<label>Year<select class="inp" data-change="tgt-cmp-year">' + yearOpts + '</select></label>' +
+      '</div>' +
+      tgtCmpYearGraph(sid, year) +
+      '<div class="cmp-sum">' +
+        '<div class="cmp-sum-card"><span>Sold</span><b>' + money(total) + '</b></div>' +
+        '<div class="cmp-sum-card"><span>On target</span><b>' + (target > 0 ? hits + ' of ' + counted + ' months' : 'No target') + '</b></div>' +
+        '<div class="cmp-sum-card"><span>Best month</span><b>' + (bestKey ? esc(TGT_MONTHS[Number(bestKey.slice(5, 7)) - 1]) + ' \u00b7 ' + money(bestVal) : '\u2014') + '</b></div>' +
+      '</div>' +
+      '<div class="cmp-diff-sub" style="margin-bottom:10px">' + (person ? esc(person.name) : 'No person') + ' \u00b7 monthly target ' + (target > 0 ? esc(money(target)) : 'not set') + '</div>';
   }
   /* one month, picked on the phone calendar; the whole month is compared */
   function tgtCmpPeriod(side, key, label) {
@@ -2815,6 +2985,13 @@
       bars + labels + '</svg></div>';
   }
   function tgtCmpHTML() {
+    var st = tgtCmpState();
+    var body = st.mode === 'people' ? tgtCmpPeopleHTML()
+      : st.mode === 'periods' ? tgtCmpPeriodHTML()
+      : tgtCmpMonthsHTML();
+    return tgtCmpModes(st) + body;
+  }
+  function tgtCmpPeriodHTML() {
     var st = tgtCmpState();
     var me = S.currentStaff();
     if (!me) return '';
@@ -12746,6 +12923,10 @@
       cs.a = cs.b; cs.b = swapTmp;
       return tgtCmpRepaint();
     }
+    if (action === 'tgt-cmp-mode') {
+      tgtCmpState().mode = id === 'people' ? 'people' : id === 'periods' ? 'periods' : 'months';
+      return tgtCmpRepaint();
+    }
     if (action === 'tgt-month') {
       var step = Number(id) || 0;
       var nextYm = step === 0 ? ymNow() : ymShift(ymRange(ui.tgtMonth).key, step);
@@ -15481,6 +15662,14 @@
     if (kind === 'tgt-cmp-a' || kind === 'tgt-cmp-b') {
       var pickedMonth = String(el.value || '').slice(0, 7);
       if (/^\d{4}-\d{2}$/.test(pickedMonth)) tgtCmpState()[kind === 'tgt-cmp-a' ? 'a' : 'b'] = pickedMonth;
+      return tgtCmpRepaint();
+    }
+    if (kind === 'tgt-cmp-p1') { tgtCmpState().p1 = el.value || ''; return tgtCmpRepaint(); }
+    if (kind === 'tgt-cmp-p2') { tgtCmpState().p2 = el.value || ''; return tgtCmpRepaint(); }
+    if (kind === 'tgt-cmp-mp') { tgtCmpState().mp = el.value || ''; return tgtCmpRepaint(); }
+    if (kind === 'tgt-cmp-year') {
+      var pickedYear = Math.max(2000, Math.min(2100, Number(el.value) || Number(ymNow().slice(0, 4))));
+      tgtCmpState().year = pickedYear;
       return tgtCmpRepaint();
     }
     if (kind === 'bin-kind') { binState().kind = el.value || 'all'; return render(); }

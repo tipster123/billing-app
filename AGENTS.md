@@ -73,6 +73,13 @@ side-by-side tool — **Period A** and **Period B** each picked on a date calend
 difference card and a two-column table of sales, target and reached, for the
 dashboard Targets card and My profile → Account (`cmp-*` styles).
 
+v240: the compare popup has three modes (`tgtCmpModes`, `tgt-cmp-mode`): **My
+months** (one person, all months of a year as bars against a dashed target line,
+months on target and the best month), **People** (two staff side by side for one
+month, six-month two-colour graph and a sales/target/reached table) and
+**Periods** (the earlier A/B tool). Each mode keeps its own choice in `ui.tgtCmp`
+(`mode`, `a`, `b`, `p1`, `p2`, `mp`, `year`).
+
 ## 1. What this software is
 
 An offline-first **billing + inventory PWA** for a small retail shop, written as static
