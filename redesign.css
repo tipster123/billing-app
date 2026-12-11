@@ -2717,3 +2717,17 @@ html[data-theme="dark"] .dc-tab.on{background:var(--brand-soft);color:var(--bran
 .sheet-panel-full .sheet-foot .sheet-btn-add:not(:disabled):hover{background:color-mix(in srgb,var(--brand) 88%,#000)}
 .sheet-panel-full .sheet-foot .btn:disabled{opacity:.55;color:var(--muted)}
 html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-light{background:rgba(148,163,184,.14);color:var(--text);border-color:rgba(255,255,255,.28)}
+
+/* No swipe-down refresh while a sheet or a form is open (v260).
+   overscroll-behavior on the page stops the browser chain, and
+   touch-action on the sheet and the modal keeps a downward swipe
+   inside them from refreshing the page behind. */
+html{overscroll-behavior:none}
+body{overscroll-behavior:none}
+.sheet-overlay{overscroll-behavior:contain}
+.sheet-panel{overscroll-behavior:contain;touch-action:pan-y}
+.sheet-panel .sheet-list{overscroll-behavior:contain}
+#modal[open]{overscroll-behavior:contain}
+#modal[open] .sheet{overscroll-behavior:contain;touch-action:pan-y}
+#modalBody{overscroll-behavior:contain}
+body:has(.sheet-overlay.open),body:has(dialog#modal[open]){overscroll-behavior:none;touch-action:pan-y}
