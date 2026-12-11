@@ -2519,3 +2519,47 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 .cmp-sum-card span{display:block;font-size:10px;font-weight:700;letter-spacing:.05em;
   text-transform:uppercase;color:var(--muted,#64748b)}
 .cmp-sum-card b{display:block;margin-top:3px;font-size:12.5px;font-weight:700;overflow-wrap:anywhere}
+
+/* ---- v241: full compare page with month and year chips ---- */
+.cmp-page{padding:14px;border-radius:16px}
+.cmp-filters{grid-template-columns:minmax(0,1fr)}
+.cmp-filters.two{grid-template-columns:1fr 1fr}
+.cmp-field{margin-bottom:10px}
+.cmp-cap{display:block;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--muted,#64748b);margin-bottom:6px}
+.cmp-chips{display:flex;flex-wrap:wrap;gap:6px}
+.cmp-chip{height:28px;padding:0 10px;border:1px solid var(--line,#e3e8f0);border-radius:999px;
+  background:var(--card,#fff);color:var(--text,#0f172a);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.cmp-chip.on{background:var(--primary,#2563eb);border-color:var(--primary,#2563eb);color:#fff}
+.cmp-quick{display:flex;gap:10px;margin-top:6px}
+.cmp-link{border:0;background:transparent;padding:0;color:var(--primary,#2563eb);
+  font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;text-decoration:underline}
+.cmp-empty{padding:18px;text-align:center;font-size:12.5px;color:var(--muted,#64748b)}
+.cmp-page .cmp-graph{margin-top:4px;padding:8px 8px 2px}
+.cmp-page .cmp-graph svg{height:auto;width:100%}
+.cmp-grid{stroke:var(--line,#e3e8f0);stroke-width:.7;stroke-dasharray:3 3}
+.cmp-line{stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.cmp-dot{stroke:var(--card,#fff);stroke-width:1.2}
+.cmp-lbl.tight{font-size:7.5px}
+.cmp-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px;
+  font-size:11.5px;color:var(--muted,#64748b)}
+.cmp-legend i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:5px;vertical-align:-1px}
+.cmp-sum-card b.up{color:var(--ok,#16a34a)}
+.cmp-sum-card b.down{color:#dc2626}
+.cmp-table-multi .cmp-tr{grid-template-columns:minmax(0,1.1fr) repeat(2,minmax(0,1fr));gap:6px;padding:7px 10px}
+.cmp-table-multi .cmp-tr b{min-width:0;font-size:11.5px;overflow-wrap:anywhere;text-align:right}
+.cmp-table-multi .cmp-head span{font-size:10px;line-height:1.2}
+.cmp-table-multi .cmp-head span:not(:first-child){text-align:right}
+.cmp-note{font-size:11.5px;color:var(--muted,#64748b);margin-top:2px}
+@media (max-width:420px){
+  .cmp-page{padding:10px}
+  .cmp-chip{height:26px;padding:0 8px;font-size:11.5px}
+  .cmp-table-multi .cmp-tr b{font-size:10.5px}
+}
+
+/* keep the line chart near its drawn size, so labels do not grow on a wide screen */
+.cmp-page .cmp-graph svg{width:100%;max-width:430px;margin:0 auto;display:block}
+.cmp-page .cmp-lbl{font-size:11px}
+.cmp-page .cmp-lbl.tight{font-size:9px}
+.cmp-page .cmp-target-lbl{font-size:10.5px}
+.cmp-page .cmp-target-lbl{paint-order:stroke;stroke:var(--card,#fff);stroke-width:3px;stroke-linejoin:round}

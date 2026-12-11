@@ -80,6 +80,15 @@ month, six-month two-colour graph and a sales/target/reached table) and
 **Periods** (the earlier A/B tool). Each mode keeps its own choice in `ui.tgtCmp`
 (`mode`, `a`, `b`, `p1`, `p2`, `mp`, `year`).
 
+v241: target compare is a full page, not a popup. The **Compare** button on
+the Targets card and in My profile calls `go('compare')`; the `compare` tab is
+hidden from the menu (`hideNav`). `viewCompare` shows the new `tgtCmpHTML`: two
+modes (`tgt-cmp-mode`) — **One person** (years and months picked as chips,
+line graph with a target line, then a month table) and **Two people** (two
+lines, difference, table). Choices live in `ui.tgtCmp` (`mode`, `years[]`,
+`months[]`, `mp`, `p1`, `p2`). Actions: `tgt-cmp-year`, `tgt-cmp-month`,
+`tgt-cmp-all`, `tgt-cmp-now`.
+
 ## 1. What this software is
 
 An offline-first **billing + inventory PWA** for a small retail shop, written as static
