@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v274';
+           var APP_VERSION = 'v275';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1397,11 +1397,12 @@
      was missing here once) can never be left behind by a wipe */
   var CLOUD_DELETE_TABLES = cloudAllTables().map(function (t) { return t.table; });
 
-  function cloudWipeAll() {
+  function cloudWipeTables(tables) {
     if (!cloudReady()) return Promise.resolve({ ok: false, error: 'Cloud is not set up' });
+    if (!tables || !tables.length) return Promise.resolve({ ok: true });
     var chain = Promise.resolve();
     var reached = 0;
-    CLOUD_DELETE_TABLES.forEach(function (t) {
+    tables.forEach(function (t) {
       chain = chain.then(function () {
         return cloudReq(t + '?id=not.is.null', { method: 'DELETE', headers: { 'Prefer': 'return=minimal' } })
           .then(function () { reached += 1; })
@@ -1418,6 +1419,61 @@
         return { ok: true };
       });
     }).catch(function (e) { return { ok: false, error: String((e && e.message) || e) }; });
+  }
+
+  function cloudWipeAll() { return cloudWipeTables(CLOUD_DELETE_TABLES); }
+
+  /* data groups shown in the delete popup — one tick box per group */
+  var DELETE_GROUPS = [
+    { id: 'sales',      label: 'Bills & estimates',   keys: ['invoices', 'estimates'],                       tables: ['invoices', 'estimates'] },
+    { id: 'items',      label: 'Items & stock',       keys: ['items', 'cats'],                                 tables: ['items'] },
+    { id: 'customers',  label: 'Customers',           keys: ['customers'],                                     tables: ['customers'] },
+    { id: 'suppliers',  label: 'Suppliers',           keys: ['suppliers'],                                     tables: ['suppliers'] },
+    { id: 'purchases',  label: 'Purchases',           keys: ['purchases'],                                     tables: ['purchases'] },
+    { id: 'returns',    label: 'Returns',             keys: ['sreturns', 'preturns'],                          tables: ['sreturns', 'preturns'] },
+    { id: 'transfers',  label: 'Stock transfers',     keys: ['transfers'],                                     tables: ['transfers'] },
+    { id: 'damage',     label: 'Damage / loss',       keys: ['damages'],                                       tables: ['damages'] },
+    { id: 'expenses',   label: 'Expenses',            keys: ['expenses'],                                      tables: ['expenses'] },
+    { id: 'incentives', label: 'Incentives',          keys: ['incentives'],                                    tables: ['incentives'] },
+    { id: 'directsales', label: 'Direct sales',       keys: ['directSales'],                                   tables: ['direct_sales'] },
+    { id: 'ledger',     label: 'Staff entries',       keys: ['staffLedger'],                                   tables: ['staff_ledger'] },
+    { id: 'complaints', label: 'Complaints',          keys: ['complaints'],                                    tables: ['complaints'] },
+    { id: 'stockcounts', label: 'Stock counts',       keys: ['stockcounts'],                                   tables: ['stockcounts'] },
+    { id: 'activity',   label: 'Activity log',        keys: ['activity'],                                      tables: ['activity'] }
+  ];
+
+  function wipeCount(g) {
+    var n = 0;
+    (g.keys || []).forEach(function (k) { if (Array.isArray(db[k])) n += db[k].length; });
+    return n;
+  }
+
+  function openWipeModal() {
+    if (!ui.wipePick) ui.wipePick = { all: true, ids: {} };
+    var pick = ui.wipePick;
+    var total = 0;
+    var rows = DELETE_GROUPS.map(function (g) {
+      var n = wipeCount(g);
+      total += !!pick.ids[g.id] ? n : 0;
+      var on = !!pick.ids[g.id];
+      return '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">'
+        + '<span style="display:flex;align-items:center;gap:10px"><input type="checkbox" data-act="wipe-toggle" data-id="' + g.id + '"' + (on ? ' checked' : '') + '> <span>' + esc(g.label) + '</span></span>'
+        + '<span class="sub">' + n + '</span></div>';
+    }).join('');
+    var all = pick.all;
+    var selCount = DELETE_GROUPS.filter(function (g) { return !!pick.ids[g.id]; }).length;
+    var html = '<div>'
+      + '<div class="sub" style="margin-bottom:12px">Tick <b>Select all</b> to delete every item, or tick items one by one. Deleting removes the selected data from <b>this device and from Supabase</b>. Your shop details, branches and staff logins stay.</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-weight:700">'
+      + '<span style="display:flex;align-items:center;gap:10px"><input type="checkbox" data-act="wipe-toggle-all"' + (all ? ' checked' : '') + '> <span>Select all</span></span>'
+      + '<span class="sub">' + total + ' records</span></div>'
+      + rows
+      + '<div class="sub" style="margin-top:12px">' + (selCount ? (selCount + ' of ' + DELETE_GROUPS.length + ' selected') : 'Nothing selected') + ' · This cannot be undone.</div>'
+      + '<div class="row-actions" style="margin-top:14px">'
+      + '<button class="btn danger" type="button" data-act="wipe-run">Delete selected</button>'
+      + '<button class="btn" type="button" data-act="close-modal">Cancel</button>'
+      + '</div></div>';
+    return openModal('What do you want to delete?', html);
   }
 
   function cloudPush(silent) {
@@ -10777,7 +10833,7 @@
             </div>
             ${S.isOwner() ? `<div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
               <div class="sub" style="margin-bottom:10px"><b>Delete all data.</b> This removes every bill, item, customer, purchase, expense, incentive and other record from <b>this device and from Supabase</b>. Your shop details, branches, staff logins and cloud connection stay. This cannot be undone.</div>
-              <button class="btn danger" type="button" data-act="cloud-wipe-all">Delete all data — device &amp; Supabase</button>
+              <button class="btn danger" type="button" data-act="cloud-wipe-all">Delete data — device &amp; Supabase</button>
             </div>` : ''}
             <div id="cloudCheck" style="margin-top:12px"></div>
           </form>
@@ -14881,21 +14937,54 @@
     }
     if (action === 'cloud-wipe-all') {
       if (!S.isOwner()) return toast('Only the owner can delete all data');
+      ui.wipePick = { all: true, ids: {} };
+      DELETE_GROUPS.forEach(function (g) { ui.wipePick.ids[g.id] = true; });
+      return openWipeModal();
+    }
+    if (action === 'wipe-toggle-all') {
+      if (!ui.wipePick) ui.wipePick = { all: true, ids: {} };
+      ui.wipePick.all = !ui.wipePick.all;
+      DELETE_GROUPS.forEach(function (g) { ui.wipePick.ids[g.id] = ui.wipePick.all; });
+      return openWipeModal();
+    }
+    if (action === 'wipe-toggle') {
+      if (!ui.wipePick) ui.wipePick = { all: false, ids: {} };
+      ui.wipePick.ids[id] = !ui.wipePick.ids[id];
+      ui.wipePick.all = DELETE_GROUPS.length > 0 && DELETE_GROUPS.every(function (g) { return !!ui.wipePick.ids[g.id]; });
+      return openWipeModal();
+    }
+    if (action === 'wipe-run') {
+      if (!S.isOwner()) return toast('Only the owner can delete all data');
+      var pick = ui.wipePick || { all: false, ids: {} };
+      var groups = DELETE_GROUPS.filter(function (g) { return !!pick.ids[g.id]; });
+      if (!groups.length) return toast('Select at least one item to delete');
+      var all = groups.length === DELETE_GROUPS.length;
       return askConfirm({
-        title: 'Delete all data?',
-        text: 'Every bill, item, customer, purchase, expense, incentive and other record is deleted from this device and from Supabase. Your shop details, branches and staff logins stay. This cannot be undone.',
-        ok: 'Delete all', danger: true
+        title: all ? 'Delete all selected data?' : ('Delete ' + groups.length + ' selected item' + (groups.length === 1 ? '' : 's') + '?'),
+        text: (all
+          ? 'Every selected record is deleted from this device and from Supabase.'
+          : ('Only this data is deleted: ' + groups.map(function (g) { return g.label; }).join(', ') + '.'))
+          + ' Your shop details, branches, staff logins and cloud connection stay. This cannot be undone.',
+        ok: 'Delete', danger: true
       }).then(function (ok) {
         if (!ok) return;
-        /* clear this device first, including the Bin and daily snapshots,
-           so deleted records cannot come back from a restore */
-        ['invoices', 'estimates', 'items', 'customers', 'suppliers', 'purchases', 'sreturns', 'preturns',
-         'transfers', 'damages', 'complaints', 'expenses', 'staffLedger', 'activity', 'stockcounts',
-         'directSales', 'incentives', 'cats'].forEach(function (k) { db[k] = []; });
-        db.ccomp = 1;
+        closeModal();
+        /* clear selected data on this device first */
+        groups.forEach(function (g) {
+          g.keys.forEach(function (k) {
+            if (Array.isArray(db[k])) db[k] = [];
+          });
+        });
+        if (pick.ids.complaints) db.ccomp = 1;
+        /* Bin and snapshots can bring deleted records back, so clear them */
         try { localStorage.removeItem(TRASH_KEY); } catch (e) {}
         try { localStorage.removeItem(SNAP_KEY); } catch (e) {}
-        try { localStorage.removeItem(CLOUD_SYNC_KEY); } catch (e) {}
+        /* remove sync hashes for deleted tables so next sync is clean */
+        try {
+          var sync = cloudLoadSync();
+          groups.forEach(function (g) { g.tables.forEach(function (t) { delete sync[t]; }); });
+          cloudSaveSync(sync);
+        } catch (e) {}
         S.save();
         newBill();
         render();
@@ -14905,8 +14994,10 @@
           return;
         }
         toast('Deleted on this device — deleting from Supabase…');
-        return cloudWipeAll().then(function (r) {
-          toast(r.ok ? 'All data deleted, here and in Supabase' : 'Deleted on this device. Supabase said: ' + r.error);
+        var tables = [];
+        groups.forEach(function (g) { g.tables.forEach(function (t) { if (tables.indexOf(t) < 0) tables.push(t); }); });
+        return cloudWipeTables(tables).then(function (r) {
+          toast(r.ok ? 'Deleted from this device and Supabase' : 'Deleted on this device. Supabase said: ' + r.error);
           render();
         });
       });
