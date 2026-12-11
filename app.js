@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v266';
+           var APP_VERSION = 'v267';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -16618,16 +16618,15 @@
       if (ov) {
         var panel = ov.querySelector('.sheet-panel-full');
         if (panel) {
-          /* Full-screen Select items page (v265): the panel ends at the
-             bottom of the part of the screen the user can see. The
-             buttons stay at the bottom. The links bar is below it. */
+          /* Bottom sheet (v267): the sheet sits at the bottom of the part
+             of the screen the user can see, so the buttons stay on screen.
+             The links bar is below the screen the user sees. */
           ov.style.bottom = 'auto';
           ov.style.top = '0px';
-          ov.style.setProperty('--sheet-vh', h + 'px');
-          ov.style.height = h + 'px';
-          ov.style.maxHeight = h + 'px';
-          panel.style.height = h + 'px';
-          panel.style.maxHeight = h + 'px';
+          ov.style.height = 'auto';
+          ov.style.maxHeight = 'none';
+          panel.style.height = '';
+          panel.style.maxHeight = '';
         } else if (window.visualViewport) {
           var offset = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
           ov.style.bottom = offset + 'px';

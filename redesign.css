@@ -2810,3 +2810,17 @@ html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-add:not(:disabl
   .sheet-overlay:has(.sheet-panel-full){position:fixed!important;inset:0!important;bottom:auto!important;height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important;align-items:stretch!important}
   .sheet-panel-full{height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important}
 }
+
+/* Select items is a bottom sheet again (v267).
+   The sheet covers most of the screen and sits at the bottom.
+   The buttons are inside the sheet, at its bottom, on the screen.
+   It is not a full-screen page. */
+@media (max-width:699px){
+  .sheet-overlay:has(.sheet-panel-full){position:fixed!important;inset:0!important;bottom:auto!important;height:auto!important;max-height:none!important;align-items:flex-end!important;background:rgba(0,0,0,.34)!important}
+  .sheet-panel-full{width:100%!important;max-width:none!important;height:82dvh!important;height:82vh!important;height:calc(var(--vvh,100dvh) * 0.82)!important;max-height:calc(var(--vvh,100dvh) * 0.82)!important;min-height:0!important;border-radius:18px 18px 0 0!important;box-shadow:0 -10px 32px rgba(15,23,42,.22)!important}
+}
+@media (min-width:700px){
+  .sheet-overlay:has(.sheet-panel-full){position:fixed!important;inset:0!important;bottom:auto!important;height:auto!important;max-height:none!important;align-items:flex-end!important;justify-content:center!important;background:rgba(0,0,0,.34)!important}
+  .sheet-panel-full{width:min(680px,100%)!important;height:min(82dvh,calc(var(--vvh,100dvh) * 0.82))!important;max-height:calc(var(--vvh,100dvh) * 0.82)!important;min-height:0!important;border-radius:18px 18px 0 0!important}
+}
+.sheet-panel-full .sheet-foot{position:relative;z-index:2}
