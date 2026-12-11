@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v269';
+           var APP_VERSION = 'v271';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -16618,12 +16618,9 @@
       if (ov) {
         var panel = ov.querySelector('.sheet-panel-full');
         if (panel) {
-          /* Item select sheet (v269): the overlay is as tall as the part
-             of the screen the user sees, so the sheet footer (New item /
-             Cancel / Add) stays on screen above the keyboard and the
-             browser links bar. CSS owns --svh; keep it in sync here. */
-          ov.style.bottom = 'auto';
-          ov.style.top = '0px';
+          /* Item select sheet (v271): keep the overlay as tall as the
+             visible screen. CSS pins it to the screen (inset:0). The
+             --svh value makes the sheet sit above the keyboard. */
           ov.style.height = h + 'px';
           ov.style.maxHeight = h + 'px';
           ov.style.setProperty('--svh', h + 'px');
