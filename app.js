@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v276';
+           var APP_VERSION = 'v277';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -11531,6 +11531,42 @@
     }).join('');
   }
 
+  function makeItemCode(name) {
+    var base = String(name || '').trim();
+    if (!base) return '';
+    var parts = [];
+    base.split(/[\s\-/]+/).forEach(function (w) {
+      if (!w) return;
+      var letters = w.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      if (!letters) return;
+      var isNum = /^\d+$/.test(letters);
+      var lettersOnly = letters.replace(/\d/g, '');
+      var numOnly = letters.replace(/\D/g, '');
+      if (isNum) { parts.push(letters); return; }
+      if (/^\d/.test(letters) && lettersOnly.length === 1 && numOnly) {
+        /* leading number + one letter, e.g. "3F" from "3 Fold" style packs */
+        parts.push(letters);
+        return;
+      }
+      if (lettersOnly.length <= 2) { parts.push(letters); return; }
+      /* take first 3 letters, but keep any trailing number from the word */
+      var head = lettersOnly.slice(0, 3);
+      var tail = '';
+      var m = letters.match(/(\d+)$/);
+      if (m) tail = m[1];
+      parts.push(head + (tail && head.length + tail.length <= 6 ? tail : ''));
+    });
+    if (!parts.length) return '';
+    var code = parts.join('-');
+    /* ensure uniqueness among existing items */
+    var used = {};
+    (db.items || []).forEach(function (it) { if (it && it.sku) used[String(it.sku).toUpperCase()] = true; });
+    if (!used[code.toUpperCase()]) return code;
+    var n = 2;
+    while (used[(code + '-' + n).toUpperCase()]) n += 1;
+    return code + '-' + n;
+  }
+
   function itemModal(id) {
     var it = id ? itemById(id) : null;
     var priceLock = !can('price.edit');
@@ -11545,7 +11581,14 @@
         <div class="name-pick" id="itemNamePick"></div>
       </div>
       <div class="grid2">
-        <div class="field"><label>SKU / code</label><input class="inp" name="sku" value="${esc(it ? it.sku : '')}"></div>
+        <div class="field">
+          <label>Item code</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input class="inp" id="itemSkuField" name="sku" value="${esc(it ? it.sku : '')}" placeholder="Type a code or make one" style="flex:1;min-width:0">
+            <button class="btn" type="button" data-act="item-code-gen" style="white-space:nowrap;flex:0 0 auto">Auto code</button>
+          </div>
+          <div class="hint" style="margin-top:4px">You can type your own code. Or press Auto code to make one from the item name.</div>
+        </div>
         <div class="field"><label>Category</label>
           <input class="inp" name="category" data-input="item-cat" autocomplete="off" placeholder="Search or type a new one, e.g. Chair" value="${esc(it ? it.category : '')}">
           <div class="cat-pick" id="itemCatPick">${itemCatPickHTML(it ? it.category : '')}</div>
@@ -14663,6 +14706,15 @@
       var catPick = document.getElementById('itemCatPick');
       if (catPick) catPick.innerHTML = itemCatPickHTML(catName);
       if (action === 'item-cat-add') toast('Category “' + catName + '” added');
+      return;
+    }
+    if (action === 'item-code-gen') {
+      var nameEl = document.querySelector('form[data-form="item"] input[name="name"]');
+      var skuEl = document.getElementById('itemSkuField') || document.querySelector('form[data-form="item"] input[name="sku"]');
+      if (!skuEl) return;
+      var base = String((nameEl && nameEl.value) || '').trim();
+      if (!base) { toast('Type the item name first'); if (nameEl) nameEl.focus(); return; }
+      skuEl.value = makeItemCode(base);
       return;
     }
     if (action === 'global-search') { return openGlobalSearch(); }
