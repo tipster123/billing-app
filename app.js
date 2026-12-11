@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v260';
+           var APP_VERSION = 'v261';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2177,7 +2177,8 @@
     chat: '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3 1.2-4.2A8 8 0 1 1 21 12z"/><path d="M9 11h.01M12.5 11h.01M16 11h.01"/>',
     bin: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>',
     export: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/>',
-    upload: '<path d="M12 17V5"/><path d="m7 10 5-5 5 5"/><path d="M4 20h16"/>'
+    upload: '<path d="M12 17V5"/><path d="m7 10 5-5 5 5"/><path d="M4 20h16"/>',
+    refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>'
   };
 
   var TABS = [
@@ -3677,6 +3678,42 @@
   }
 
   /* --------------------------------------------------------------- dashboard */
+  /* Dashboard refresh: spin the icon while fresh data loads, then stop. */
+  var dashRefreshing = false;
+  function dashRefreshPaint() {
+    var b = document.querySelector('[data-act="dash-refresh"]');
+    if (!b) return;
+    b.classList.toggle('spinning', !!dashRefreshing);
+    b.disabled = !!dashRefreshing;
+    b.setAttribute('aria-label', dashRefreshing ? 'Refreshing' : 'Refresh data');
+  }
+  function dashRefreshDone(ok) {
+    dashRefreshing = false;
+    dashRefreshPaint();
+    if (ok !== false) render();
+  }
+  function dashRefresh() {
+    if (dashRefreshing) return Promise.resolve(false);
+    dashRefreshing = true;
+    dashRefreshPaint();
+    return netTick({ manual: true }).then(function (ok) {
+      if (!ok) { dashRefreshDone(false); toast('No internet. Data is safe here.'); return false; }
+      if (!cloudReady()) { dashRefreshDone(true); toast('Data is up to date on this device'); return true; }
+      if (cloudConf().auto === false) { dashRefreshDone(false); toast('Auto sync is off. Turn it on in Settings > Cloud.'); return false; }
+      return (netPendingCount() > 0 ? cloudPush(true) : Promise.resolve(true)).then(function () {
+        return rtResync();
+      }).then(function (pulled) {
+        dashRefreshDone(pulled !== false);
+        if (pulled === false) toast('Could not load fresh data. Try again.');
+        return pulled;
+      });
+    }).catch(function () {
+      dashRefreshDone(false);
+      toast('Could not load fresh data. Try again.');
+      return false;
+    });
+  }
+
   function viewDashboard() {
     var shopDash = dashShop();
     var dc = {
@@ -4062,6 +4099,7 @@
       <div class="dash-top">
         <div><h2>Dashboard</h2>
           <div class="sub">${esc(branchName(ui.branch))} \u00b7 ${esc(fmtDate(today()))} \u00b7 ${db.items.length} items</div></div>
+        <button type="button" class="dash-refresh-btn" data-act="dash-refresh" aria-label="Refresh data" title="Refresh data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
         <details class="dash-menu">
           <summary aria-label="More actions">\u22ee</summary>
           <div class="dash-menu-panel">
@@ -14769,6 +14807,7 @@
         : action === 'pdf-wa' ? 'shared on WhatsApp'
         : action === 'pdf-share' ? 'shared' : 'downloaded';
     }
+    if (action === 'dash-refresh') return dashRefresh();
     if (action === 'net-refresh') {
       /* tapping the header dot checks the connection and sends anything waiting */
       return netTick({ manual: true }).then(function (ok) {
