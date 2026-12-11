@@ -2667,3 +2667,13 @@ html[data-theme="dark"] .inc-h-tab.on .inc-h-tab-n{background:rgba(99,102,241,.2
 .dc-tab.on{background:var(--brand-soft);color:var(--brand);font-weight:700;box-shadow:none}
 .dc-tab:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 html[data-theme="dark"] .dc-tab.on{background:var(--brand-soft);color:var(--brand)}
+
+/* Select items sheet: full screen on small screens, same as before on desktop.
+   The recent-items shortcut row is removed; the list keeps scrolling inside. */
+@media (max-width:699px){
+  .sheet-overlay:has(.sheet-panel-full){align-items:stretch}
+  .sheet-panel-full{width:100%;max-width:none;height:100dvh;max-height:100dvh;border-radius:0;box-shadow:none}
+  .sheet-panel-full .sheet-head{padding-top:calc(12px + env(safe-area-inset-top))}
+  .sheet-panel-full .sheet-list{flex:1;min-height:0}
+  .sheet-panel-full .sheet-foot{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+}

@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v255';
+           var APP_VERSION = 'v256';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4621,13 +4621,12 @@
       </div>`;
     }).join('') + (more > 0 ? '<div class="empty sheet-empty"><div class="sub">Showing first 60 of ' + num(matched) + ' — type to search.</div></div>' : '') : '<div class="empty sheet-empty"><div class="sheet-empty-ico">📦</div><b>No items found</b><div class="sub">Try a different search, or add a new item.</div></div>';
     return `<div class="sheet-overlay open" data-act="close-item-sheet">
-      <div class="sheet-panel" data-stop-sheet="1">
+      <div class="sheet-panel sheet-panel-full" data-stop-sheet="1">
         <div class="sheet-head">
           <div><b>Select items</b><div class="sub">${selCount} selected</div></div>
           <button class="icon-btn" type="button" data-act="close-item-sheet" aria-label="Close">✕</button>
         </div>
         <div class="sheet-search searchbox">${ico('search')}<input class="inp" data-input="item-sheet-q" placeholder="Search items…" value="${esc(q)}" autocomplete="off"></div>
-        ${recentChips ? `<div class="sheet-recent">${recentChips}</div>` : ''}
         <div class="sheet-list">${rows}</div>
         <div class="sheet-foot">
           <button class="btn sheet-btn-light" type="button" data-act="item-new">+ New item</button>
@@ -6835,7 +6834,7 @@
       </div>`;
     }).join('') + (pMore > 0 ? '<div class="empty" style="margin:8px 0"><div class="sub">Showing first 60 of ' + num(pMatched) + ' — type to search.</div></div>' : '') : '<div class="empty" style="margin:8px 0"><b>' + (db.items.length ? 'No items found' : 'No items yet') + '</b>' + (db.items.length ? 'Try a different search.' : 'Tap “+ New item” below to add your first item.') + '</div>';
     return `<div class="sheet-overlay open" data-act="close-p-item-sheet">
-      <div class="sheet-panel" data-stop-sheet="1">
+      <div class="sheet-panel sheet-panel-full" data-stop-sheet="1">
         <div class="sheet-head">
           <div><b>Select items</b><div class="sub">${selCount} selected</div></div>
           <button class="icon-btn" type="button" data-act="close-p-item-sheet" aria-label="Close">✕</button>
