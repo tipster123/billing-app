@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v264';
+           var APP_VERSION = 'v266';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -16615,11 +16615,25 @@
       var h = (window.visualViewport && window.visualViewport.height) ? window.visualViewport.height : window.innerHeight;
       document.documentElement.style.setProperty('--vvh', h + 'px');
       var ov = document.querySelector('.sheet-overlay.open');
-      if (ov && window.visualViewport) {
-        var offset = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
-        ov.style.bottom = offset + 'px';
-      } else if (ov) {
-        ov.style.bottom = '0px';
+      if (ov) {
+        var panel = ov.querySelector('.sheet-panel-full');
+        if (panel) {
+          /* Full-screen Select items page (v265): the panel ends at the
+             bottom of the part of the screen the user can see. The
+             buttons stay at the bottom. The links bar is below it. */
+          ov.style.bottom = 'auto';
+          ov.style.top = '0px';
+          ov.style.setProperty('--sheet-vh', h + 'px');
+          ov.style.height = h + 'px';
+          ov.style.maxHeight = h + 'px';
+          panel.style.height = h + 'px';
+          panel.style.maxHeight = h + 'px';
+        } else if (window.visualViewport) {
+          var offset = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
+          ov.style.bottom = offset + 'px';
+        } else {
+          ov.style.bottom = '0px';
+        }
       }
     } catch (e) {}
   }

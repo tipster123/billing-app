@@ -2777,3 +2777,36 @@ html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-add:not(:disabl
   .sheet-panel-full .sheet-foot .sheet-btn-light{background:var(--surface-2,#f1f5f9);color:var(--text);border-color:color-mix(in srgb,var(--text) 28%,var(--line))}
   html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-light{background:rgba(148,163,184,.14);color:var(--text);border-color:rgba(255,255,255,.28)}
 }
+
+/* Select items is a full-screen page on all screens (v265).
+   Nothing sits behind it. The list scrolls. The buttons stay at the
+   bottom of the screen and cannot go below the screen or under a link bar.
+   On wide screens the page is a tall sheet in the centre. */
+@media (max-width:699px){
+  .sheet-overlay:has(.sheet-panel-full){position:fixed;left:0;right:0;top:0;height:var(--sheet-vh,var(--vvh,100dvh));max-height:var(--sheet-vh,var(--vvh,100dvh));align-items:stretch;background:var(--card,var(--surface))}
+  .sheet-panel-full{width:100%;max-width:none;height:100%;max-height:none;min-height:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;overflow:hidden;background:var(--card,var(--surface))}
+  .sheet-panel-full .sheet-head{flex:0 0 auto;padding-top:calc(12px + env(safe-area-inset-top))}
+  .sheet-panel-full .sheet-search{flex:0 0 auto}
+  .sheet-panel-full .sheet-list{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .sheet-panel-full .sheet-foot{flex:0 0 auto;margin-top:auto;position:relative;z-index:2;background:var(--card,var(--surface));border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+}
+@media (min-width:700px){
+  .sheet-overlay:has(.sheet-panel-full){position:fixed;left:0;right:0;bottom:auto;height:var(--sheet-vh,var(--vvh,100dvh));max-height:var(--sheet-vh,var(--vvh,100dvh));align-items:flex-start;justify-content:center;padding-top:0}
+  .sheet-panel-full{width:min(680px,100%);height:100%;max-height:none;min-height:0;border-radius:0 0 18px 18px;box-shadow:0 18px 48px rgba(15,23,42,.22);display:flex;flex-direction:column;overflow:hidden;background:var(--card,var(--surface))}
+  .sheet-panel-full .sheet-head{flex:0 0 auto}
+  .sheet-panel-full .sheet-search{flex:0 0 auto}
+  .sheet-panel-full .sheet-list{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .sheet-panel-full .sheet-foot{flex:0 0 auto;margin-top:auto;position:relative;z-index:2;background:var(--card,var(--surface));border-top:1px solid var(--line)}
+}
+
+/* Full-screen Select items page must fit the screen the user sees (v266).
+   On wide screens, too, the panel ends at the visible bottom.
+   No part of the panel goes below the screen. */
+@media (min-width:700px){
+  .sheet-overlay:has(.sheet-panel-full){position:fixed!important;inset:0!important;bottom:auto!important;height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important;align-items:flex-start!important;justify-content:center!important;padding-top:0!important;background:rgba(0,0,0,.34)}
+  .sheet-panel-full{height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important}
+}
+@media (max-width:699px){
+  .sheet-overlay:has(.sheet-panel-full){position:fixed!important;inset:0!important;bottom:auto!important;height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important;align-items:stretch!important}
+  .sheet-panel-full{height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important}
+}
