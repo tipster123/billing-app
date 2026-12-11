@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v257';
+           var APP_VERSION = 'v258';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4615,7 +4615,7 @@
         </span>
         ${checked ? `<div class="sheet-qty" data-stop-sheet="1">
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-down" data-id="${it.id}" aria-label="Less">−</button>
-          <input class="inp sheet-qty-inp" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-input="item-sheet-qty" data-id="${it.id}" value="${selQty}" aria-label="Quantity">
+          <input class="inp sheet-qty-inp" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" data-input="item-sheet-qty" data-id="${it.id}" value="${selQty}" aria-label="Quantity">
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-up" data-id="${it.id}" aria-label="More">+</button>
         </div>` : ''}
       </div>`;
@@ -4648,7 +4648,7 @@
     host.innerHTML = itemSheetHTML();
     host.querySelectorAll('.sheet-qty-inp').forEach(function (inp) {
       var len = String(inp.value || '').length;
-      var w = len > 2 ? (44 + (len - 2) * 8) : 44;
+      var w = len > 2 ? (56 + (len - 2) * 10) : 56;
       inp.style.width = w + 'px'; inp.style.minWidth = w + 'px'; inp.style.flexBasis = w + 'px';
     });
     if (!opts.resetScroll) {
@@ -16061,11 +16061,6 @@
       scSaveDraft();
       return render();
     }
-    if (kind === 'item-sheet-qty') {
-      var shq3 = itemSheetState ? itemSheetState() : null;
-      if (shq3 && typeof iRenderSheet === 'function') iRenderSheet();
-      return;
-    }
     if (kind === 'sc-note') {
       if (!ui.itmCount) return;
       ui.itmCount.note = el.value;
@@ -16099,7 +16094,7 @@
       var rawq = String(el.value || '').replace(/[^\d]/g, '');
       if (rawq !== el.value) el.value = rawq;
       var elen = String(rawq).length;
-      var grow = elen > 2 ? (44 + (elen - 2) * 8) : 44;
+      var grow = elen > 2 ? (56 + (elen - 2) * 10) : 56;
       el.style.width = grow + 'px'; el.style.minWidth = grow + 'px'; el.style.flexBasis = grow + 'px';
       var nv = Math.floor(Number(rawq) || 0);
       if (nv > 0) shq.sel[qid] = nv; else delete shq.sel[qid];
@@ -16687,6 +16682,7 @@
         if (a === 'geo-close' && el.classList && el.classList.contains('sheet-overlay') && t.closest('.sheet-panel')) return;
         if (a === 'item-sheet-toggle' && t.closest('.sheet-qty')) return;
         if (a === 'p-item-sheet-toggle' && t.closest('.sheet-qty')) return;
+        if (t.closest && t.closest('.sheet-qty-inp')) return;
         act(a, el.getAttribute('data-id'), el); return;
       }
       if (t.closest('#menuBtn')) return openSidebar();
