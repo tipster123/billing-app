@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v247';
+           var APP_VERSION = 'v248';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2671,10 +2671,12 @@
     var pend = S.pendingTransfersFor(ui.branch).length;
     var dmgPend = pendingDamages(ui.branch).length;
     var cmpPend = (db.complaints || []).filter(function (c) { return (c.status || 'open') === 'open' && c.branchId === ui.branch; }).length;
+    var incPend = incNavCount();
     $('#nav').innerHTML = allowedTabs().map(function (t) {
       var badge = (t.id === 'transfers' && pend) ? '<span class="count">' + pend + '</span>'
         : (t.id === 'damage' && dmgPend) ? '<span class="count">' + dmgPend + '</span>'
-        : (t.id === 'complaints' && cmpPend) ? '<span class="count">' + cmpPend + '</span>' : '';
+        : (t.id === 'complaints' && cmpPend) ? '<span class="count">' + cmpPend + '</span>'
+        : (t.id === 'incentives' && incPend) ? '<span class="count" title="' + incPend + ' notification' + (incPend === 1 ? '' : 's') + '">' + incPend + '</span>' : '';
       return '<button type="button" data-act="tab" data-id="' + t.id + '" class="' + (ui.tab === t.id ? 'on' : '') + '">' +
         ico(t.icon) + '<span>' + esc(t.label) + '</span>' + badge + '</button>';
     }).join('');
@@ -2691,7 +2693,7 @@
       var moreOn = !bitems.some(function(x){ return x.id === ui.tab; });
       bnav.innerHTML = bitems.map(function(t){
         return '<button type="button" data-act="tab" data-id="'+t.id+'" class="'+(ui.tab===t.id?'on':'')+'">'+ico(t.icon)+'<span>'+esc(t.label)+'</span></button>';
-      }).join('') + '<button type="button" id="bnavMore" class="'+(moreOn?'on':'')+'">'+ico('gear')+'<span>More</span></button>';
+      }).join('') + '<button type="button" id="bnavMore" class="'+(moreOn?'on':'')+'">'+ico('gear')+'<span>More</span>' + (incPend ? '<span class="bnav-dot" title="'+incPend+' incentive notification'+(incPend===1?'':'s')+'"></span>' : '') + '</button>';
     }
 
     var v = $('#view');
@@ -2786,6 +2788,26 @@
   }
   function incCanSee(branchId) {
     return S.visibleBranches().some(function (b) { return b.id === branchId; });
+  }
+  /* Notifications waiting on the Incentives tab: for the owner, rewards
+     claimed and waiting to be released; for staff, a reward to claim or
+     to settle in a branch they can see. */
+  function incNavCount() {
+    if (!S.currentStaff()) return 0;
+    var n = 0, ym = ymNow();
+    if (S.isOwner()) {
+      incRecords().forEach(function (r) {
+        if (r.status === 'claimed' && incCanSee(r.branchId)) n++;
+      });
+      return n;
+    }
+    S.visibleBranches().forEach(function (b) {
+      var row = incRowFor(b, ym, false);
+      var tg = branchTarget(b.id);
+      if (!row.saved && row.status === 'achieved' && tg.incentive > 0) n++;
+      else if (row.saved && row.rec && row.rec.status === 'released') n++;
+    });
+    return n;
   }
   function incEnsureRec(branchId, ym) {
     var b = S.branchById(branchId); if (!b) return null;

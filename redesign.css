@@ -2613,3 +2613,7 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 .inc-summary{margin:0 0 10px}
 @media(max-width:900px){.inc-bar-filters{margin-left:0}}
 @media(max-width:640px){.inc-month-sel,.inc-branch-sel,.inc-status-sel{min-width:140px}}
+
+/* small red dot on the phone More button when the Incentives tab has a waiting notification */
+#bnavMore{position:relative}
+.bnav-dot{position:absolute;top:6px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--card,#fff)}
