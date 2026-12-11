@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v278';
+           var APP_VERSION = 'v279';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -11535,42 +11535,100 @@
     }).join('');
   }
 
-  function makeItemCode(name) {
+  function categoryCodeFor(cat, excludeId) {
+    var raw = String(cat || '').trim();
+    if (!raw) return '';
+    var norm = raw.toLowerCase();
+    var items = (typeof db !== 'undefined' && db && Array.isArray(db.items)) ? db.items : [];
+    var reused = '';
+    items.forEach(function (it) {
+      if (reused || !it || (excludeId && it.id === excludeId)) return;
+      if (String(it.category || '').trim().toLowerCase() !== norm) return;
+      var m = String(it.sku || '').trim().toUpperCase().match(/^([A-Z]{2,4})-/);
+      if (m) reused = m[1];
+    });
+    if (reused) return reused;
+    var words = raw.split(/[\s\-\/_]+/).filter(Boolean);
+    if (words.length >= 2) {
+      return words.slice(0, 3).map(function (w) {
+        var c = w.replace(/[^A-Za-z]/g, '');
+        return c ? c.charAt(0).toUpperCase() : '';
+      }).join('');
+    }
+    var one = (words[0] || raw).replace(/[^A-Za-z]/g, '').toUpperCase();
+    if (!one) return '';
+    var lower = one.toLowerCase();
+    var dict = ['sofa', 'cum', 'bed', 'book', 'shelf', 'cup', 'board', 'chair', 'table', 'desk', 'dining', 'coffee', 'side', 'drawer', 'cabinet', 'almirah', 'wardrobe', 'recliner', 'rocking', 'study', 'office', 'single', 'double', 'bunk', 'wall', 'corner', 'fold'];
+    function splitCompound(text) {
+      if (!text) return [];
+      var sorted = dict.slice().sort(function (a, b) { return b.length - a.length; });
+      for (var i = 0; i < sorted.length; i++) {
+        var w = sorted[i];
+        if (text.indexOf(w) === 0) {
+          if (text.length === w.length) return [w];
+          var rest = splitCompound(text.slice(w.length));
+          if (rest && rest.length) return [w].concat(rest);
+        }
+      }
+      return null;
+    }
+    var parts = splitCompound(lower);
+    if (parts && parts.length >= 2) {
+      return parts.slice(0, 3).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
+    }
+    var consonants = one.replace(/[AEIOU]/g, '');
+    if (consonants.length >= 3) return consonants.slice(0, 3);
+    return one.slice(0, 3);
+  }
+
+  function makeItemCode(name, category, excludeId) {
     var base = String(name || '').trim();
     if (!base) return '';
-    var parts = [];
-    base.split(/[\s\-/]+/).forEach(function (w) {
-      if (!w) return;
-      var letters = w.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      if (!letters) return;
-      var isNum = /^\d+$/.test(letters);
-      var lettersOnly = letters.replace(/\d/g, '');
-      var numOnly = letters.replace(/\D/g, '');
-      if (isNum) { parts.push(letters); return; }
-      if (/^\d/.test(letters) && lettersOnly.length === 1 && numOnly) {
-        /* leading number + one letter, e.g. "3F" from "3 Fold" style packs */
-        parts.push(letters);
+    var catCode = categoryCodeFor(category, excludeId);
+    var catWords = String(category || '').toLowerCase().split(/[\s\-]+/).filter(Boolean);
+    var catJoined = String(category || '').replace(/[^A-Za-z]/g, '').toLowerCase();
+    var tokens = base.split(/[\s\-]+/).filter(Boolean);
+    var suffix = '';
+    var numUsed = false;
+    tokens.forEach(function (rawTok) {
+      var tok = String(rawTok || '').trim();
+      if (!tok) return;
+      var low = tok.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!low) return;
+      if (catWords.indexOf(tok.toLowerCase()) >= 0) return;
+      if (catJoined && low === catJoined) return;
+      if (/^\d+\s*x\s*\d+/i.test(tok)) return;
+      if (/^\d+(\.\d+)?\s*(["']|in|inch|ft|cm|mm)$/i.test(tok)) return;
+      var clean = tok.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      if (!clean) return;
+      if (/^\d+$/.test(clean)) {
+        if (numUsed) return;
+        numUsed = true;
+        suffix += clean;
         return;
       }
-      if (lettersOnly.length <= 2) { parts.push(letters); return; }
-      /* take first 3 letters, but keep any trailing number from the word */
-      var head = lettersOnly.slice(0, 3);
-      var tail = '';
-      var m = letters.match(/(\d+)$/);
-      if (m) tail = m[1];
-      parts.push(head + (tail && head.length + tail.length <= 6 ? tail : ''));
+      if (/^\d/.test(clean)) {
+        if (/^\d+[A-Z]{1,2}$/.test(clean) && clean.length <= 4) suffix += clean;
+        else suffix += clean.replace(/\D/g, '');
+        numUsed = true;
+        return;
+      }
+      if (clean.length <= 2) suffix += clean;
+      else suffix += clean.charAt(0);
     });
-    if (!parts.length) return '';
-    var code = parts.join('-');
-    /* ensure uniqueness among existing items */
+    suffix = suffix.slice(0, 6);
+    var code = catCode ? (suffix ? catCode + '-' + suffix : catCode) : suffix;
+    if (!code) return '';
     var used = {};
-    (db.items || []).forEach(function (it) { if (it && it.sku) used[String(it.sku).toUpperCase()] = true; });
+    var items = (typeof db !== 'undefined' && db && Array.isArray(db.items)) ? db.items : [];
+    items.forEach(function (it) {
+      if (it && it.sku && it.id !== excludeId) used[String(it.sku).toUpperCase()] = true;
+    });
     if (!used[code.toUpperCase()]) return code;
     var n = 2;
     while (used[(code + '-' + n).toUpperCase()]) n += 1;
     return code + '-' + n;
   }
-
   var ITEM_IMAGE_MAX = 6;
   function itemImagesOf(it) {
     var arr = (it && Array.isArray(it.images)) ? it.images : [];
@@ -11653,7 +11711,7 @@
             <input class="inp" id="itemSkuField" name="sku" value="${esc(it ? it.sku : '')}" placeholder="Type a code or make one" style="flex:1;min-width:0">
             <button class="btn" type="button" data-act="item-code-gen" style="white-space:nowrap;flex:0 0 auto">Auto code</button>
           </div>
-          <div class="hint" style="margin-top:4px">You can type your own code. Or press Auto code to make one from the item name.</div>
+          <div class="hint" style="margin-top:4px">You can type your own code. Or press Auto code for a short code: same first part for the same category, then short letters from the name. Example: Sofacumbed + “3 fold Sofacumbed 6x6 REGL - NK” gives SCB-3FRNK.</div>
         </div>
         <div class="field"><label>Category</label>
           <input class="inp" name="category" data-input="item-cat" autocomplete="off" placeholder="Search or type a new one, e.g. Chair" value="${esc(it ? it.category : '')}">
@@ -14812,11 +14870,14 @@
     }
     if (action === 'item-code-gen') {
       var nameEl = document.querySelector('form[data-form="item"] input[name="name"]');
+      var catEl = document.querySelector('form[data-form="item"] input[name="category"]');
+      var idEl = document.querySelector('form[data-form="item"] input[name="id"]');
       var skuEl = document.getElementById('itemSkuField') || document.querySelector('form[data-form="item"] input[name="sku"]');
       if (!skuEl) return;
       var base = String((nameEl && nameEl.value) || '').trim();
       if (!base) { toast('Type the item name first'); if (nameEl) nameEl.focus(); return; }
-      skuEl.value = makeItemCode(base);
+      skuEl.value = makeItemCode(base, catEl ? catEl.value : '', idEl ? idEl.value : '');
+      if (!skuEl.value) { toast('Could not make a code from this name'); return; }
       return;
     }
     if (action === 'global-search') { return openGlobalSearch(); }
