@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v237';
+           var APP_VERSION = 'v238';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -11575,6 +11575,10 @@
           <div style="padding:4px 8px;border-right:1px solid #111827">Sub Total: <b>${bmon(d.t.subtotal)}</b></div>
           ${d.lineDisc > 0 ? `<div style="padding:4px 8px;border-right:1px solid #111827">Item discounts: <b>− ${bmon(d.lineDisc)}</b></div>` : ''}
           ${d.billDisc > 0 ? `<div style="padding:4px 8px;border-right:1px solid #111827">Bill discount: <b>− ${bmon(d.billDisc)}</b></div>` : ''}
+          ${(s.printTaxDetails !== false && Number(inv.taxRate) && Math.abs(Number(d.t.tax) || 0) > 0.009) ? `<div style="padding:4px 8px;border-right:1px solid #111827">Tax ${num(inv.taxRate)}%: <b>${bmon(d.t.tax)}</b></div>` : ''}
+          ${(d.charges || []).filter(function (ch) { return Math.abs(Number(ch.amount) || 0) > 0.009; }).map(function (ch) {
+            return `<div style="padding:4px 8px;border-right:1px solid #111827">${esc(ch.name)}: <b>${bmon(ch.amount)}</b></div>`;
+          }).join('')}
           ${d.t.roundOff ? `<div style="padding:4px 8px;border-right:1px solid #111827">Round off: <b>${d.t.roundOff > 0 ? '+ ' : '− '}${bmon(Math.abs(d.t.roundOff))}</b></div>` : ''}
           <div style="padding:4px 8px">Total: <b>${bmon(d.t.total)}</b> (${esc(amountInWords(d.t.total, s.amountWordsFormat || 'indian'))})</div>
         </div>

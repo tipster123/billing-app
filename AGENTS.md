@@ -60,6 +60,10 @@ Current Balance rows, prints only extra fields with a value (on A5, A4 and the
 receipt, plus `.inv-tag` / `.a5-fields` styling in `styles.css` so print matches
 the screen), and writes EMI as `₹ 2,315.00/-` instead of `/month`.
 
+v238: the A5 invoice now prints a line for every extra charge (for example
+**Processing Fee**) and for tax in its totals strip. The amount was already
+inside the total, but the charge itself had no line, so the paper looked wrong.
+
 ## 1. What this software is
 
 An offline-first **billing + inventory PWA** for a small retail shop, written as static
