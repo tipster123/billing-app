@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v245';
+           var APP_VERSION = 'v246';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -9609,6 +9609,7 @@
         return '<div class="sub inc-hist">' + esc(h.date ? fmtDate(h.date) : '') + (h.by ? ' · ' + esc(h.by) : '') + ' — ' + esc(h.text) + '</div>';
       }).join('');
       var btns = '';
+      if (S.isOwner()) btns += '<button class="btn sm" type="button" data-act="inc-set-target" data-id="' + esc(r.branchId) + '">Set target</button>';
       if (r.status === 'achieved' && r.incentive > 0) btns += '<button class="btn primary sm" type="button" data-act="inc-claim" data-id="' + esc(r.branchId) + '">Claim reward</button>';
       if (r.status === 'claimed') {
         if (S.isOwner()) btns += '<button class="btn primary sm" type="button" data-act="inc-release" data-id="' + esc(rec.id || '') + '">Release incentive</button>';
@@ -9640,18 +9641,20 @@
         '<div class="amt">' + money(r.incentive || 0) + '</div></div>';
     }).join('');
     var summary = '<span><b>' + esc(incMonthName(st.month)) + '</b> · ' + rows.length + ' branch' + (rows.length === 1 ? '' : 'es') + ' · ' + achievedCount + ' achieved · ' + money(totalInc) + (pendingCount ? ' · ' + pendingCount + ' waiting' : '') + '</span>';
+    var setTargetBtn = S.isOwner() ? '<button class="btn sm primary" type="button" data-act="inc-set-target">Set target</button>' : '';
     return banner + '<div class="page-head inc-head"><div><h2>Target incentives</h2></div>' +
       '<div class="inc-bar-filters">' +
-      '<select class="inp inc-sel inc-year-sel" data-change="inc-year" aria-label="Year" title="Year">' + yearOpts + '</select>' +
-      '<select class="inp inc-sel inc-month-sel" data-change="inc-month" aria-label="Month" title="Month">' + monthOpts + '</select>' +
-      '<select class="inp inc-sel" data-change="inc-branch" aria-label="Branch" title="Branch">' + branchOpts + '</select>' +
-      '<select class="inp inc-sel" data-change="inc-status" aria-label="Status" title="Status">' + statusOpts + '</select>' +
+      '<label class="inc-lab">Year <select class="inp inc-sel inc-year-sel" data-change="inc-year" aria-label="Year">' + yearOpts + '</select></label>' +
+      '<label class="inc-lab">Month <select class="inp inc-sel inc-month-sel" data-change="inc-month" aria-label="Month">' + monthOpts + '</select></label>' +
+      '<label class="inc-lab">Branch <select class="inp inc-sel inc-branch-sel" data-change="inc-branch" aria-label="Branch">' + branchOpts + '</select></label>' +
+      '<label class="inc-lab">Status <select class="inp inc-sel inc-status-sel" data-change="inc-status" aria-label="Status">' + statusOpts + '</select></label>' +
+      setTargetBtn +
       '<button class="btn sm" type="button" data-act="inc-export-month" data-id="' + esc(st.month) + '" title="Export this month as CSV">Export month</button>' +
       '<button class="btn sm" type="button" data-act="inc-export-all" title="Export all history as CSV">Export all</button>' +
       '</div></div>' +
       '<div class="sub inc-summary">' + summary + '</div>' +
       notices +
-      (rows.length ? list : '<div class="card"><div class="empty"><b>No target for this month</b><div class="sub">The owner sets the month target and reward in Settings → Branches → Edit.</div></div></div>') +
+      (rows.length ? list : '<div class="card"><div class="empty"><b>No target for this month</b><div class="sub">The owner can press Set target here, or set it in Settings → Branches → Edit.</div></div></div>') +
       '<div class="card"><h3>All history</h3><div class="sub" style="margin-bottom:8px">Every month on record for the branches you can see.</div>' +
       (historyRows ? '<div class="row-list">' + historyRows + '</div>' : '<div class="empty compact"><b>No history yet</b>Claims, releases and settlements will appear here.</div>') +
       '</div>';
@@ -11049,7 +11052,7 @@
     expense: 'Save this expense?', branch: 'Save this branch?', settings: 'Save these settings?',
     invoicesettings: 'Save these invoice settings?', cloud: 'Save this cloud setup?',
     sreturn: 'Save this return?', directsale: 'Save this direct sale?', invpayment: 'Save this payment?',
-    linedetails: 'Save these line details?', 'profile-password': 'Change your password?'
+    linedetails: 'Save these line details?', 'profile-password': 'Change your password?', 'inc-target': 'Save this target?'
   };
   var askResolve = null;
   function askConfirm(opts) {
@@ -11422,6 +11425,30 @@
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
         <button class="btn primary" type="submit">Save branch</button>
+      </div></form>`);
+  }
+
+  function incTargetModal(branchId) {
+    if (!S.isOwner()) return toast('Only the owner can set a target');
+    var b = branchId ? S.branchById(branchId) : null;
+    var tg = b ? branchTarget(b.id) : { sales: 0, profit: 0, incentive: 0 };
+    var opts = db.branches.map(function (x) {
+      var t = branchTarget(x.id);
+      var txt = x.name + (t.sales ? ' - target ' + money(t.sales) + ', reward ' + money(t.incentive || 0) : ' - no target yet');
+      return '<option value="' + esc(x.id) + '"' + (b && b.id === x.id ? ' selected' : '') + '>' + esc(txt) + '</option>';
+    }).join('');
+    openModal('Set branch target', `<form data-form="inc-target">
+      <div class="field"><label>Branch</label><select class="inp" name="branchId" required>${opts}</select></div>
+      <div class="hint" style="margin-bottom:8px">Set the month target and the reward for this branch. The target is the sales needed in one month.</div>
+      <div class="grid2">
+        <div class="field"><label>Month target (sales)</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetSales" value="${b && tg.sales ? tg.sales : ''}" placeholder="500000" autocomplete="off"></div>
+        <div class="field"><label>Incentive (reward)</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetIncentive" value="${b && tg.incentive ? tg.incentive : ''}" placeholder="10000" autocomplete="off"></div>
+      </div>
+      <div class="field"><label>Profit target (optional, owner only)</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetProfit" value="${b && tg.profit ? tg.profit : ''}" placeholder="0" autocomplete="off"></div>
+      <div class="hint" style="margin-bottom:8px">Example: month target 500000, incentive 10000. When sales reach the target, staff see Claim reward on this page.</div>
+      <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
+        <button class="btn" type="button" data-act="close-modal">Cancel</button>
+        <button class="btn primary" type="submit">Save target</button>
       </div></form>`);
   }
 
@@ -14485,6 +14512,7 @@
       return toast('Branch deleted' + (moved ? ' · ' + moved + (moved === 1 ? ' login moved' : ' logins moved') + ' to ' + keep.name : ''));
     }
 
+    if (action === 'inc-set-target') return incTargetModal(id || null);
     if (action === 'inc-claim') return incActionClaim(id);
     if (action === 'inc-release') return incActionRelease(id);
     if (action === 'inc-settle') return incActionSettle(id);
@@ -15172,6 +15200,22 @@
       }).catch(function (err) {
         toast(String((err && err.message) || 'Could not save the password'));
       });
+    }
+
+    if (kind === 'inc-target') {
+      if (!S.isOwner()) return toast('Only the owner can set a target');
+      var tb = S.branchById(String(data.branchId || ''));
+      if (!tb) return toast('Choose a branch');
+      var ts2 = Math.max(0, r2(Number(data.targetSales) || 0));
+      var tp2 = Math.max(0, r2(Number(data.targetProfit) || 0));
+      var ti2 = Math.max(0, r2(Number(data.targetIncentive) || 0));
+      var bt2 = branchTargets();
+      if (ts2 || tp2 || ti2) bt2[tb.id] = { sales: ts2, profit: tp2, incentive: ti2 }; else delete bt2[tb.id];
+      /* show this branch on the Incentives page right away */
+      var stT = incState(); stT.branch = tb.id;
+      logActivity('Set ' + tb.name + ' month target ' + money(ts2) + ', incentive ' + money(ti2), 'incentive');
+      save(); closeModal(); render();
+      return toast(tb.name + ' target saved');
     }
 
     if (kind === 'branch') {

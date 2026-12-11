@@ -2602,11 +2602,14 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 .inc-amts{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
 .inc-hist{margin-top:3px}
 .inc-card{margin-top:12px}
-
-.inc-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
-.inc-bar-filters{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:auto}
-.inc-sel{width:auto!important;min-width:0;padding:6px 8px;font-size:13px;height:34px}
-.inc-year-sel{max-width:84px}
-.inc-month-sel{max-width:132px}
-.inc-summary{margin:-4px 0 10px}
-@media(max-width:640px){.inc-bar-filters{margin-left:0}.inc-month-sel{max-width:118px}}
+.inc-head{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px}
+.inc-bar-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-left:auto}
+.inc-lab{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted,#667);font-weight:600}
+.inc-sel{width:auto!important;min-width:0;padding:7px 10px;font-size:13px;height:36px}
+.inc-year-sel{min-width:96px}
+.inc-month-sel{min-width:150px}
+.inc-branch-sel{min-width:150px;max-width:240px}
+.inc-status-sel{min-width:170px}
+.inc-summary{margin:0 0 10px}
+@media(max-width:900px){.inc-bar-filters{margin-left:0}}
+@media(max-width:640px){.inc-month-sel,.inc-branch-sel,.inc-status-sel{min-width:140px}}
