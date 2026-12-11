@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v277';
+           var APP_VERSION = 'v278';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -8877,11 +8877,15 @@
       var stCls = out ? 'out' : low ? 'low' : 'ok';
       var stTxt = (Number(here) || 0) < 0 ? 'Minus stock' : out ? 'Out of stock' : low ? 'Low stock' : 'In stock';
       var initial = String(it.name || '?').trim().charAt(0).toUpperCase() || '?';
+      var firstImg = itemImageOf(it);
+      var tileHTML = firstImg
+        ? `<span class="itm-tile itm-thumb" aria-hidden="true"><img class="itm-thumb-img" src="${esc(firstImg)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('itm-thumb-failed');this.remove()"></span>`
+        : `<span class="itm-tile" aria-hidden="true">${esc(initial)}</span>`;
       return `<div class="cust-row itm-row${it.discontinued ? ' is-discontinued' : ''}" data-act="item-open" data-id="${it.id}" tabindex="0" role="button">
-        <span class="itm-tile" aria-hidden="true">${esc(initial)}</span>
+        ${tileHTML}
         <span class="cust-main">
-          <span class="cust-name">${esc(it.name)}${it.discontinued ? ' <span class="itm-disc-tag">Discontinued</span>' : ''}</span>
-          <span class="cust-sub">${esc(sub)} · ${money(it.price)}</span>
+          <span class="cust-name itm-name-full">${esc(it.name)}${it.discontinued ? ' <span class="itm-disc-tag">Discontinued</span>' : ''}</span>
+          <span class="cust-sub itm-sub-detail">${esc(sub)} · Qty: ${num(here)} · Sale price: ${money(it.price)}</span>
         </span>
         <span class="itm-meta">
           <span class="itm-stock${out ? ' out' : low ? ' low' : ''}">${num(here)}</span>
@@ -11567,8 +11571,70 @@
     return code + '-' + n;
   }
 
+  var ITEM_IMAGE_MAX = 6;
+  function itemImagesOf(it) {
+    var arr = (it && Array.isArray(it.images)) ? it.images : [];
+    var want = (it && typeof it.image === 'string' && it.image.trim()) ? it.image.trim() : '';
+    if (!arr.length && want) arr = [want];
+    return arr.filter(function (u) { return typeof u === 'string' && u.trim(); }).map(function (u) { return u.trim(); }).slice(0, ITEM_IMAGE_MAX);
+  }
+  function itemImageOf(it) {
+    var list = itemImagesOf(it);
+    return list.length ? list[0] : '';
+  }
+  function itemImageCountLine(n) {
+    return n + ' of ' + ITEM_IMAGE_MAX + ' images added';
+  }
+  function itemImagesSectionHTML(it) {
+    var list = itemImagesOf(it);
+    var rows = list.map(function (u, idx) {
+      var upDis = idx === 0;
+      var dnDis = idx === list.length - 1;
+      var pos = (idx + 1) + ' of ' + ITEM_IMAGE_MAX;
+      return `<div class="itm-img-row">
+        <img class="itm-img-preview" src="${esc(u)}" alt="" loading="lazy" onerror="this.classList.add('itm-img-bad');this.removeAttribute('src')">
+        <span class="itm-img-url" title="${esc(u)}">${esc(u)}</span>
+        <span class="itm-img-pos">${pos}</span>
+        <span class="itm-img-btns">
+          <button type="button" class="btn sm" data-act="item-img-up" data-id="${idx}"${upDis ? ' disabled' : ''} aria-label="Move image up">Up</button>
+          <button type="button" class="btn sm" data-act="item-img-down" data-id="${idx}"${dnDis ? ' disabled' : ''} aria-label="Move image down">Down</button>
+          <button type="button" class="btn danger sm" data-act="item-img-remove" data-id="${idx}" aria-label="Remove image">Remove</button>
+        </span>
+      </div>`;
+    }).join('');
+    var addBtn = list.length >= ITEM_IMAGE_MAX
+      ? `<div class="hint" style="margin-top:6px">Maximum ${ITEM_IMAGE_MAX} images reached.</div>`
+      : `<div class="itm-img-add">
+        <input class="inp" id="itemImgUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste image URL, e.g. https://example.com/photo.jpg" style="flex:1;min-width:0">
+        <button class="btn" type="button" data-act="item-img-add" style="white-space:nowrap;flex:0 0 auto">Add image</button>
+      </div>`;
+    var mainNote = list.length ? `${itemImageCountLine(list.length)} · First image shows in the item list. Use Up / Down to change the order.` : `No images yet. Paste an image link (URL). You can add up to ${ITEM_IMAGE_MAX}. The first image shows in the item list.`;
+    return `<div class="section-title" style="margin-top:14px">Images</div>
+      <div class="hint" style="margin-bottom:8px" id="itemImgHint">${esc(mainNote)}</div>
+      <div id="itemImgRows">${rows || '<div class="hint" style="margin-bottom:8px">No images yet.</div>'}</div>
+      ${addBtn}
+      <div class="hint" style="margin-top:4px">The first image in this order is the one shown in the item list.</div>`;
+  }
+  function itemImagesRefresh(it) {
+    var host = document.getElementById('itemImgRows');
+    var hint = document.getElementById('itemImgHint');
+    var sec = document.getElementById('itemImgSection');
+    if (!host) return;
+    var list = itemImagesOf(it);
+    var tmp = document.createElement('div');
+    tmp.innerHTML = itemImagesSectionHTML(it);
+    var newRows = tmp.querySelector('#itemImgRows');
+    if (newRows) host.innerHTML = newRows.innerHTML;
+    var newHint = tmp.querySelector('#itemImgHint');
+    if (newHint && hint) hint.innerHTML = newHint.innerHTML;
+    if (sec) sec.innerHTML = tmp.innerHTML;
+    var addInput = document.getElementById('itemImgUrl');
+    if (addInput) addInput.value = '';
+  }
+
   function itemModal(id) {
     var it = id ? itemById(id) : null;
+    ui.itemImages = it ? itemImagesOf(it).slice() : [];
     var priceLock = !can('price.edit');
     var stockLock = !can('stock.edit');
     var costField = can('profit.view')
@@ -11605,6 +11671,7 @@
         return `<div class="field"><label>${esc(b.name)}</label>
           <input class="inp" type="text" inputmode="numeric" step="1" name="stock_${b.id}" value="${val}"${stockLock ? ' disabled' : ''}></div>`;
       }).join('')}</div>
+      <div id="itemImgSection">${itemImagesSectionHTML({ images: ui.itemImages })}</div>
       <label class="check" style="margin-top:14px"><input type="checkbox" name="discontinued"${it && it.discontinued ? ' checked' : ''}> Discontinue this item</label>
       <div class="hint" style="margin-top:4px">Discontinued items are hidden from the stock list and cannot be added to new bills or purchases. Past bills and records stay unchanged.</div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
@@ -14708,6 +14775,41 @@
       if (action === 'item-cat-add') toast('Category “' + catName + '” added');
       return;
     }
+    if (action === 'item-img-add') {
+      var urlEl = document.getElementById('itemImgUrl');
+      var url = urlEl ? String(urlEl.value || '').trim() : '';
+      if (!url) { toast('Paste an image URL first'); if (urlEl) urlEl.focus(); return; }
+      if (!/^https?:\/\//i.test(url) && url.indexOf('data:image/') !== 0) return toast('That does not look like an image link. Paste a link starting with http…');
+      ui.itemImages = ui.itemImages || [];
+      if (ui.itemImages.length >= ITEM_IMAGE_MAX) return toast('Maximum ' + ITEM_IMAGE_MAX + ' images reached. Remove one first.');
+      if (ui.itemImages.indexOf(url) >= 0) return toast('That image is already added.');
+      ui.itemImages.push(url);
+      itemImagesRefresh({ images: ui.itemImages });
+      toast('Image added — ' + (ui.itemImages.length) + ' of ' + ITEM_IMAGE_MAX);
+      var again = document.getElementById('itemImgUrl');
+      if (again) again.focus();
+      return;
+    }
+    if (action === 'item-img-up' || action === 'item-img-down' || action === 'item-img-remove') {
+      var idx = Number(id);
+      ui.itemImages = ui.itemImages || [];
+      if (isNaN(idx) || idx < 0 || idx >= ui.itemImages.length) return;
+      if (action === 'item-img-remove') {
+        ui.itemImages.splice(idx, 1);
+      } else if (action === 'item-img-up') {
+        if (idx === 0) return;
+        var tmpU = ui.itemImages[idx - 1];
+        ui.itemImages[idx - 1] = ui.itemImages[idx];
+        ui.itemImages[idx] = tmpU;
+      } else {
+        if (idx === ui.itemImages.length - 1) return;
+        var tmpD = ui.itemImages[idx + 1];
+        ui.itemImages[idx + 1] = ui.itemImages[idx];
+        ui.itemImages[idx] = tmpD;
+      }
+      itemImagesRefresh({ images: ui.itemImages });
+      return;
+    }
     if (action === 'item-code-gen') {
       var nameEl = document.querySelector('form[data-form="item"] input[name="name"]');
       var skuEl = document.getElementById('itemSkuField') || document.querySelector('form[data-form="item"] input[name="sku"]');
@@ -15536,6 +15638,9 @@
         var catSeen = db.cats.some(function (c) { return String(c).toLowerCase() === payload.category.toLowerCase(); });
         if (!catSeen) db.cats.push(payload.category);
       }
+      payload.images = (Array.isArray(ui.itemImages) ? ui.itemImages : (existing ? itemImagesOf(existing) : [])).filter(function (u) { return typeof u === 'string' && u.trim(); }).map(function (u) { return u.trim(); }).slice(0, ITEM_IMAGE_MAX);
+      payload.image = payload.images.length ? payload.images[0] : '';
+      if (!can('price.edit') && existing) { payload.price = r2(Number(existing.price) || 0); payload.cost = r2(Number(existing.cost) || 0); }
       if (can('price.edit')) { payload.price = r2(Number(data.price) || 0); payload.cost = r2(Number(data.cost) || 0); }
       if (can('stock.edit')) payload.reorder = Number(data.reorder) || 0;
       if (existing) {
@@ -15552,6 +15657,7 @@
           price: can('price.edit') ? r2(Number(data.price) || 0) : 0,
           cost: can('price.edit') ? r2(Number(data.cost) || 0) : 0,
           reorder: Number(data.reorder) || 0, stock: {},
+          images: payload.images, image: payload.image,
           discontinued: !!data.discontinued
         };
         db.branches.forEach(function (b) {
