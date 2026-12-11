@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v267';
+           var APP_VERSION = 'v268';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -16623,10 +16623,9 @@
              The links bar is below the screen the user sees. */
           ov.style.bottom = 'auto';
           ov.style.top = '0px';
-          ov.style.height = 'auto';
-          ov.style.maxHeight = 'none';
-          panel.style.height = '';
-          panel.style.maxHeight = '';
+          ov.style.height = h + 'px';
+          ov.style.maxHeight = h + 'px';
+          ov.style.setProperty('--svh', h + 'px');
         } else if (window.visualViewport) {
           var offset = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
           ov.style.bottom = offset + 'px';

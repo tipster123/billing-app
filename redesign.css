@@ -2824,3 +2824,111 @@ html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-add:not(:disabl
   .sheet-panel-full{width:min(680px,100%)!important;height:min(82dvh,calc(var(--vvh,100dvh) * 0.82))!important;max-height:calc(var(--vvh,100dvh) * 0.82)!important;min-height:0!important;border-radius:18px 18px 0 0!important}
 }
 .sheet-panel-full .sheet-foot{position:relative;z-index:2}
+
+/* Bottom sheet: one elegant, minimalist, clean style (v268).
+   One card, soft top corners, a small handle, calm text, thin lines.
+   No strong colours, no heavy shadows, no thick borders.
+   The same style on phone and wide screen. */
+.sheet-overlay:has(.sheet-panel){background:rgba(15,23,42,.28)!important}
+.sheet-panel{
+  background:var(--card,#fff)!important;
+  border:1px solid var(--line,#e6e9ef)!important;
+  border-bottom:0!important;
+  border-radius:22px 22px 0 0!important;
+  box-shadow:0 -8px 28px rgba(15,23,42,.12)!important;
+  overflow:hidden!important;
+}
+/* small handle at the top centre */
+.sheet-panel::before{
+  content:"";display:block;width:36px;height:4px;border-radius:99px;
+  background:var(--line,#d7dde6);margin:10px auto 2px;flex:0 0 auto;
+}
+.sheet-head{
+  padding:10px 18px 4px!important;border:0!important;background:transparent!important;
+}
+.sheet-head h2{font-size:16px!important;font-weight:600!important;letter-spacing:-.01em!important;color:var(--text)!important}
+.sheet-head .sub{font-size:12px!important;color:var(--muted)!important;margin-top:2px!important}
+.sheet-head .icon-btn{
+  width:32px!important;height:32px!important;min-width:32px!important;border-radius:99px!important;
+  border:1px solid var(--line,#e6e9ef)!important;background:transparent!important;color:var(--muted)!important;
+}
+.sheet-search{margin:10px 18px 4px!important}
+.sheet-search.searchbox,.sheet-search.inp{
+  min-height:44px!important;border-radius:99px!important;border:1px solid var(--line,#e6e9ef)!important;
+  background:var(--bg,#f6f7f9)!important;box-shadow:none!important;
+}
+.sheet-search .inp{
+  min-height:44px!important;height:44px!important;border:0!important;background:transparent!important;
+  font-size:14px!important;color:var(--text)!important;
+}
+.sheet-search .inp::placeholder{color:var(--muted)!important}
+.sheet-list{padding:8px 14px 10px!important}
+.sheet-item{
+  border:0!important;border-bottom:1px solid var(--line,#eef0f3)!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;margin:0!important;
+  padding:11px 4px!important;gap:10px!important;
+}
+.sheet-item:last-child{border-bottom:0!important}
+.sheet-item.sel{background:transparent!important}
+.sheet-item-name{font-size:14px!important;font-weight:600!important;color:var(--text)!important}
+.sheet-item-meta{font-size:12px!important;color:var(--muted)!important}
+.sheet-check{
+  width:22px!important;height:22px!important;min-width:22px!important;border-radius:99px!important;
+  border:1.5px solid var(--line,#d7dde6)!important;background:transparent!important;box-shadow:none!important;
+}
+.sheet-item.sel .sheet-check{background:var(--primary)!important;border-color:var(--primary)!important}
+.sheet-qty{
+  border:1px solid var(--line,#e6e9ef)!important;border-radius:99px!important;
+  background:var(--bg,#f6f7f9)!important;padding:3px!important;gap:2px!important;
+}
+.sheet-qty .btn.icon{
+  width:30px!important;height:30px!important;min-width:30px!important;border-radius:99px!important;
+  border:0!important;background:transparent!important;color:var(--text)!important;font-size:17px!important;
+}
+.sheet-qty-inp{
+  width:44px!important;min-width:44px!important;height:30px!important;line-height:30px!important;
+  font-size:14px!important;font-weight:600!important;color:var(--text)!important;
+  border:0!important;background:transparent!important;
+}
+.sheet-qty-val{font-size:14px!important;font-weight:600!important;min-width:30px!important}
+.sheet-foot{
+  padding:12px 18px calc(14px + env(safe-area-inset-bottom))!important;
+  border-top:1px solid var(--line,#eef0f3)!important;background:var(--card,#fff)!important;
+  gap:10px!important;
+}
+.sheet-foot .btn{
+  height:44px!important;min-height:44px!important;border-radius:99px!important;
+  font-size:13.5px!important;font-weight:600!important;box-shadow:none!important;
+}
+.sheet-foot .sheet-btn-light{
+  background:transparent!important;border:1px solid var(--line,#dfe4ec)!important;color:var(--text)!important;
+}
+html[data-theme="dark"] .sheet-panel{background:var(--card,#161c26)!important;border-color:rgba(148,163,184,.18)!important}
+html[data-theme="dark"] .sheet-panel::before{background:rgba(148,163,184,.35)!important}
+html[data-theme="dark"] .sheet-item{border-bottom-color:rgba(148,163,184,.14)!important}
+html[data-theme="dark"] .sheet-search.searchbox,html[data-theme="dark"] .sheet-qty{background:rgba(148,163,184,.10)!important;border-color:rgba(148,163,184,.18)!important}
+html[data-theme="dark"] .sheet-foot{border-top-color:rgba(148,163,184,.14)!important;background:var(--card,#161c26)!important}
+html[data-theme="dark"] .sheet-foot .sheet-btn-light{border-color:rgba(148,163,184,.28)!important;color:#e5eaf2!important;background:transparent!important}
+/* Same sheet on wide screens: centred, calm, with soft corners all round */
+@media (min-width:700px){
+  .sheet-panel{
+    border-radius:22px!important;border-bottom:1px solid var(--line,#e6e9ef)!important;
+    margin-bottom:18px!important;
+  }
+}
+
+/* Bottom sheet fix (v268c): the sheet sits at the bottom of the part of
+   the screen the user sees. The overlay is the same size as that part,
+   so the buttons stay on the screen. Same style on phone and wide screen. */
+.sheet-overlay:has(.sheet-panel){
+  position:fixed!important;inset:0!important;width:auto!important;
+  height:var(--vvh,100dvh)!important;max-height:var(--vvh,100dvh)!important;
+  align-items:flex-end!important;display:flex!important;
+}
+.sheet-panel-full{
+  height:auto!important;max-height:100%!important;min-height:0!important;
+}
+@media (min-width:700px){
+  .sheet-panel{margin-bottom:18px!important}
+}
+.sheet-overlay:has(.sheet-panel-full){height:var(--svh,auto)!important;max-height:var(--svh,none)!important}
