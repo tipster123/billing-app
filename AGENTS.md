@@ -89,6 +89,11 @@ lines, difference, table). Choices live in `ui.tgtCmp` (`mode`, `years[]`,
 `months[]`, `mp`, `p1`, `p2`). Actions: `tgt-cmp-year`, `tgt-cmp-month`,
 `tgt-cmp-all`, `tgt-cmp-now`.
 
+v242: the compare table under the line is **Month | Target | Achieved** in both
+modes. `tgtCmpTable(sections)` takes one block for each picked year (One person)
+or each person (Two people), with a small block title, the monthly target in each
+row and the sale beside it; a sale that reaches the target is green (`.hit`).
+
 ## 1. What this software is
 
 An offline-first **billing + inventory PWA** for a small retail shop, written as static

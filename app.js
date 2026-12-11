@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v241';
+           var APP_VERSION = 'v242';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2888,16 +2888,20 @@
       return '<i style="background:' + (s.color || CMP_COLORS[i % CMP_COLORS.length]) + '"></i>' + esc(s.name);
     }).join('') + '</div>';
   }
-  /* table under the line: one row for each picked month */
-  function tgtCmpTable(cols, rows) {
-    var tpl = 'grid-template-columns:minmax(0,1.2fr) repeat(' + cols.length + ',minmax(0,1fr))';
-    var head = '<div class="cmp-tr cmp-head" style="' + tpl + '"><span>Month</span>' + cols.map(function (c) {
-      return '<span>' + esc(c) + '</span>';
-    }).join('') + '</div>';
-    var body = rows.map(function (r) {
-      return '<div class="cmp-tr" style="' + tpl + '"><span>' + esc(r.label) + '</span>' + r.cells.map(function (c) {
-        return '<b>' + c + '</b>';
-      }).join('') + '</div>';
+  /* table under the line: Month | Target | Achieved. One block for each
+     picked year (or each person), so the target is always beside the sale. */
+  function tgtCmpTable(sections) {
+    var tpl = 'grid-template-columns:minmax(0,1.2fr) repeat(2,minmax(0,1fr))';
+    var head = '<div class="cmp-tr cmp-head" style="' + tpl + '"><span>Month</span>' +
+      '<span>Target</span><span>Achieved</span></div>';
+    var body = sections.map(function (sec) {
+      var title = sec.title ? '<div class="cmp-tr cmp-sec">' + esc(sec.title) + '</div>' : '';
+      return title + sec.rows.map(function (r) {
+        var hit = r.target > 0 && r.val !== null && r.val >= r.target - 0.009;
+        return '<div class="cmp-tr" style="' + tpl + '"><span>' + esc(r.label) + '</span>' +
+          '<b>' + (r.target > 0 ? money(r.target) : '\u2014') + '</b>' +
+          '<b' + (hit ? ' class="hit"' : '') + '>' + (r.val === null ? '\u2014' : money(r.val)) + '</b></div>';
+      }).join('');
     }).join('');
     return '<div class="cmp-table cmp-table-multi">' + head + body + '</div>';
   }
@@ -2913,10 +2917,12 @@
         vals: st.months.map(function (m) { return cmpValue(sid, y, m); })
       };
     });
-    var rows = st.months.map(function (m, i) {
+    var sections = st.years.map(function (y, si) {
       return {
-        label: TGT_MONTHS[m - 1],
-        cells: series.map(function (s) { return s.vals[i] === null ? '\u2014' : money(s.vals[i]); })
+        title: String(y),
+        rows: st.months.map(function (m, i) {
+          return { label: TGT_MONTHS[m - 1], target: target, val: series[si].vals[i] };
+        })
       };
     });
     var newest = series[0] ? series[0].vals : [];
@@ -2938,7 +2944,7 @@
         '<div class="cmp-sum-card"><span>On target</span><b>' + (target > 0 ? hits + ' of ' + counted : 'No target') + '</b></div>' +
         '<div class="cmp-sum-card"><span>Monthly target</span><b>' + (target > 0 ? money(target) : '\u2014') + '</b></div>' +
       '</div>' +
-      tgtCmpTable(series.map(function (s) { return s.name; }), rows) +
+      tgtCmpTable(sections) +
       '<div class="cmp-note">' + esc(person ? person.name : 'No person') + ' \u00b7 ' +
         (target > 0 ? 'target ' + esc(money(target)) + ' each month' : 'no target set') + '</div>';
   }
@@ -2959,13 +2965,12 @@
                  : labels.map(function () { return null; }) }
     ];
     var t1 = cmpStaffTarget(p1), t2 = p2 ? cmpStaffTarget(p2) : 0;
-    var rows = st.months.map(function (m, i) {
-      var a = series[0].vals[i], b = series[1].vals[i];
-      var d = (a === null || b === null) ? null : r2(a - b);
+    var sections = series.map(function (s, si) {
       return {
-        label: TGT_MONTHS[m - 1],
-        cells: [a === null ? '\u2014' : money(a), b === null ? '\u2014' : money(b),
-          d === null ? '\u2014' : (d > 0 ? '+' : d < 0 ? '\u2212' : '') + money(Math.abs(d))]
+        title: s.name,
+        rows: st.months.map(function (m, i) {
+          return { label: TGT_MONTHS[m - 1], target: si === 0 ? t1 : t2, val: s.vals[i] };
+        })
       };
     });
     var s1 = 0, s2 = 0;
@@ -2988,7 +2993,7 @@
         '<div class="cmp-sum-card"><span>Difference</span><b class="' + (s1 - s2 > 0 ? 'up' : s1 - s2 < 0 ? 'down' : '') + '">' +
           (s1 - s2 > 0 ? '+' : s1 - s2 < 0 ? '\u2212' : '') + money(Math.abs(r2(s1 - s2))) + '</b></div>' +
       '</div>' +
-      tgtCmpTable([nameOf(p1), nameOf(p2), 'Diff'], rows) +
+      tgtCmpTable(sections) +
       '<div class="cmp-note">' + esc(String(year)) + ' \u00b7 ' + (best > 0 ? 'best month ' + esc(money(best)) : 'no sales yet') + '</div>';
   }
   function tgtCmpHTML() {
