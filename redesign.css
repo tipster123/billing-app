@@ -2639,3 +2639,10 @@ html[data-theme="dark"] .inc-h-row:hover,html[data-theme="dark"] .inc-h-row.on{b
 .inc-h-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;font:inherit;color:var(--text);margin-top:12px}
 .inc-h-link:hover{border-color:var(--primary)}
 .inc-h-link .grow{flex:1}.inc-h-link b{display:block}
+
+/* Incentive history branch tabs (v251) */
+.inc-h-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.inc-h-tab{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.inc-h-tab:hover{border-color:var(--primary)}
+.inc-h-tab.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.inc-h-tab-n{font-size:11px;opacity:.8;font-weight:600}
