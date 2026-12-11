@@ -2436,3 +2436,59 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 .tgt-row{display:flex;flex-direction:column;gap:2px;padding:9px 11px;border:1px solid var(--line,#e3e8f0);border-radius:12px;background:var(--card,#fff)}
 .tgt-row>span:first-child{font-size:12.5px;font-weight:600;color:var(--text,#0f172a)}
 .tgt-row b{font-size:13px;font-variant-numeric:tabular-nums}
+
+/* ---- v238: one export/import icon, left-side ask button, compare popup ---- */
+.cust-more{position:relative;display:inline-flex}
+.cust-chip.cust-icon{display:inline-grid;place-items:center;min-width:29px;width:29px;padding:0}
+.cust-icon svg{width:15px;height:15px}
+.cust-moremenu{right:0;top:calc(100% + 6px)}
+.cust-menufile{display:flex;align-items:center;gap:8px;justify-content:space-between;
+  width:100%;padding:7px 10px;border-radius:7px;font:inherit;font-size:13px;color:var(--text);cursor:pointer}
+.cust-menufile:hover{background:var(--bg-elev)}
+.cust-menufile svg{width:15px;height:15px;opacity:.7}
+
+#askModal .ask-actions{gap:10px}
+#askModal .ask-actions .btn{flex:1 1 0}
+
+.cmp-periods{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:end;margin-bottom:10px}
+.cmp-period{background:var(--surface-2,#f8fafc);border:1px solid var(--line,#e3e8f0);border-radius:12px;padding:8px 10px;min-width:0}
+.cmp-period-cap{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.cmp-date{width:100%;margin-top:4px;min-width:0}
+.cmp-period-month{margin-top:4px;font-size:12px;font-weight:600;color:var(--text)}
+.cmp-swap{align-self:center;width:34px;height:34px;border-radius:999px;border:1px solid var(--line,#e3e8f0);
+  background:var(--card,#fff);color:var(--text,#0f172a);font-size:15px;line-height:1;cursor:pointer}
+.cmp-graph{background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:14px;padding:10px 10px 4px;margin-bottom:12px}
+.cmp-graph-cap{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:4px}
+.cmp-graph svg{display:block;width:100%;height:132px}
+.cmp-bar{fill:var(--line,#e3e8f0)}
+.cmp-bar.a{fill:var(--primary,#2563eb)}
+.cmp-bar.b{fill:#f59e0b}
+.cmp-base{stroke:var(--line,#e3e8f0);stroke-width:1}
+.cmp-lbl{font-size:9px;fill:var(--muted,#64748b)}
+.cmp-lbl.a{fill:var(--primary,#2563eb);font-weight:700}
+.cmp-lbl.b{fill:#b45309;font-weight:700}
+.cmp-diff-card{display:flex;flex-direction:column;gap:2px}
+.cmp-diff-cap{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.cmp-diff-val{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.cmp-diff-val.up{color:var(--ok,#16a34a)}
+.cmp-diff-val.down{color:#dc2626}
+.cmp-diff-sub{font-size:12px;color:var(--muted)}
+.cmp-table{border:1px solid var(--line,#e3e8f0);border-radius:14px;overflow:hidden;margin-bottom:12px;background:var(--card,#fff)}
+.cmp-tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;
+  padding:8px 12px;font-size:12.5px;border-top:1px solid var(--line,#e3e8f0)}
+.cmp-tr:first-child{border-top:0}
+.cmp-head{background:var(--surface-2,#f8fafc);font-size:11px;font-weight:700;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.04em}
+.cmp-tr b{font-variant-numeric:tabular-nums;text-align:right;min-width:72px}
+.cmp-head span:not(:first-child){text-align:right}
+.tgt-cmp-branches .cmp-bhead,.tgt-cmp-branches .cmp-brow{display:grid;grid-template-columns:minmax(0,1fr) 1fr 1fr;gap:8px;align-items:center;padding:7px 11px;font-size:12px}
+.cmp-bhead{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
+.cmp-brow{background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:10px;margin-top:6px}
+.cmp-brow>span:not(.cmp-bname){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.cmp-brow i{display:block;font-style:normal;font-size:10.5px;color:var(--muted);font-weight:400}
+.cmp-bname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:420px){
+  .cmp-periods{gap:6px}
+  .cmp-tr{padding:7px 10px}
+  .cmp-tr b{min-width:64px;font-size:12px}
+}

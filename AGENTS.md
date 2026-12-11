@@ -64,6 +64,15 @@ v238: the A5 invoice now prints a line for every extra charge (for example
 **Processing Fee**) and for tax in its totals strip. The amount was already
 inside the total, but the charge itself had no line, so the paper looked wrong.
 
+v239: the Parties page has **one export/import icon** instead of two chips
+(`party-menu` → a small menu with Export and Import, new `export`/`upload`
+icons, `.cust-more`); the ask popup puts the act button (**Delete / Remove /
+Unlink**) on the left and **Cancel** on the right; and the compare popup is now a
+side-by-side tool — **Period A** and **Period B** each picked on a date calendar
+(`tgt-cmp-a` / `tgt-cmp-b`, a swap button), a **sales-by-month graph**, a
+difference card and a two-column table of sales, target and reached, for the
+dashboard Targets card and My profile → Account (`cmp-*` styles).
+
 ## 1. What this software is
 
 An offline-first **billing + inventory PWA** for a small retail shop, written as static

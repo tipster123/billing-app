@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v238';
+           var APP_VERSION = 'v239';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2156,7 +2156,9 @@
     warn: '<path d="M12 3 2 20h20z"/><path d="M12 9v5M12 17h.01"/>',
     book: '<path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2z"/><path d="M8 8h7M8 12h7M8 16h4"/>',
     chat: '<path d="M21 12a8 8 0 0 1-8 8H7l-4 3 1.2-4.2A8 8 0 1 1 21 12z"/><path d="M9 11h.01M12.5 11h.01M16 11h.01"/>',
-    bin: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'
+    bin: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>',
+    export: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/>',
+    upload: '<path d="M12 17V5"/><path d="m7 10 5-5 5 5"/><path d="M4 20h16"/>'
   };
 
   var TABS = [
@@ -2766,70 +2768,105 @@
   /* Targets card: pick any month and year in a popup, so a person can compare
      their own target with another month and read each branch target there. */
   function tgtCmpState() {
-    if (!ui.tgtCmp || !ui.tgtCmp.y) {
-      var n = ymNow().split('-');
-      ui.tgtCmp = { y: Number(n[0]), m: Number(n[1]) };
-    }
-    return ui.tgtCmp;
+    var now = ymNow();
+    if (!ui.tgtCmp || typeof ui.tgtCmp !== 'object') ui.tgtCmp = {};
+    var st = ui.tgtCmp;
+    /* older builds kept one month in {y,m}; keep that choice once */
+    if (!st.a) st.a = st.y ? (st.y + '-' + (Number(st.m) < 10 ? '0' : '') + st.m) : now;
+    if (!st.b) st.b = ymShift(st.a, -1);
+    delete st.y; delete st.m;
+    return st;
   }
-  function tgtCmpYears(sel) {
-    var top = Number(ymNow().slice(0, 4)), out = [];
-    for (var y = top + 1; y >= top - 5; y--) out.push(y);
-    if (out.indexOf(sel) < 0) out.push(sel);
-    return out.sort(function (a, b) { return b - a; });
+  /* one month, picked on the phone calendar; the whole month is compared */
+  function tgtCmpPeriod(side, key, label) {
+    return '<div class="cmp-period">' +
+      '<div class="cmp-period-cap">' + label + '</div>' +
+      '<input class="inp cmp-date" type="date" value="' + ymRange(key).from + '" max="' + today() + '"' +
+        ' data-change="tgt-cmp-' + side + '" aria-label="Pick a date for ' + label + '">' +
+      '<div class="cmp-period-month">' + esc(ymLabel(key)) + '</div>' +
+    '</div>';
+  }
+  function tgtCmpGraph(aKey, bKey) {
+    var me = S.currentStaff();
+    if (!me) return '';
+    var end = aKey > bKey ? aKey : bKey;
+    var keys = [], i;
+    for (i = 5; i >= 0; i--) keys.push(ymShift(end, -i));
+    var vals = keys.map(function (k) { var r = ymRange(k); return staffSales(me.id, r.from, r.to); });
+    var hi = 1;
+    vals.forEach(function (v) { if (v > hi) hi = v; });
+    hi = hi * 1.15;
+    var W = 330, H = 132, padT = 10, padB = 20, innerH = H - padT - padB;
+    var slot = W / keys.length, bw = slot * 0.52;
+    var bars = '', labels = '';
+    keys.forEach(function (k, n) {
+      var h = (vals[n] / hi) * innerH;
+      var x = slot * n + (slot - bw) / 2;
+      var cls = k === aKey ? ' a' : (k === bKey ? ' b' : '');
+      bars += '<rect class="cmp-bar' + cls + '" x="' + x.toFixed(1) + '" y="' + (H - padB - h).toFixed(1) +
+        '" width="' + bw.toFixed(1) + '" height="' + Math.max(0.8, h).toFixed(1) + '" rx="3">' +
+        '<title>' + esc(ymLabel(k) + ' \u00b7 ' + money(vals[n])) + '</title></rect>';
+      labels += '<text class="cmp-lbl' + cls + '" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 6) +
+        '" text-anchor="middle">' + esc(TGT_MONTHS[Number(k.slice(5, 7)) - 1]) + '</text>';
+    });
+    return '<div class="cmp-graph"><div class="cmp-graph-cap">Sales by month</div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="My sales by month">' +
+      '<line class="cmp-base" x1="0" y1="' + (H - padB) + '" x2="' + W + '" y2="' + (H - padB) + '"/>' +
+      bars + labels + '</svg></div>';
   }
   function tgtCmpHTML() {
     var st = tgtCmpState();
     var me = S.currentStaff();
-    var key = st.y + '-' + (st.m < 10 ? '0' : '') + st.m;
-    var cur = ymRange(key);
-    var prev = ymRange(ymShift(key, -1), Number(cur.to.slice(8, 10)));
-    var tg = me ? Math.max(0, Number(me.target) || 0) : 0;
-    var got = me ? staffSales(me.id, cur.from, cur.to) : 0;
-    var was = me ? staffSales(me.id, prev.from, prev.to) : 0;
-    var pc = targetPct(got, tg);
-    var cmp;
-    if (was > 0.009) {
-      var ch = Math.round((got - was) / was * 100);
-      cmp = '<span class="tcmp ' + (ch > 0 ? 'up' : (ch < 0 ? 'down' : '')) + '">' +
-        (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs ' + esc(ymLabel(prev.key)) + '</span>';
-    } else if (got > 0.009) {
-      cmp = '<span class="tcmp up">\u2191 new \u2014 nothing in ' + esc(ymLabel(prev.key)) + '</span>';
+    if (!me) return '';
+    var a = ymRange(st.a), b = ymRange(st.b);
+    var tg = Math.max(0, Number(me.target) || 0);
+    var sa = staffSales(me.id, a.from, a.to);
+    var sb = staffSales(me.id, b.from, b.to);
+    var d = r2(sa - sb);
+    var pct = sb > 0.009 ? Math.round(d / sb * 100) : 0;
+    var diffHtml;
+    if (sb > 0.009) {
+      diffHtml = '<span class="cmp-diff-val ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' +
+        (d > 0 ? '\u2191 +' : d < 0 ? '\u2193 \u2212' : '') + money(Math.abs(d)) + '</span>' +
+        '<span class="cmp-diff-sub">' + (pct === 0 ? 'No change' : (pct > 0 ? '+' : '\u2212') + Math.abs(pct) + '%') +
+        ' vs ' + esc(ymLabel(b.key)) + '</span>';
     } else {
-      cmp = '<span class="tcmp">No sales in ' + esc(ymLabel(key)) + '</span>';
+      diffHtml = '<span class="cmp-diff-val ' + (sa > 0.009 ? 'up' : '') + '">' +
+        (sa > 0.009 ? '\u2191 +' : '') + money(sa) + '</span>' +
+        '<span class="cmp-diff-sub">Nothing sold in ' + esc(ymLabel(b.key)) + '</span>';
     }
-    var months = TGT_MONTHS.map(function (m, i) {
-      return '<option value="' + (i + 1) + '"' + (st.m === i + 1 ? ' selected' : '') + '>' + m + '</option>';
-    }).join('');
-    var years = tgtCmpYears(st.y).map(function (y) {
-      return '<option value="' + y + '"' + (st.y === y ? ' selected' : '') + '>' + y + '</option>';
-    }).join('');
-    var branchRows = S.visibleBranches().map(function (b) {
-      var t = branchTarget(b.id), s = branchMonthStats(b.id, key);
+    var pctA = tg > 0 ? targetPct(sa, tg) : 0;
+    var pctB = tg > 0 ? targetPct(sb, tg) : 0;
+    var branchRows = S.visibleBranches().map(function (br) {
+      var t = branchTarget(br.id);
       if (!t.sales && !t.profit) return '';
-      return '<div class="tgt-row"><span>' + esc(b.name) + '</span>' +
-        '<b>' + (t.sales ? money(s.sales) + ' / ' + money(t.sales) : money(s.sales)) + '</b>' +
-        '<span class="sub">' + (t.sales ? targetPct(s.sales, t.sales) + '% of target' : 'No target') +
-        (t.profit ? ' \u00b7 profit ' + money(s.profit) + ' / ' + money(t.profit) : '') + '</span></div>';
+      var x = branchMonthStats(br.id, a.key), y = branchMonthStats(br.id, b.key);
+      return '<div class="cmp-brow"><span class="cmp-bname">' + esc(br.name) + '</span>' +
+        '<span>' + money(x.sales) + (t.sales ? '<i>of ' + money(t.sales) + '</i>' : '') + '</span>' +
+        '<span>' + money(y.sales) + (t.sales ? '<i>of ' + money(t.sales) + '</i>' : '') + '</span></div>';
     }).filter(Boolean).join('');
-    return '<div class="tgt-cmp-filters">' +
-        '<label>Month<select class="inp" data-change="tgt-cmp-m">' + months + '</select></label>' +
-        '<label>Year<select class="inp" data-change="tgt-cmp-y">' + years + '</select></label>' +
+    return '<div class="cmp-periods">' +
+        tgtCmpPeriod('a', a.key, 'Period A') +
+        '<button type="button" class="cmp-swap" data-act="tgt-cmp-swap" aria-label="Swap period A and B" title="Swap A and B">\u21c4</button>' +
+        tgtCmpPeriod('b', b.key, 'Period B') +
       '</div>' +
-      '<div class="tgt-cmp-card">' +
-        '<div class="tgt-cmp-head"><span>My target \u00b7 ' + esc(ymLabel(key)) + '</span><b>' + pc + '%</b></div>' +
-        '<div class="bar"><span style="width:' + Math.min(100, pc) + '%"></span></div>' +
-        '<div class="tgt-cmp-nums"><span>' + money(got) + ' sold</span><span>' + (tg > 0 ? money(tg) + ' target' : 'No target set') + '</span></div>' +
-        '<div style="margin-top:6px">' + cmp + '</div>' +
+      tgtCmpGraph(a.key, b.key) +
+      '<div class="tgt-cmp-card cmp-diff-card"><div class="cmp-diff-cap">Difference</div>' + diffHtml + '</div>' +
+      '<div class="cmp-table">' +
+        '<div class="cmp-tr cmp-head"><span></span><span>' + esc(ymLabel(a.key)) + '</span><span>' + esc(ymLabel(b.key)) + '</span></div>' +
+        '<div class="cmp-tr"><span>My sales</span><b>' + money(sa) + '</b><b>' + money(sb) + '</b></div>' +
+        '<div class="cmp-tr"><span>Target</span><b>' + (tg > 0 ? money(tg) : '\u2014') + '</b><b>' + (tg > 0 ? money(tg) : '\u2014') + '</b></div>' +
+        '<div class="cmp-tr"><span>Reached</span><b>' + (tg > 0 ? pctA + '%' : '\u2014') + '</b><b>' + (tg > 0 ? pctB + '%' : '\u2014') + '</b></div>' +
       '</div>' +
-      (branchRows ? '<div class="tgt-cmp-branches"><div class="tgt-cmp-cap">Branch targets \u00b7 ' + esc(ymLabel(key)) + '</div>' + branchRows + '</div>' : '');
+      (branchRows ? '<div class="tgt-cmp-branches"><div class="cmp-bhead"><span>Branch</span><span>' +
+        esc(ymLabel(a.key)) + '</span><span>' + esc(ymLabel(b.key)) + '</span></div>' + branchRows + '</div>' : '');
   }
   function tgtCmpRepaint() {
     var box = $('#tgtCmpBody');
     if (box) box.innerHTML = tgtCmpHTML();
   }
   function tgtCompareModal() {
-    openModal('Compare target', '<div id="tgtCmpBody">' + tgtCmpHTML() + '</div>');
+    openModal('Compare targets', '<div id="tgtCmpBody">' + tgtCmpHTML() + '</div>');
   }
 
   /* An expense can be linked to one or more bills (one transport charge for two
@@ -8526,11 +8563,22 @@
     reader.onerror = function () { toast('Could not read that file'); };
     reader.readAsText(file);
   }
+  /* one small icon on the chip row; it opens a two-item menu so the bar stays
+     compact on a phone */
   function partyTransferHTML(kind) {
     if (!partyCanTransfer()) return '';
-    return `<button type="button" class="cust-chip" data-act="party-export" data-id="${kind}" title="Download a JSON file">Export</button>` +
-      `<label class="cust-chip" style="cursor:pointer" title="Load a JSON file">Import
-        <input type="file" accept=".json,application/json" data-change="party-import" data-id="${kind}" hidden></label>`;
+    var open = ui.partyMenu === kind;
+    return `<div class="cust-more">
+      <button type="button" class="cust-chip cust-icon${open ? ' on' : ''}" data-act="party-menu" data-id="${kind}"
+        aria-haspopup="true" aria-expanded="${open}" aria-label="Export or import ${kind}" title="Export or import">${ico('export')}</button>
+      ${open ? `<div class="cust-menu cust-moremenu" role="menu">
+        <button type="button" role="menuitem" data-act="party-export" data-id="${kind}">
+          <span>Export</span>${ico('export')}</button>
+        <label class="cust-menufile" role="menuitem">
+          <span>Import</span>${ico('upload')}
+          <input type="file" accept=".json,application/json" data-change="party-import" data-id="${kind}" hidden></label>
+      </div>` : ''}
+    </div>`;
   }
 
   /* Parties page: customers and suppliers live together under two tabs */
@@ -10416,7 +10464,9 @@
     var cfg = ASK_ACTS[action];
     if (!cfg || !el) return false;
     if (el.getAttribute('data-ask-ok') === '1') { el.removeAttribute('data-ask-ok'); return false; }
-    askConfirm({ title: cfg.t, text: cfg.x, ok: cfg.ok || 'Yes, do it', danger: cfg.d !== false }).then(function (ok) {
+    /* the button on the left names the act: Delete, Remove or Unlink */
+    var okLabel = cfg.ok || (/delete/i.test(cfg.t) ? 'Delete' : /unlink/i.test(cfg.t) ? 'Unlink' : /remove/i.test(cfg.t) ? 'Remove' : 'Yes, do it');
+    askConfirm({ title: cfg.t, text: cfg.x, ok: okLabel, danger: cfg.d !== false }).then(function (ok) {
       if (!ok || !el.isConnected) return;
       el.setAttribute('data-ask-ok', '1');
       el.click();
@@ -10903,8 +10953,8 @@
       ${info.effects.length ? `<div class="sub" style="margin-bottom:10px">${info.effects.map(function (t) { return '• ' + esc(t); }).join('<br>')}</div>` : ''}
       <div class="sub" style="margin-bottom:14px;color:#dc2626">It is removed from here and from the cloud copy. Bills, items, parties and expenses wait in the bin for 7 days, so this can still be undone.</div>
       <div class="row-actions" style="justify-content:flex-end">
-        <button class="btn" type="button" data-act="close-modal">Keep it</button>
         <button class="btn danger" type="button" data-act="del-yes">Delete</button>
+        <button class="btn" type="button" data-act="close-modal">Cancel</button>
       </div>`);
   }
 
@@ -12691,6 +12741,11 @@
     }
     /* Targets card: step one month back or forward, or jump back to now */
     if (action === 'tgt-compare') return tgtCompareModal();
+    if (action === 'tgt-cmp-swap') {
+      var cs = tgtCmpState(), swapTmp = cs.a;
+      cs.a = cs.b; cs.b = swapTmp;
+      return tgtCmpRepaint();
+    }
     if (action === 'tgt-month') {
       var step = Number(id) || 0;
       var nextYm = step === 0 ? ymNow() : ymShift(ymRange(ui.tgtMonth).key, step);
@@ -13213,6 +13268,11 @@
     if (action === 'party-tab') {
       ui.partyTab = el.getAttribute('data-val') === 'suppliers' ? 'suppliers' : 'customers';
       ui.custOpen = '';
+      ui.partyMenu = '';
+      return render();
+    }
+    if (action === 'party-menu') {
+      ui.partyMenu = ui.partyMenu === id ? '' : id;
       return render();
     }
     if (action === 'purch-menu') {
@@ -13879,7 +13939,11 @@
       if (!confirm('Load the cloud copy? What is on this device will be replaced by what is in the cloud.')) return;
       return cloudPull();
     }
-    if (action === 'party-export') return partyExport(id === 'suppliers' ? 'suppliers' : 'customers');
+    if (action === 'party-export') {
+      ui.partyMenu = '';
+      render();
+      return partyExport(id === 'suppliers' ? 'suppliers' : 'customers');
+    }
     if (action === 'api-copy') {
       var apiUrl = String((el && el.getAttribute('data-val')) || '');
       if (!apiUrl) return;
@@ -15414,8 +15478,11 @@
       save();
       return;
     }
-    if (kind === 'tgt-cmp-m') { tgtCmpState().m = Math.max(1, Math.min(12, Number(el.value) || 1)); return tgtCmpRepaint(); }
-    if (kind === 'tgt-cmp-y') { tgtCmpState().y = Math.max(2000, Math.min(2100, Number(el.value) || 2000)); return tgtCmpRepaint(); }
+    if (kind === 'tgt-cmp-a' || kind === 'tgt-cmp-b') {
+      var pickedMonth = String(el.value || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(pickedMonth)) tgtCmpState()[kind === 'tgt-cmp-a' ? 'a' : 'b'] = pickedMonth;
+      return tgtCmpRepaint();
+    }
     if (kind === 'bin-kind') { binState().kind = el.value || 'all'; return render(); }
     if (kind === 'bin-sort') { binState().sort = el.value || 'new'; return render(); }
     if (kind === 'exp-paid-flag') { updateExpBalHint(); return; }
