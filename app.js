@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v242';
+           var APP_VERSION = 'v243';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2770,14 +2770,14 @@
 
   /* Compare page: pick months and years, read the line, then the table.
      One person over several months and years, or two people side by side. */
-  var CMP_COLORS = ['#2563eb', '#f59e0b', '#16a34a', '#db2777', '#7c3aed', '#0891b2'];
+  var CMP_COLORS = ['#2563eb', '#f59e0b', '#16a34a', '#db2777', '#7c3aed', '#0891b2', '#ea580c', '#4f46e5'];
 
   function tgtCmpState() {
     var now = ymNow();
     var Y = Number(now.slice(0, 4)), M = Number(now.slice(5, 7));
     if (!ui.tgtCmp || typeof ui.tgtCmp !== 'object') ui.tgtCmp = {};
     var st = ui.tgtCmp;
-    if (st.mode !== 'people') st.mode = 'months';
+    if (st.mode !== 'people' && st.mode !== 'branches') st.mode = 'months';
     if (!Array.isArray(st.years) || !st.years.length) st.years = [Y];
     st.years = st.years.map(Number).filter(function (y) { return y >= 2000 && y <= 2100; });
     if (!st.years.length) st.years = [Y];
@@ -2816,12 +2816,25 @@
     var r = ymRange(k);
     return staffSales(staffId, r.from, r.to);
   }
+  /* a branch sells what it billed in that month; a future month has no point */
+  function cmpBranchValue(branchId, year, month) {
+    var k = year + '-' + (month < 10 ? '0' : '') + month;
+    if (k > ymNow()) return null;
+    return branchMonthStats(branchId, k).sales;
+  }
+  function cmpRangeCap(st) {
+    var ms = st.months.map(function (m) { return TGT_MONTHS[m - 1]; });
+    var span = ms.length === 12 ? 'All months'
+      : ms.length > 3 ? ms[0] + ' \u2013 ' + ms[ms.length - 1] : ms.join(', ');
+    return span + ' \u00b7 ' + st.years.join(', ');
+  }
   function tgtCmpModes(st) {
     var tab = function (id, label) {
       return '<button type="button" class="cmp-mode' + (st.mode === id ? ' on' : '') + '" data-act="tgt-cmp-mode" data-id="' + id + '"' +
         ' aria-pressed="' + (st.mode === id) + '">' + label + '</button>';
     };
-    return '<div class="cmp-modes" role="tablist">' + tab('months', 'One person') + tab('people', 'Two people') + '</div>';
+    return '<div class="cmp-modes" role="tablist">' + tab('months', 'One person') + tab('people', 'Two people') +
+      tab('branches', 'Branches') + '</div>';
   }
   function cmpMonthChips(st) {
     var out = '<div class="cmp-chips" role="group" aria-label="Months">';
@@ -2844,44 +2857,98 @@
         '" aria-pressed="' + on + '">' + y + '</button>';
     }).join('') + '</div>';
   }
-  /* one line per year (or per person), one point for each picked month */
-  function tgtCmpLine(series, target) {
+  /* a short money label for the chart axis: 12k, 4.5L, 1.2Cr */
+  function cmpShort(v) {
+    var c = (db.settings && db.settings.currency) || '';
+    v = Number(v) || 0;
+    if (v >= 1e7) return c + (v / 1e7).toFixed(1).replace(/\.0$/, '') + 'Cr';
+    if (v >= 1e5) return c + (v / 1e5).toFixed(1).replace(/\.0$/, '') + 'L';
+    if (v >= 1e3) return c + Math.round(v / 1e3) + 'k';
+    return c + Math.round(v);
+  }
+  /* a round step (1, 2, 2.5 or 5 times a power of ten) for the value axis */
+  function cmpStep(raw) {
+    var p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var f = raw / p;
+    var n = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+    return n * p;
+  }
+  /* a smooth path through the points, so the line reads as a trend */
+  function cmpCurve(pts) {
+    if (pts.length < 2) return '';
+    var d = 'M' + pts[0][0].toFixed(1) + ',' + pts[0][1].toFixed(1);
+    for (var i = 0; i < pts.length - 1; i++) {
+      var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      var c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      var c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += 'C' + c1x.toFixed(1) + ',' + c1y.toFixed(1) + ',' + c2x.toFixed(1) + ',' + c2y.toFixed(1) +
+        ',' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
+    }
+    return d;
+  }
+  var cmpGradSeq = 0;
+  /* one line per year (or per person, or per branch), one point for each picked month */
+  function tgtCmpLine(series, target, cap) {
     var n = series.length ? series[0].vals.length : 0;
     if (!n) return '<div class="cmp-empty">Pick at least one month.</div>';
-    var W = 340, H = 180, padT = 20, padB = 24, padL = 8, padR = 8;
+    var W = 360, H = 244, padT = 20, padB = 34, padL = 48, padR = 14;
     var innerW = W - padL - padR, innerH = H - padT - padB;
-    var hi = target || 1;
-    series.forEach(function (s) { s.vals.forEach(function (v) { if (v !== null && v > hi) hi = v; }); });
-    hi = hi * 1.12;
+    var peak = Number(target) || 0;
+    series.forEach(function (s) { s.vals.forEach(function (v) { if (v !== null && v > peak) peak = v; }); });
+    /* a round value axis: 2 to 4 steps, top just above the highest point */
+    var step = cmpStep(Math.max(peak, 100) * 1.05 / 4);
+    var lines = Math.max(2, Math.min(4, Math.ceil(Math.max(peak, 1) * 1.05 / step)));
+    var top = step * lines;
     var x = function (i) { return n === 1 ? padL + innerW / 2 : padL + (innerW * i) / (n - 1); };
-    var y = function (v) { return padT + innerH - (v / hi) * innerH; };
-    var grid = '';
-    for (var g = 0; g <= 3; g++) {
-      var gy = (padT + (innerH * g) / 3).toFixed(1);
-      grid += '<line class="cmp-grid" x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '"/>';
+    var y = function (v) { return padT + innerH - (Math.max(0, v) / top) * innerH; };
+    var grid = '', axis = '';
+    for (var g = 0; g <= lines; g++) {
+      var gv = step * g, gy = y(gv).toFixed(1);
+      grid += '<line class="cmp-grid' + (g === 0 ? ' cmp-base' : '') + '" x1="' + padL + '" y1="' + gy +
+        '" x2="' + (W - padR) + '" y2="' + gy + '"/>';
+      axis += '<text class="cmp-axis" x="' + (padL - 8) + '" y="' + (Number(gy) + 3.5).toFixed(1) +
+        '" text-anchor="end">' + esc(cmpShort(gv)) + '</text>';
     }
-    var marks = series.map(function (s, si) {
+    var defs = '', areas = '', marks = '', seq = ++cmpGradSeq;
+    series.forEach(function (s, si) {
       var color = s.color || CMP_COLORS[si % CMP_COLORS.length];
-      var pts = [], dots = '';
-      s.vals.forEach(function (v, i) {
-        if (v === null) return;
-        pts.push(x(i).toFixed(1) + ',' + y(v).toFixed(1));
-        dots += '<circle class="cmp-dot" cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="2.8" fill="' + color + '">' +
-          '<title>' + esc(s.name + ' \u00b7 ' + s.labels[i] + ' \u00b7 ' + money(v)) + '</title></circle>';
+      var pts = [];
+      s.vals.forEach(function (v, i) { if (v === null) return; pts.push([x(i), y(v), s.labels[i], v]); });
+      if (!pts.length) return;
+      var gid = 'cmpg' + seq + '_' + si;
+      defs += '<linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0%" stop-color="' + color + '" stop-opacity="' + (series.length > 1 ? '.16' : '.24') + '"/>' +
+        '<stop offset="100%" stop-color="' + color + '" stop-opacity="0"/></linearGradient>';
+      var d = cmpCurve(pts);
+      if (d) {
+        areas += '<path class="cmp-area" fill="url(#' + gid + ')" d="' + d + 'L' + pts[pts.length - 1][0].toFixed(1) +
+          ',' + (padT + innerH).toFixed(1) + 'L' + pts[0][0].toFixed(1) + ',' + (padT + innerH).toFixed(1) + 'Z"/>';
+      }
+      var dots = '';
+      pts.forEach(function (p, i) {
+        var tip = esc(s.name + ' \u00b7 ' + p[2] + ' \u00b7 ' + money(p[3]));
+        var last = i === pts.length - 1;
+        dots += '<circle class="cmp-hit" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="9"><title>' + tip + '</title></circle>' +
+          '<circle class="cmp-dot' + (last ? ' cmp-dot-last' : '') + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) +
+          '" r="' + (last ? 4 : 2.4) + '" fill="' + color + '"/>';
       });
-      var line = pts.length > 1 ? '<polyline class="cmp-line" points="' + pts.join(' ') + '" fill="none" stroke="' + color + '"/>' : '';
-      return line + dots;
-    }).join('');
+      marks += (d ? '<path class="cmp-line" d="' + d + '" fill="none" stroke="' + color + '"/>' : '') + dots;
+    });
     var tline = target > 0
       ? '<line class="cmp-target" x1="' + padL + '" y1="' + y(target).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y(target).toFixed(1) + '"/>' +
         '<text class="cmp-target-lbl" x="' + (W - padR) + '" y="' + (y(target) - 7).toFixed(1) + '" text-anchor="end">Target ' + esc(money(target)) + '</text>'
       : '';
+    /* a crowded axis shows every other month, so the labels stay readable */
     var labels = series[0].labels.map(function (lab, i) {
-      return '<text class="cmp-lbl' + (n > 8 ? ' tight' : '') + '" x="' + x(i).toFixed(1) + '" y="' + (H - 6) +
-        '" text-anchor="middle">' + esc(lab) + '</text>';
+      var show = n <= 8 || i % 2 === 0;
+      return '<text class="cmp-lbl' + (n > 8 ? ' tight' : '') + '" x="' + x(i).toFixed(1) + '" y="' + (H - 11) +
+        '" text-anchor="middle">' + (show ? esc(lab) : '') + '</text>';
     }).join('');
-    return '<div class="cmp-graph"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Sales line by month">' +
-      grid + tline + marks + labels + '</svg></div>';
+    return '<div class="cmp-graph cmp-chart">' +
+      '<div class="cmp-chart-head"><span class="cmp-chart-t">Sales by month</span>' +
+        '<span class="cmp-chart-s">' + esc(cap || '') + '</span></div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Sales line by month">' +
+        '<defs>' + defs + '</defs>' + grid + axis + areas + tline + marks + labels + '</svg></div>';
   }
   function cmpLegend(series) {
     return '<div class="cmp-legend">' + series.map(function (s, i) {
@@ -2937,8 +3004,8 @@
       '</div>' +
       '<div class="cmp-field"><span class="cmp-cap">Years</span>' + cmpYearChips(st) + '</div>' +
       '<div class="cmp-field"><span class="cmp-cap">Months</span>' + cmpMonthChips(st) + '</div>' +
-      tgtCmpLine(series, target) +
-      cmpLegend(series) +
+      tgtCmpLine(series, target, cmpRangeCap(st)) +
+      (series.length > 1 ? cmpLegend(series) : '') +
       '<div class="cmp-sum">' +
         '<div class="cmp-sum-card"><span>Sold</span><b>' + money(sold) + '</b></div>' +
         '<div class="cmp-sum-card"><span>On target</span><b>' + (target > 0 ? hits + ' of ' + counted : 'No target') + '</b></div>' +
@@ -2985,7 +3052,7 @@
       '</div>' +
       '<div class="cmp-field"><span class="cmp-cap">Year</span>' + cmpYearChips(st) + '</div>' +
       '<div class="cmp-field"><span class="cmp-cap">Months</span>' + cmpMonthChips(st) + '</div>' +
-      tgtCmpLine(series, Math.max(t1, t2)) +
+      tgtCmpLine(series, Math.max(t1, t2), String(year) + ' \u00b7 ' + esc(nameOf(p1)) + ' vs ' + esc(nameOf(p2))) +
       cmpLegend(series) +
       '<div class="cmp-sum">' +
         '<div class="cmp-sum-card"><span>' + esc(nameOf(p1)) + '</span><b>' + money(s1) + '</b></div>' +
@@ -2996,16 +3063,78 @@
       tgtCmpTable(sections) +
       '<div class="cmp-note">' + esc(String(year)) + ' \u00b7 ' + (best > 0 ? 'best month ' + esc(money(best)) : 'no sales yet') + '</div>';
   }
+  /* Branches side by side: the picked branches, month by month, each against
+     its own monthly sales target. */
+  function tgtCmpBranchesHTML() {
+    var st = tgtCmpState();
+    var list = S.visibleBranches();
+    if (!list.length) return '<div class="cmp-empty">No branch to compare.</div>';
+    var ids = (Array.isArray(st.brs) ? st.brs : []).filter(function (id) {
+      return list.some(function (b) { return b.id === id; });
+    });
+    if (!ids.length) ids = list.map(function (b) { return b.id; });
+    st.brs = ids;
+    var year = st.years[0];
+    var labels = st.months.map(function (m) { return TGT_MONTHS[m - 1]; });
+    var series = ids.map(function (id, i) {
+      var b = list.filter(function (x) { return x.id === id; })[0] || { id: id, name: '\u2014' };
+      return {
+        id: id, name: b.name, color: CMP_COLORS[i % CMP_COLORS.length], labels: labels,
+        vals: st.months.map(function (m) { return cmpBranchValue(id, year, m); })
+      };
+    });
+    var sections = series.map(function (s) {
+      var tg = branchTarget(s.id).sales;
+      return {
+        title: s.name,
+        rows: st.months.map(function (m, i) { return { label: labels[i], target: tg, val: s.vals[i] }; })
+      };
+    });
+    var total = 0, best = null, hits = 0, counted = 0;
+    series.forEach(function (s) {
+      var sum = 0, tg = branchTarget(s.id).sales;
+      s.vals.forEach(function (v) {
+        if (v === null) return;
+        sum += v;
+        if (tg > 0) { counted++; if (v >= tg - 0.009) hits++; }
+      });
+      s.total = sum;
+      total += sum;
+      if (!best || sum > best.total) best = s;
+    });
+    var chips = '<div class="cmp-chips" role="group" aria-label="Branches">' + list.map(function (b) {
+      var on = ids.indexOf(b.id) >= 0;
+      return '<button type="button" class="cmp-chip' + (on ? ' on' : '') + '" data-act="tgt-cmp-br" data-id="' + esc(b.id) +
+        '" aria-pressed="' + on + '">' + esc(b.name) + '</button>';
+    }).join('') + '</div>';
+    return '<div class="cmp-field"><span class="cmp-cap">Branches</span>' + chips + '</div>' +
+      '<div class="cmp-field"><span class="cmp-cap">Year</span>' + cmpYearChips(st) + '</div>' +
+      '<div class="cmp-field"><span class="cmp-cap">Months</span>' + cmpMonthChips(st) + '</div>' +
+      tgtCmpLine(series, 0, String(year) + ' \u00b7 ' + ids.length + ' branch' + (ids.length === 1 ? '' : 'es')) +
+      (series.length > 1 ? cmpLegend(series) : '') +
+      '<div class="cmp-sum">' +
+        '<div class="cmp-sum-card"><span>Shop total</span><b>' + money(total) + '</b></div>' +
+        '<div class="cmp-sum-card"><span>Best branch</span><b>' + (best && best.total > 0 ? esc(best.name) : '\u2014') + '</b></div>' +
+        '<div class="cmp-sum-card"><span>On target</span><b>' + (counted ? hits + ' of ' + counted : 'No target') + '</b></div>' +
+      '</div>' +
+      tgtCmpTable(sections) +
+      '<div class="cmp-note">' + esc(String(year)) + ' \u00b7 ' +
+        (counted ? 'each branch is checked against its own monthly sales target' : 'no branch sales target set') + '</div>';
+  }
+  function cmpModeBody(st) {
+    return st.mode === 'people' ? tgtCmpPeopleHTML()
+      : st.mode === 'branches' ? tgtCmpBranchesHTML()
+      : tgtCmpMonthsHTML();
+  }
   function tgtCmpHTML() {
     var st = tgtCmpState();
-    return '<div id="tgtCmpBody">' + tgtCmpModes(st) +
-      (st.mode === 'people' ? tgtCmpPeopleHTML() : tgtCmpMonthsHTML()) + '</div>';
+    return '<div id="tgtCmpBody">' + tgtCmpModes(st) + cmpModeBody(st) + '</div>';
   }
   function tgtCmpRepaint() {
     var box = $('#tgtCmpBody');
     if (!box) return;
     var st = tgtCmpState();
-    box.innerHTML = tgtCmpModes(st) + (st.mode === 'people' ? tgtCmpPeopleHTML() : tgtCmpMonthsHTML());
+    box.innerHTML = tgtCmpModes(st) + cmpModeBody(st);
   }
   /* the whole page: pick months and years, read the line, then the table */
   function viewCompare() {
@@ -3655,12 +3784,10 @@
     };
     sec.btargets = function(){
       var showProfit = can('profit.view');
-      /* the month picked on this card (default: the current one). The previous
-         month is cut at the same day, so a half-finished month is never
-         compared against a whole one. */
-      var cur = ymRange(ui.tgtMonth);
+      /* the current month. The previous month is cut at the same day, so a
+         half-finished month is never compared against a whole one. */
+      var cur = ymRange();
       var prev = ymRange(ymShift(cur.key, -1), Number(cur.to.slice(8, 10)));
-      var isNow = cur.key === ymNow();
       var rows = '';
       if (myTarget > 0) {
         rows += goalRow('My target', me ? staffSales(me.id, cur.from, cur.to) : 0, myTarget,
@@ -3675,13 +3802,9 @@
         if (tg.profit && showProfit) rows += goalRow(b.name + ' \u00b7 profit', st.profit, tg.profit, was.profit);
       });
       if (!rows) return '';
-      var nav = '<div class="tgt-nav">' +
-        '<button type="button" data-act="tgt-month" data-id="-1" aria-label="Previous month">\u2039</button>' +
-        '<button type="button" class="tgt-now" data-act="tgt-month" data-id="0"' + (isNow ? '' : ' title="Back to this month"') + '>' +
-          esc(ymLabel(cur.key)) + '</button>' +
-        '<button type="button" data-act="tgt-month" data-id="1" aria-label="Next month"' + (isNow ? ' disabled' : '') + '>\u203a</button>' +
-        '<button type="button" class="tgt-cmp" data-act="tgt-compare" title="Compare another month">Compare</button>' +
-      '</div>';
+      /* one Compare button only: months, people and branches live on that page */
+      var nav = '<div class="tgt-nav"><button type="button" class="tgt-cmp" data-act="tgt-compare"' +
+        ' title="Compare months, people or branches">Compare</button></div>';
       return secHead('Targets', nav) + '<div class="dash-goal dash-targets">' + rows + '</div>';
     };
     sec.attention = function(){
@@ -9827,12 +9950,11 @@
      line the dashboard card uses, so staff and owner read one set of numbers */
   function profTargetCard(me, tg) {
     var st = profState();
-    var cur = ymRange(st.tgtMonth);
+    var cur = ymRange();
     var prev = ymRange(ymShift(cur.key, -1), Number(cur.to.slice(8, 10)));
     var got = staffSales(me.id, cur.from, cur.to);
     var was = staffSales(me.id, prev.from, prev.to);
     var pc = tg > 0 ? Math.min(100, Math.round(got / tg * 100)) : 0;
-    var isNow = cur.key === ymNow();
     var cmp = '';
     if (was > 0.009) {
       var ch = Math.round((got - was) / was * 100);
@@ -9847,10 +9969,7 @@
       <div class="tgt-head">
         <span class="tgt-cap">${tg > 0 ? money(got) + ' of ' + money(tg) : money(got)}</span>
         <div class="tgt-nav">
-          <button type="button" data-act="prof-tgt-month" data-id="-1" aria-label="Previous month">\u2039</button>
-          <button type="button" class="tgt-now" data-act="prof-tgt-month" data-id="0">${esc(ymLabel(cur.key))}</button>
-          <button type="button" data-act="prof-tgt-month" data-id="1" aria-label="Next month"${isNow ? ' disabled' : ''}>\u203a</button>
-          <button type="button" class="tgt-cmp" data-act="tgt-compare" title="Compare another month">Compare</button>
+          <button type="button" class="tgt-cmp" data-act="tgt-compare" title="Compare months, people or branches">Compare</button>
         </div>
       </div>
       ${tg > 0 ? `<div class="bar" style="margin-top:8px"><span style="width:${pc}%"></span></div>
@@ -12888,12 +13007,18 @@
     /* Targets card: the Compare button opens the whole compare page */
     if (action === 'tgt-compare') return go('compare');
     if (action === 'tgt-cmp-mode') {
-      tgtCmpState().mode = id === 'people' ? 'people' : 'months';
+      tgtCmpState().mode = id === 'people' ? 'people' : id === 'branches' ? 'branches' : 'months';
+      return tgtCmpRepaint();
+    }
+    if (action === 'tgt-cmp-br') {
+      var cbr = tgtCmpState(), cbrIds = Array.isArray(cbr.brs) ? cbr.brs.slice() : [];
+      if (cbrIds.indexOf(id) >= 0) { if (cbrIds.length > 1) cbr.brs = cbrIds.filter(function (b) { return b !== id; }); }
+      else cbr.brs = cbrIds.concat([id]);
       return tgtCmpRepaint();
     }
     if (action === 'tgt-cmp-year') {
       var cys = tgtCmpState(), cyr = Number(id), cyList = cys.years.slice();
-      if (cys.mode === 'people') cys.years = [cyr];
+      if (cys.mode === 'people' || cys.mode === 'branches') cys.years = [cyr];
       else if (cyList.indexOf(cyr) >= 0) { if (cyList.length > 1) cys.years = cyList.filter(function (y) { return y !== cyr; }); }
       else cys.years = cyList.concat([cyr]);
       return tgtCmpRepaint();

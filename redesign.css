@@ -2566,3 +2566,28 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 .cmp-page .cmp-lbl.tight{font-size:9px}
 .cmp-page .cmp-target-lbl{font-size:10.5px}
 .cmp-page .cmp-target-lbl{paint-order:stroke;stroke:var(--card,#fff);stroke-width:3px;stroke-linejoin:round}
+
+/* ---- v243: clean, detailed sales chart; branch compare ---- */
+.cmp-chart{background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:14px;
+  padding:12px 12px 10px;margin:4px 0 10px;box-shadow:0 1px 2px rgba(2,6,23,.04)}
+.cmp-chart-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
+.cmp-chart-t{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted,#64748b)}
+.cmp-chart-s{font-size:11.5px;color:var(--muted,#64748b);text-align:right;overflow-wrap:anywhere}
+.cmp-chart svg{display:block;width:100%;height:auto}
+.cmp-chart .cmp-grid{stroke:var(--line,#e3e8f0);stroke-width:1;stroke-dasharray:2 4}
+.cmp-chart .cmp-grid.cmp-base{stroke-dasharray:none;stroke:var(--line,#e3e8f0)}
+.cmp-chart .cmp-axis{font-size:9.5px;fill:var(--muted,#64748b);font-variant-numeric:tabular-nums}
+.cmp-chart .cmp-lbl{font-size:10.5px;font-weight:600;fill:var(--muted,#64748b)}
+.cmp-chart .cmp-line{stroke-width:2.2;fill:none}
+.cmp-chart .cmp-area{pointer-events:none;stroke:none}
+.cmp-chart .cmp-hit{fill:transparent}
+.cmp-chart .cmp-dot{stroke:var(--card,#fff);stroke-width:1.6}
+.cmp-chart .cmp-dot-last{stroke-width:2.2}
+.cmp-chart .cmp-target{stroke:var(--muted,#64748b);stroke-width:1.3;stroke-dasharray:5 4;opacity:.9}
+.cmp-page .cmp-chart svg{max-width:520px}
+@media (max-width:420px){
+  .cmp-chart{padding:10px 8px 10px}
+  .cmp-chart-head{flex-direction:column;align-items:flex-start;gap:1px}
+  .cmp-chart-s{text-align:left}
+  .cmp-chart .cmp-axis{font-size:9px}
+}

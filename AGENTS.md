@@ -94,6 +94,18 @@ modes. `tgtCmpTable(sections)` takes one block for each picked year (One person)
 or each person (Two people), with a small block title, the monthly target in each
 row and the sale beside it; a sale that reaches the target is green (`.hit`).
 
+v243: the compare chart is redrawn as a calm, detailed line chart
+(`tgtCmpLine(series, target, cap)`): a value axis with round money steps
+(`cmpShort`/`cmpStep`: k / L / Cr), faint grid, a smooth curve (`cmpCurve`) with
+a soft area fill, white-ringed dots (last one bigger), tooltips, a dashed target
+line and a small head (`cmp-chart-head`) that names the range. The page gains a
+third mode, **Branches** (`tgtCmpBranchesHTML`, `tgt-cmp-br`, `ui.tgtCmp.brs`):
+picked branches as chips, a line for each, then a Month | Target | Achieved block
+per branch against that branch's own monthly sales target, with Shop total / Best
+branch / On target cards. The dashboard Targets card and the My profile target
+card keep **one Compare button only** — the ‹ month › stepper is gone, so both
+show the current month.
+
 ## 1. What this software is
 
 An offline-first **billing + inventory PWA** for a small retail shop, written as static
