@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v251';
+           var APP_VERSION = 'v252';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -9651,7 +9651,9 @@
         return '<div class="inc-h-dt"><span>' + esc(l[0]) + '</span><b>' + l[1] + '</b></div>';
       }).join('');
       var hist = (rec.history || []).filter(function (h) {
-        return !(r.status !== 'claimed' && /Reminder sent to the owner/.test(h.text || ''));
+        if (r.status === 'released' || r.status === 'settled') return false;
+        if (/Reminder sent to the owner/.test(h.text || '')) return false;
+        return true;
       }).map(function (h) {
         return '<div class="sub inc-hist">' + esc(h.date ? fmtDate(h.date) : '') + (h.by ? ' · ' + esc(h.by) : '') + ' — ' + esc(h.text) + '</div>';
       }).join('');
@@ -9734,7 +9736,9 @@
       var rec = r.rec || {};
       var pc = r.target > 0 ? r.pct : 0;
       var hist = (rec.history || []).filter(function (h) {
-        return !(r.status !== 'claimed' && /Reminder sent to the owner/.test(h.text || ''));
+        if (r.status === 'released' || r.status === 'settled') return false;
+        if (/Reminder sent to the owner/.test(h.text || '')) return false;
+        return true;
       }).map(function (h) {
         return '<div class="sub inc-hist">' + esc(h.date ? fmtDate(h.date) : '') + (h.by ? ' · ' + esc(h.by) : '') + ' — ' + esc(h.text) + '</div>';
       }).join('');
@@ -9842,7 +9846,7 @@
     rec.status = 'settled';
     rec.settledById = me.id; rec.settledByName = me.name || ''; rec.settledAt = Date.now();
     rec.reminders = []; /* reminder was only for the wait before release; settled closes it */
-    rec.history = (rec.history || []).filter(function (h) { return !/Reminder sent to the owner/.test(h.text || ''); });
+    rec.history = []; /* after settlement the details block holds the dates; the long step lines are no longer needed */
     incLog(rec, 'Settled by ' + (rec.settledByName || 'staff') + '. Reward received: ' + money(rec.incentive) + '.');
     logActivity('Settled ' + incMonthName(rec.month) + ' incentive for ' + branchName(rec.branchId), 'incentive');
     save(); render();
