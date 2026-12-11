@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v275';
+           var APP_VERSION = 'v276';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1439,12 +1439,94 @@
     { id: 'ledger',     label: 'Staff entries',       keys: ['staffLedger'],                                   tables: ['staff_ledger'] },
     { id: 'complaints', label: 'Complaints',          keys: ['complaints'],                                    tables: ['complaints'] },
     { id: 'stockcounts', label: 'Stock counts',       keys: ['stockcounts'],                                   tables: ['stockcounts'] },
-    { id: 'activity',   label: 'Activity log',        keys: ['activity'],                                      tables: ['activity'] }
+    { id: 'activity',   label: 'Activity log',        keys: ['activity'],                                      tables: ['activity'] },
+    { id: 'staff',      label: 'Staff & logins',      keys: [],                                                tables: ['staff'] },
+    { id: 'branches',   label: 'Branches',            keys: [],                                                tables: ['branches'] },
+    { id: 'company',    label: 'Company details',     keys: [],                                                tables: ['app_settings'] }
   ];
+
+  /* what each special group keeps, so the app and the signed-in owner keep working */
+  function wipeKeepStaff() {
+    var me = S.currentStaff();
+    db.staff = (db.staff || []).filter(function (x) { return me && x.id === me.id; });
+  }
+  function wipeKeepBranch() {
+    var b = (db.branches || []).filter(function (x) { return x.id === ui.branch; })[0]
+      || (db.branches || [])[0] || null;
+    db.branches = b ? [b] : [{ id: uid(), name: 'Main Store', address: '', phone: '' }];
+    ui.branch = db.branches[0].id;
+    if (db.settings.branchTargets && typeof db.settings.branchTargets === 'object') {
+      db.settings.branchTargets = {};
+    }
+  }
+  function wipeKeepCompany() {
+    /* Blank the company fields in place. Store and app share ONE db object
+       (App does db = S.load()), so editing db.settings here changes the
+       store too, and the S.save() that follows writes exactly this.
+       S.reset() must NOT be called: it swaps Store's db for fresh defaults
+       and saves that, which would lose the clears done just before. */
+    var keepCloud = db.settings.cloud;
+    var keepAppear = db.settings.appearance;
+    var keepDash = db.settings.dashboard;
+    var keepBranchTargets = db.settings.branchTargets;
+    var keepExtra = {};
+    /* remember our own wiped fields so they are not kept by accident */
+    ['business', 'address', 'phone', 'email', 'gstin', 'logo', 'bankName', 'bankAccountName',
+     'bankAccount', 'bankIfsc', 'upiId', 'signatureText'].forEach(function (k) { keepExtra[k] = true; });
+    Object.keys(db.settings).forEach(function (k) {
+      if (k === 'cloud' || k === 'appearance' || k === 'dashboard' || k === 'branchTargets') return;
+      delete db.settings[k];
+    });
+    /* restore the structural defaults the app reads every render */
+    db.settings.business = 'My Store';
+    db.settings.address = ''; db.settings.phone = ''; db.settings.email = '';
+    db.settings.gstin = ''; db.settings.logo = '';
+    db.settings.currency = '\u20B9'; db.settings.taxRate = 5; db.settings.prefix = 'INV';
+    db.settings.taxOn = true; db.settings.discountType = 'amount'; db.settings.roundOffOn = false;
+    db.settings.bankName = ''; db.settings.bankAccountName = ''; db.settings.bankAccount = '';
+    db.settings.bankIfsc = ''; db.settings.upiId = '';
+    db.settings.showBankOnInvoice = true; db.settings.showUpiQrOnInvoice = true;
+    db.settings.receiptStyle = 'a5';
+    db.settings.terms = ''; db.settings.termsList = [];
+    db.settings.extraCharges = []; db.settings.billFields = [];
+    db.settings.printTextSize = 'small'; db.settings.pageSize = 'auto'; db.settings.orientation = 'auto';
+    db.settings.billTheme = 'default';
+    db.settings.printRepeatHeader = true; db.settings.printCompanyName = true; db.settings.companyNameSize = 'medium';
+    db.settings.printLogo = true; db.settings.printAddress = true; db.settings.printEmail = true; db.settings.printPhone = true;
+    db.settings.printGstin = false; db.settings.printBillOfSupply = false; db.settings.extraTopSpace = 0;
+    db.settings.printOriginalDuplicate = false; db.settings.txnSaleName = 'Invoice'; db.settings.txnPurchaseName = 'Purchase';
+    db.settings.expandTable = false; db.settings.minRows = 0; db.settings.printTotalQty = true; db.settings.printDecimals = true;
+    db.settings.printReceived = true; db.settings.printBalance = true; db.settings.printCurrentBalance = true;
+    db.settings.printTaxDetails = false; db.settings.amountGrouping = true; db.settings.amountWordsFormat = 'indian';
+    db.settings.stockPolicy = 'warn';
+    db.settings.printYouSaved = true; db.settings.printDescription = true; db.settings.printTerms = true;
+    db.settings.printReceivedBy = true; db.settings.printDeliveredBy = false; db.settings.printSignature = false;
+    db.settings.signatureText = ''; db.settings.printPaymentMode = true; db.settings.printAcknowledgement = false;
+    db.settings.printPageNumbers = true;
+    if (keepCloud) db.settings.cloud = keepCloud;
+    if (keepAppear) db.settings.appearance = keepAppear;
+    if (keepDash) db.settings.dashboard = keepDash;
+    if (keepBranchTargets) db.settings.branchTargets = keepBranchTargets;
+  }
 
   function wipeCount(g) {
     var n = 0;
     (g.keys || []).forEach(function (k) { if (Array.isArray(db[k])) n += db[k].length; });
+    if (g.id === 'staff') {
+      var me = S.currentStaff();
+      n = (db.staff || []).filter(function (x) { return !me || x.id !== me.id; }).length;
+    } else if (g.id === 'branches') {
+      n = Math.max(0, (db.branches || []).length - 1);
+    } else if (g.id === 'company') {
+      n = 1;
+    }
+    return n;
+  }
+  function wipeCountLabel(g) {
+    var n = wipeCount(g);
+    if (g.id === 'company') return n ? '1 set' : n;
+    if (g.id === 'staff') return n + ' other';
+    if (g.id === 'branches') return n + ' other';
     return n;
   }
 
@@ -1458,12 +1540,12 @@
       var on = !!pick.ids[g.id];
       return '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">'
         + '<span style="display:flex;align-items:center;gap:10px"><input type="checkbox" data-act="wipe-toggle" data-id="' + g.id + '"' + (on ? ' checked' : '') + '> <span>' + esc(g.label) + '</span></span>'
-        + '<span class="sub">' + n + '</span></div>';
+        + '<span class="sub">' + wipeCountLabel(g) + '</span></div>';
     }).join('');
     var all = pick.all;
     var selCount = DELETE_GROUPS.filter(function (g) { return !!pick.ids[g.id]; }).length;
     var html = '<div>'
-      + '<div class="sub" style="margin-bottom:12px">Tick <b>Select all</b> to delete every item, or tick items one by one. Deleting removes the selected data from <b>this device and from Supabase</b>. Your shop details, branches and staff logins stay.</div>'
+      + '<div class="sub" style="margin-bottom:12px">Tick <b>Select all</b> to delete every item, or tick items one by one. Deleting removes the selected data from <b>this device and from Supabase</b>. If you tick Company details, Branches or Staff &amp; logins: your name, address, bank details and logo go; only the branch on screen now stays; only your own owner login stays. Your cloud connection stays.</div>'
       + '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-weight:700">'
       + '<span style="display:flex;align-items:center;gap:10px"><input type="checkbox" data-act="wipe-toggle-all"' + (all ? ' checked' : '') + '> <span>Select all</span></span>'
       + '<span class="sub">' + total + ' records</span></div>'
@@ -14964,7 +15046,7 @@
         text: (all
           ? 'Every selected record is deleted from this device and from Supabase.'
           : ('Only this data is deleted: ' + groups.map(function (g) { return g.label; }).join(', ') + '.'))
-          + ' Your shop details, branches, staff logins and cloud connection stay. This cannot be undone.',
+          + ' If Company details, Branches or Staff & logins are ticked: your company name, address, bank details and logo go; only the branch on screen now stays; only your own owner login stays. Your cloud connection stays. This cannot be undone.',
         ok: 'Delete', danger: true
       }).then(function (ok) {
         if (!ok) return;
@@ -14975,6 +15057,13 @@
             if (Array.isArray(db[k])) db[k] = [];
           });
         });
+        if (pick.ids.staff) wipeKeepStaff();
+        if (pick.ids.branches) wipeKeepBranch();
+        if (pick.ids.company) wipeKeepCompany();
+        var me = S.currentStaff();
+        if (me && me.branchId && !(db.branches || []).some(function (b) { return b.id === me.branchId; })) {
+          me.branchId = db.branches[0] ? db.branches[0].id : '';
+        }
         if (pick.ids.complaints) db.ccomp = 1;
         /* Bin and snapshots can bring deleted records back, so clear them */
         try { localStorage.removeItem(TRASH_KEY); } catch (e) {}
