@@ -2672,10 +2672,11 @@ html[data-theme="dark"] .dc-tab.on{background:var(--brand-soft);color:var(--bran
    The recent-items shortcut row is removed; the list keeps scrolling inside. */
 @media (max-width:699px){
   .sheet-overlay:has(.sheet-panel-full){align-items:stretch}
-  .sheet-panel-full{width:100%;max-width:none;height:100dvh;max-height:100dvh;border-radius:0;box-shadow:none}
-  .sheet-panel-full .sheet-head{padding-top:calc(12px + env(safe-area-inset-top))}
-  .sheet-panel-full .sheet-list{flex:1;min-height:0}
-  .sheet-panel-full .sheet-foot{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  .sheet-panel-full{width:100%;max-width:none;height:100%;max-height:100%;height:100dvh;max-height:100dvh;min-height:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column;overflow:hidden}
+  .sheet-panel-full .sheet-head{padding-top:calc(12px + env(safe-area-inset-top));flex:0 0 auto}
+  .sheet-panel-full .sheet-search{flex:0 0 auto}
+  .sheet-panel-full .sheet-list{flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .sheet-panel-full .sheet-foot{flex:0 0 auto;margin-top:auto;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 }
 
 /* Quantity box in Select items: wide enough for 2+ digits (56px base,
