@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v262';
+           var APP_VERSION = 'v263';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4099,6 +4099,7 @@
       <div class="dash-top">
         <div><h2>Dashboard</h2>
           <div class="sub">${esc(branchName(ui.branch))} \u00b7 ${esc(fmtDate(today()))} \u00b7 ${db.items.length} items</div></div>
+        <div class="dash-top-actions">
         <button type="button" class="dash-refresh-btn" data-act="dash-refresh" aria-label="Refresh data" title="Refresh data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
         <details class="dash-menu">
           <summary aria-label="More actions">\u22ee</summary>
@@ -4109,6 +4110,7 @@
             ${can('reports') ? '<button type="button" data-act="tab" data-id="reports">Reports</button>' : ''}
           </div>
         </details>
+        </div>
       </div>
       ${body}
     `;

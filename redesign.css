@@ -2741,3 +2741,10 @@ body:has(.sheet-overlay.open),body:has(dialog#modal[open]){overscroll-behavior:n
 .dash-refresh-btn.spinning svg{animation:dashSpin .8s linear infinite}
 @keyframes dashSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.dash-refresh-btn.spinning svg{animation:none;opacity:.6}}
+
+/* Dashboard top actions (v263): refresh icon and 3-dot menu side by side,
+   same size, same line, aligned to the top of the Dashboard title. */
+.dash-top-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto;align-self:flex-start}
+.dash-top-actions .dash-refresh-btn{align-self:center}
+.dash-top-actions .dash-menu{align-self:center}
+.dash-top-actions .dash-menu>summary{width:34px;height:34px;border-radius:10px}
