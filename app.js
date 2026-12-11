@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v248';
+           var APP_VERSION = 'v249';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2805,7 +2805,7 @@
       var row = incRowFor(b, ym, false);
       var tg = branchTarget(b.id);
       if (!row.saved && row.status === 'achieved' && tg.incentive > 0) n++;
-      else if (row.saved && row.rec && row.rec.status === 'released') n++;
+      else if (row.saved && row.rec && row.rec.status === 'released' && S.currentStaff().role === 'manager') n++;
     });
     return n;
   }
@@ -3902,8 +3902,6 @@
           var ch = Math.round((got - prev) / prev * 100);
           cmp = '<span class="tcmp ' + (ch > 0 ? 'up' : (ch < 0 ? 'down' : '')) + '">' +
             (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs last month</span>';
-        } else if (got > 0.009) {
-          cmp = '<span class="tcmp up">\u2191 new \u2014 nothing last month</span>';
         }
       }
       return '<div class="trow">' +
@@ -9537,9 +9535,9 @@
         if (S.isOwner()) btn = '<button type="button" class="btn primary" data-act="inc-go-page">Release incentive</button>';
         else btn = '<button type="button" class="btn sm" data-act="inc-remind" data-id="' + esc(rec.id) + '">Remind owner</button>';
       } else if (rec.status === 'released') {
-        title = 'Your ' + incMonthName(row.month) + ' reward is released, ' + b.name + '.';
-        sub = money(row.incentive) + ' · Press Settle after you receive it.';
-        btn = '<button type="button" class="btn primary" data-act="inc-settle" data-id="' + esc(rec.id) + '">Settle</button>';
+        title = incMonthName(row.month) + ' reward is released, ' + b.name + '.';
+        sub = money(row.incentive) + ' · ' + (me.role === 'manager' ? 'Press Settle after you receive it.' : 'Waiting for the branch manager to settle.');
+        btn = (me.role === 'manager') ? '<button type="button" class="btn primary" data-act="inc-settle" data-id="' + esc(rec.id) + '">Settle</button>' : '';
       }
       if (!title) return;
       html += '<div class="card inc-banner"><div class="inc-banner-t">' + esc(title) + '</div>' +
@@ -9640,7 +9638,8 @@
         if (S.isOwner()) btns += '<button class="btn primary sm" type="button" data-act="inc-release" data-id="' + esc(rec.id || '') + '">Release incentive</button>';
         else btns += '<button class="btn sm" type="button" data-act="inc-remind" data-id="' + esc(rec.id || '') + '">Remind owner</button>';
       }
-      if (r.status === 'released' && !S.isOwner()) btns += '<button class="btn primary sm" type="button" data-act="inc-settle" data-id="' + esc(rec.id || '') + '">Settle</button>';
+      if (r.status === 'released' && (S.currentStaff().role === 'manager')) btns += '<button class="btn primary sm" type="button" data-act="inc-settle" data-id="' + esc(rec.id || '') + '">Settle</button>';
+      if (r.status === 'released' && S.currentStaff().role !== 'manager') btns += '<span class="sub">Waiting for branch manager</span>';
       var meta = [];
       if (rec.claimedByName) meta.push('Claimed by ' + rec.claimedByName + (rec.claimedAt ? ' · ' + fmtDate(new Date(rec.claimedAt).toISOString().slice(0, 10)) : ''));
       if (rec.releasedByName) meta.push('Released by ' + rec.releasedByName + (rec.releasedAt ? ' · ' + fmtDate(new Date(rec.releasedAt).toISOString().slice(0, 10)) : ''));
@@ -9712,15 +9711,27 @@
     var me = S.currentStaff() || {};
     rec.status = 'released';
     rec.releasedByName = me.name || 'Owner'; rec.releasedAt = Date.now();
-    incLog(rec, 'Incentive released by ' + rec.releasedByName + '. Staff can now press Settle after receiving ' + money(rec.incentive) + '.');
+    /* auto expense when released: Incentive - Branch name, cash */
+    if (!rec.expenseId) {
+      var exp = { id: uid(), date: today(), branchId: rec.branchId,
+        category: 'Incentive',
+        amount: Number(rec.incentive) || 0, paid: Number(rec.incentive) || 0,
+        method: 'cash', staffId: me.id || '', note: 'Incentive - ' + (rec.branchName || branchName(rec.branchId)) + ' (' + incMonthName(rec.month) + ')',
+        linkedBills: [] };
+      db.expenses.push(exp);
+      rec.expenseId = exp.id;
+      incLog(rec, 'Expense added: Incentive - ' + (rec.branchName || branchName(rec.branchId)) + ', Cash, ' + money(exp.amount) + '.');
+    }
+    incLog(rec, 'Incentive released by ' + rec.releasedByName + '. Branch manager can now press Settle after receiving ' + money(rec.incentive) + '.');
     logActivity('Released ' + incMonthName(rec.month) + ' incentive for ' + branchName(rec.branchId), 'incentive');
     save(); render();
-    toast('Incentive released. Staff can settle now.');
+    toast('Incentive released. Expense added (Cash).');
   }
   function incActionSettle(id) {
     var me = S.currentStaff(); if (!me) return toast('Sign in first');
     var rec = incById(id); if (!rec) return toast('Incentive not found');
     if (!incCanSee(rec.branchId)) return toast('You cannot settle for this branch');
+    if (me.role !== 'manager') return toast('Only the branch manager can settle this incentive');
     if (rec.status === 'settled') return toast('Already settled');
     if (rec.status !== 'released') return toast('Owner has not released it yet');
     rec.status = 'settled';
@@ -10345,8 +10356,6 @@
       var ch = Math.round((got - was) / was * 100);
       cmp = '<span class="tcmp ' + (ch > 0 ? 'up' : (ch < 0 ? 'down' : '')) + '">' +
         (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs last month</span>';
-    } else if (got > 0.009) {
-      cmp = '<span class="tcmp up">\u2191 new \u2014 nothing last month</span>';
     } else {
       cmp = '<span class="tcmp">No sales in this month or the month before</span>';
     }
