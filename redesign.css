@@ -2748,3 +2748,32 @@ body:has(.sheet-overlay.open),body:has(dialog#modal[open]){overscroll-behavior:n
 .dash-top-actions .dash-refresh-btn{align-self:center}
 .dash-top-actions .dash-menu{align-self:center}
 .dash-top-actions .dash-menu>summary{width:34px;height:34px;border-radius:10px}
+
+/* Select items footer on small screens (v264): two rows, strong buttons.
+   Row 1: + New item full width. Row 2: Cancel and Add side by side.
+   Dark buttons on a light tint with a dark border so all three are
+   easy to see at a glance. */
+.sheet-panel-full .sheet-foot{position:relative;z-index:2;background:var(--card,var(--surface))}
+.sheet-panel-full .sheet-foot .btn{font-weight:700;font-size:14px;min-height:44px;height:44px;border-width:1.5px}
+.sheet-panel-full .sheet-foot .sheet-btn-light{background:#eef2f7;color:#0f172a;border:1.5px solid #94a3b8}
+.sheet-panel-full .sheet-foot .sheet-btn-light:hover{background:#e2e8f0}
+.sheet-panel-full .sheet-foot .sheet-btn-add:not(:disabled){background:var(--brand,#4f46e5);color:#fff;border-color:var(--brand,#4f46e5)}
+.sheet-panel-full .sheet-foot .sheet-btn-add:disabled{background:#eef2f7;color:#64748b;border-color:#94a3b8;opacity:1}
+html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-light{background:#1e2a3f;color:#e7edf8;border-color:#475569}
+html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-add:disabled{background:#1e2a3f;color:#94a3bb;border-color:#475569}
+html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-add:not(:disabled){background:var(--brand,#8b93fb);color:#fff;border-color:var(--brand,#8b93fb)}
+@media (max-width:699px){
+  .sheet-panel-full .sheet-foot{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  .sheet-panel-full .sheet-foot-spacer{display:none}
+  .sheet-panel-full .sheet-foot .btn{flex:0 0 auto}
+  .sheet-panel-full .sheet-foot .btn:first-child{flex:1 1 100%;order:1}
+  .sheet-panel-full .sheet-foot .btn:nth-child(3){flex:1 1 calc(40% - 4px);order:2}
+  .sheet-panel-full .sheet-foot .btn:nth-child(4){flex:1 1 calc(60% - 4px);order:3}
+  .sheet-panel-full .sheet-list{padding-bottom:6px}
+}
+@media (min-width:700px){
+  .sheet-panel-full .sheet-foot{display:flex;flex-wrap:nowrap;gap:8px;justify-content:flex-end;align-items:center}
+  .sheet-panel-full .sheet-foot-spacer{display:block;flex:1}
+  .sheet-panel-full .sheet-foot .sheet-btn-light{background:var(--surface-2,#f1f5f9);color:var(--text);border-color:color-mix(in srgb,var(--text) 28%,var(--line))}
+  html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-light{background:rgba(148,163,184,.14);color:var(--text);border-color:rgba(255,255,255,.28)}
+}
