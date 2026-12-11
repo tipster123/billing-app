@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v256';
+           var APP_VERSION = 'v257';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4615,7 +4615,7 @@
         </span>
         ${checked ? `<div class="sheet-qty" data-stop-sheet="1">
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-down" data-id="${it.id}" aria-label="Less">−</button>
-          <input class="inp sheet-qty-inp" type="number" inputmode="numeric" min="0" step="1" data-input="item-sheet-qty" data-id="${it.id}" value="${selQty}" aria-label="Quantity">
+          <input class="inp sheet-qty-inp" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-input="item-sheet-qty" data-id="${it.id}" value="${selQty}" aria-label="Quantity">
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-up" data-id="${it.id}" aria-label="More">+</button>
         </div>` : ''}
       </div>`;
@@ -4646,9 +4646,19 @@
     var prev = host.querySelector('.sheet-list');
     var st = (!opts.resetScroll && prev) ? prev.scrollTop : 0;
     host.innerHTML = itemSheetHTML();
+    host.querySelectorAll('.sheet-qty-inp').forEach(function (inp) {
+      var len = String(inp.value || '').length;
+      var w = len > 2 ? (44 + (len - 2) * 8) : 44;
+      inp.style.width = w + 'px'; inp.style.minWidth = w + 'px'; inp.style.flexBasis = w + 'px';
+    });
     if (!opts.resetScroll) {
       var nl = host.querySelector('.sheet-list');
       if (nl && st) nl.scrollTop = st;
+    }
+    var ae = document.activeElement;
+    if (opts.focusSearch && !(ae && ae.classList && ae.classList.contains('sheet-qty-inp'))) {
+      var si = host.querySelector('[data-input="item-sheet-q"]');
+      if (si) { si.focus(); try { si.setSelectionRange(si.value.length, si.value.length); } catch (e) {} }
     }
     return true;
   }
@@ -16051,6 +16061,11 @@
       scSaveDraft();
       return render();
     }
+    if (kind === 'item-sheet-qty') {
+      var shq3 = itemSheetState ? itemSheetState() : null;
+      if (shq3 && typeof iRenderSheet === 'function') iRenderSheet();
+      return;
+    }
     if (kind === 'sc-note') {
       if (!ui.itmCount) return;
       ui.itmCount.note = el.value;
@@ -16083,24 +16098,32 @@
       if (!qid) return;
       var rawq = String(el.value || '').replace(/[^\d]/g, '');
       if (rawq !== el.value) el.value = rawq;
-      var nq = Math.max(0, Math.floor(Number(rawq) || 0));
-      shq.sel[qid] = nq;
-      if (nq <= 0) delete shq.sel[qid];
-      if (typeof iRenderSheet === 'function' && iRenderSheet()) { var againq2 = document.querySelector('[data-input="item-sheet-qty"][data-id="' + qid + '"]'); if (againq2) { againq2.focus(); try { againq2.setSelectionRange(String(againq2.value || '').length, String(againq2.value || '').length); } catch (e) {} } if (typeof syncViewportHeight === 'function') syncViewportHeight(); return; }
-      render();
-      var againq = document.querySelector('[data-input="item-sheet-qty"][data-id="' + qid + '"]');
-      if (againq) { againq.focus(); try { againq.setSelectionRange(String(againq.value || '').length, String(againq.value || '').length); } catch (e) {} }
-      if (typeof syncViewportHeight === 'function') syncViewportHeight();
+      var elen = String(rawq).length;
+      var grow = elen > 2 ? (44 + (elen - 2) * 8) : 44;
+      el.style.width = grow + 'px'; el.style.minWidth = grow + 'px'; el.style.flexBasis = grow + 'px';
+      var nv = Math.floor(Number(rawq) || 0);
+      if (nv > 0) shq.sel[qid] = nv; else delete shq.sel[qid];
+      /* Update count + Add button in place only. Do not rebuild the sheet
+         while typing: rebuilding drops focus and closes the keyboard, and
+         it clips the typed number to one digit. */
+      var host = $('#iSheetHost');
+      if (host) {
+        var cnt = itemSheetSelectedCount(shq.sel);
+        var sub = host.querySelector('.sheet-head .sub');
+        if (sub) sub.textContent = cnt + ' selected';
+        var addBtn = host.querySelector('[data-act="item-sheet-add"]');
+        if (addBtn) { addBtn.disabled = !cnt; addBtn.textContent = 'Add ' + (cnt ? cnt + ' item' + (cnt > 1 ? 's' : '') : 'items'); }
+      }
       return;
     }
     if (kind === 'item-sheet-q') {
       var sh = itemSheetState ? itemSheetState() : (ui.itemSheet || (ui.itemSheet = { open: false, q: '', sel: {} }));
       sh.q = el.value;
-      if (typeof iRenderSheet === 'function' && iRenderSheet({ resetScroll: true })) { var again2 = document.querySelector('[data-input="item-sheet-q"]'); if (again2) { again2.focus(); try { again2.setSelectionRange(again2.value.length, again2.value.length); } catch(e){} } if (typeof syncViewportHeight === 'function') syncViewportHeight(); return; }
-      render({ resetSheet: true });
-      var again = document.querySelector('[data-input="item-sheet-q"]');
-      if (again) { again.focus(); try { again.setSelectionRange(again.value.length, again.value.length); } catch(e){} }
-      if (typeof syncViewportHeight === 'function') syncViewportHeight();
+      clearTimeout(ui._sheetQTimer);
+      ui._sheetQTimer = setTimeout(function () {
+        if (typeof iRenderSheet === 'function') iRenderSheet({ resetScroll: true, focusSearch: true });
+        else render({ resetSheet: true });
+      }, 250);
       return;
     }
     if (kind === 'p-item-sheet-q') {
