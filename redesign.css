@@ -2683,3 +2683,37 @@ html[data-theme="dark"] .dc-tab.on{background:var(--brand-soft);color:var(--bran
    and avoids the number-input spinner/clip. */
 .sheet-qty-inp{width:56px;min-width:56px;flex-basis:56px;font-size:16px}
 .sheet-qty{flex-wrap:nowrap}
+
+/* Select items footer must stay visible at bottom (v259): the panel is
+   a fixed-height flex column, so the footer never shrinks, keeps its
+   own space after the scroll list, and one row always shows all three
+   buttons. The list scrolls inside the space that is left. */
+.sheet-panel .sheet-foot{flex:0 0 auto}
+.sheet-panel-full .sheet-list{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+@media (max-width:699px){
+  .sheet-panel-full .sheet-foot{flex-wrap:nowrap;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  .sheet-panel-full .sheet-foot-spacer{display:block;flex:1}
+  .sheet-panel-full .sheet-foot .btn{flex:0 1 auto;height:42px;min-height:42px;font-size:13px}
+  .sheet-panel-full .sheet-foot .btn:first-child{flex-basis:auto}
+}
+
+/* Desktop keeps the old bottom sheet (v259 fix): the full-screen panel
+   rules below are phone-only, do not apply them on wide screens. */
+@media (min-width:700px){
+  .sheet-panel-full{max-height:min(84vh, calc(var(--vvh, 100dvh) - 10px))}
+  .sheet-panel-full .sheet-list{flex:1 1 auto;min-height:120px;overflow-y:auto}
+  .sheet-panel-full .sheet-foot{padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+}
+
+/* Select items footer buttons must be clear to see (v259): strong text
+   on New item and Cancel, solid colour on Add when an item is chosen.
+   The bar stays fixed at the panel bottom and never shrinks. */
+.sheet-panel-full .sheet-foot{flex:0 0 auto;background:var(--card,var(--surface));box-shadow:0 -6px 16px -12px rgba(15,23,42,.35)}
+.sheet-panel-full .sheet-foot .btn{color:var(--text);font-weight:650;border-width:1.5px}
+.sheet-panel-full .sheet-foot .sheet-btn-light{background:var(--surface);color:var(--text);border-color:color-mix(in srgb,var(--text) 28%,var(--line))}
+.sheet-panel-full .sheet-foot .sheet-btn-light:hover{background:var(--surface-2)}
+.sheet-panel-full .sheet-foot .sheet-btn-add{border-color:var(--brand)}
+.sheet-panel-full .sheet-foot .sheet-btn-add:not(:disabled){background:var(--brand);color:#fff}
+.sheet-panel-full .sheet-foot .sheet-btn-add:not(:disabled):hover{background:color-mix(in srgb,var(--brand) 88%,#000)}
+.sheet-panel-full .sheet-foot .btn:disabled{opacity:.55;color:var(--muted)}
+html[data-theme="dark"] .sheet-panel-full .sheet-foot .sheet-btn-light{background:rgba(148,163,184,.14);color:var(--text);border-color:rgba(255,255,255,.28)}
