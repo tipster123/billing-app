@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v244';
+           var APP_VERSION = 'v245';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -9639,20 +9639,18 @@
         '<div class="sub">' + money(r.achievedAmt) + ' of ' + money(r.target) + ' · ' + r.pct + '% · ' + esc(incStatusLabel(r.status)) + '</div></div>' +
         '<div class="amt">' + money(r.incentive || 0) + '</div></div>';
     }).join('');
-    var exportBtn = '<button class="btn sm" type="button" data-act="inc-export-month" data-id="' + esc(st.month) + '">Export month: ' + rows.length + ' rows</button>';
-    return banner + '<div class="page-head"><div><h2>Target incentives</h2><div class="sub">Month target achieved, reward claimed, released and settled — for every branch you can see.</div></div></div>' +
+    var summary = '<span><b>' + esc(incMonthName(st.month)) + '</b> · ' + rows.length + ' branch' + (rows.length === 1 ? '' : 'es') + ' · ' + achievedCount + ' achieved · ' + money(totalInc) + (pendingCount ? ' · ' + pendingCount + ' waiting' : '') + '</span>';
+    return banner + '<div class="page-head inc-head"><div><h2>Target incentives</h2></div>' +
+      '<div class="inc-bar-filters">' +
+      '<select class="inp inc-sel inc-year-sel" data-change="inc-year" aria-label="Year" title="Year">' + yearOpts + '</select>' +
+      '<select class="inp inc-sel inc-month-sel" data-change="inc-month" aria-label="Month" title="Month">' + monthOpts + '</select>' +
+      '<select class="inp inc-sel" data-change="inc-branch" aria-label="Branch" title="Branch">' + branchOpts + '</select>' +
+      '<select class="inp inc-sel" data-change="inc-status" aria-label="Status" title="Status">' + statusOpts + '</select>' +
+      '<button class="btn sm" type="button" data-act="inc-export-month" data-id="' + esc(st.month) + '" title="Export this month as CSV">Export month</button>' +
+      '<button class="btn sm" type="button" data-act="inc-export-all" title="Export all history as CSV">Export all</button>' +
+      '</div></div>' +
+      '<div class="sub inc-summary">' + summary + '</div>' +
       notices +
-      '<div class="card"><div class="grid3 inc-filters">' +
-      '<div class="field"><label>Year</label><select class="inp" data-change="inc-year">' + yearOpts + '</select></div>' +
-      '<div class="field"><label>Month</label><select class="inp" data-change="inc-month">' + monthOpts + '</select></div>' +
-      '<div class="field"><label>Branch</label><select class="inp" data-change="inc-branch">' + branchOpts + '</select></div>' +
-      '</div>' +
-      '<div class="grid2 inc-filters" style="margin-top:8px">' +
-      '<div class="field"><label>Status</label><select class="inp" data-change="inc-status">' + statusOpts + '</select></div>' +
-      '<div class="field"><label>&nbsp;</label><div class="row-actions">' + exportBtn + '<button class="btn sm" type="button" data-act="inc-export-all">Export all history</button></div></div>' +
-      '</div>' +
-      '<div class="sub" style="margin-top:8px">' + esc(incMonthName(st.month)) + ' · ' + rows.length + ' branch' + (rows.length === 1 ? '' : 'es') + ' · ' + achievedCount + ' achieved · Incentive total ' + money(totalInc) + (pendingCount ? ' · ' + pendingCount + ' waiting' : '') + ' · Export rows: ' + exportRows.length + '</div>' +
-      '</div>' +
       (rows.length ? list : '<div class="card"><div class="empty"><b>No target for this month</b><div class="sub">The owner sets the month target and reward in Settings → Branches → Edit.</div></div></div>') +
       '<div class="card"><h3>All history</h3><div class="sub" style="margin-bottom:8px">Every month on record for the branches you can see.</div>' +
       (historyRows ? '<div class="row-list">' + historyRows + '</div>' : '<div class="empty compact"><b>No history yet</b>Claims, releases and settlements will appear here.</div>') +
