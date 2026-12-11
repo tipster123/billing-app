@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v254';
+           var APP_VERSION = 'v255';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -4362,7 +4362,7 @@
         : isEst
           ? 'Estimate only — stock in ' + esc(branchName(ui.branch)) + ' is not changed.'
           : 'Stock in ' + esc(branchName(ui.branch)) + ' updates when you save.'}</div>
-      ${itemSheetHTML()}
+      <div id="iSheetHost">${itemSheetHTML()}</div>
     </div>`;
   }
 
@@ -4582,9 +4582,18 @@
     var sh = itemSheetState();
     if (!sh.open) return '';
     var q = sh.q || '';
-    var list = db.items.filter(function (it) {
-      return !it.discontinued && (!q || match(it.name, q) || match(it.code, q) || match(it.cat, q));
-    });
+    var all = [];
+    var matched = 0;
+    for (var i = 0; i < db.items.length; i++) {
+      var it = db.items[i];
+      if (it.discontinued) continue;
+      if (q && !(match(it.name, q) || match(it.code, q) || match(it.cat, q) || match(it.sku, q) || match(it.category, q))) continue;
+      matched++;
+      if (all.length < 60) all.push(it);
+      if (all.length >= 60 && !q) break; /* no search: first 60 only, typing filters the rest */
+    }
+    var more = matched - all.length;
+    var list = all;
     var selCount = itemSheetSelectedCount(sh.sel);
     var recentIds = !q ? recentItemsGet() : [];
     var recentItems = recentIds.map(function (id) { return db.items.find(function (it) { return it.id === id && !it.discontinued; }); }).filter(Boolean);
@@ -4610,7 +4619,7 @@
           <button class="btn sm icon" type="button" data-act="item-sheet-qty-up" data-id="${it.id}" aria-label="More">+</button>
         </div>` : ''}
       </div>`;
-    }).join('') : '<div class="empty sheet-empty"><div class="sheet-empty-ico">📦</div><b>No items found</b><div class="sub">Try a different search, or add a new item.</div></div>';
+    }).join('') + (more > 0 ? '<div class="empty sheet-empty"><div class="sub">Showing first 60 of ' + num(matched) + ' — type to search.</div></div>' : '') : '<div class="empty sheet-empty"><div class="sheet-empty-ico">📦</div><b>No items found</b><div class="sub">Try a different search, or add a new item.</div></div>';
     return `<div class="sheet-overlay open" data-act="close-item-sheet">
       <div class="sheet-panel" data-stop-sheet="1">
         <div class="sheet-head">
@@ -4628,6 +4637,21 @@
         </div>
       </div>
     </div>`;
+  }
+
+
+  function iRenderSheet(opts) {
+    opts = opts || {};
+    var host = $('#iSheetHost');
+    if (!host) return false;
+    var prev = host.querySelector('.sheet-list');
+    var st = (!opts.resetScroll && prev) ? prev.scrollTop : 0;
+    host.innerHTML = itemSheetHTML();
+    if (!opts.resetScroll) {
+      var nl = host.querySelector('.sheet-list');
+      if (nl && st) nl.scrollTop = st;
+    }
+    return true;
   }
 
   function lineQtyMap(lines) {
@@ -6778,9 +6802,18 @@
     var sh = pItemSheetState();
     if (!sh.open) return '';
     var q = sh.q || '';
-    var list = db.items.filter(function (it) {
-      return !it.discontinued && (!q || match(it.name, q) || match(it.code, q) || match(it.cat, q) || match(it.sku, q) || match(it.category, q));
-    });
+    var pAll = [];
+    var pMatched = 0;
+    for (var pi = 0; pi < db.items.length; pi++) {
+      var pit = db.items[pi];
+      if (pit.discontinued) continue;
+      if (q && !(match(pit.name, q) || match(pit.code, q) || match(pit.cat, q) || match(pit.sku, q) || match(pit.category, q))) continue;
+      pMatched++;
+      if (pAll.length < 60) pAll.push(pit);
+      if (pAll.length >= 60 && !q) break;
+    }
+    var pMore = pMatched - pAll.length;
+    var list = pAll;
     var selCount = pItemSheetSelectedCount(sh.sel);
     var hideMoney = (typeof purchaseApprovalMode === 'function') && purchaseApprovalMode() && !(pDraft && (pDraft.approving || pDraft.editing));
     var rows = list.length ? list.map(function (it) {
@@ -6800,7 +6833,7 @@
           <button class="btn sm icon" type="button" data-act="p-item-sheet-qty-up" data-id="${it.id}" aria-label="More">+</button>
         </div>` : ''}
       </div>`;
-    }).join('') : '<div class="empty" style="margin:8px 0"><b>' + (db.items.length ? 'No items found' : 'No items yet') + '</b>' + (db.items.length ? 'Try a different search.' : 'Tap “+ New item” below to add your first item.') + '</div>';
+    }).join('') + (pMore > 0 ? '<div class="empty" style="margin:8px 0"><div class="sub">Showing first 60 of ' + num(pMatched) + ' — type to search.</div></div>' : '') : '<div class="empty" style="margin:8px 0"><b>' + (db.items.length ? 'No items found' : 'No items yet') + '</b>' + (db.items.length ? 'Try a different search.' : 'Tap “+ New item” below to add your first item.') + '</div>';
     return `<div class="sheet-overlay open" data-act="close-p-item-sheet">
       <div class="sheet-panel" data-stop-sheet="1">
         <div class="sheet-head">
@@ -13840,16 +13873,14 @@
     if (action === 'open-item-sheet') {
       var sh = itemSheetState();
       sh.open = true; sh.q = ''; sh.sel = {};
+      if (typeof iRenderSheet === 'function' && iRenderSheet()) return;
       return render();
     }
     if (action === 'close-item-sheet') {
-      // ignore clicks inside panel bubbled to overlay
-      if (el && el.classList && el.classList.contains('sheet-overlay')) {
-        // act() doesn't receive event target details; allow close only when overlay element itself triggered action
-      }
       var shc = itemSheetState();
       if (!shc.open) return;
       shc.open = false;
+      if (typeof iRenderSheet === 'function' && iRenderSheet()) return;
       return render();
     }
     if (action === 'item-sheet-toggle') {
@@ -13857,12 +13888,14 @@
       if (!id) return;
       var cur = Math.max(0, Math.floor(Number(sht.sel[id]) || 0));
       sht.sel[id] = cur > 0 ? 0 : 1;
+      if (typeof iRenderSheet === 'function' && iRenderSheet()) return;
       return render();
     }
     if (action === 'item-sheet-qty-up') {
       var shu = itemSheetState();
       if (!id) return;
       shu.sel[id] = Math.max(0, Math.floor(Number(shu.sel[id]) || 0)) + 1;
+      if (typeof iRenderSheet === 'function' && iRenderSheet()) return;
       return render();
     }
     if (action === 'item-sheet-qty-down') {
@@ -13870,6 +13903,7 @@
       if (!id) return;
       var nq = Math.max(0, Math.floor(Number(shd.sel[id]) || 0) - 1);
       shd.sel[id] = nq;
+      if (typeof iRenderSheet === 'function' && iRenderSheet()) return;
       return render();
     }
     if (action === 'item-sheet-add') {
@@ -16053,6 +16087,7 @@
       var nq = Math.max(0, Math.floor(Number(rawq) || 0));
       shq.sel[qid] = nq;
       if (nq <= 0) delete shq.sel[qid];
+      if (typeof iRenderSheet === 'function' && iRenderSheet()) { var againq2 = document.querySelector('[data-input="item-sheet-qty"][data-id="' + qid + '"]'); if (againq2) { againq2.focus(); try { againq2.setSelectionRange(String(againq2.value || '').length, String(againq2.value || '').length); } catch (e) {} } if (typeof syncViewportHeight === 'function') syncViewportHeight(); return; }
       render();
       var againq = document.querySelector('[data-input="item-sheet-qty"][data-id="' + qid + '"]');
       if (againq) { againq.focus(); try { againq.setSelectionRange(String(againq.value || '').length, String(againq.value || '').length); } catch (e) {} }
@@ -16062,8 +16097,7 @@
     if (kind === 'item-sheet-q') {
       var sh = itemSheetState ? itemSheetState() : (ui.itemSheet || (ui.itemSheet = { open: false, q: '', sel: {} }));
       sh.q = el.value;
-      /* a new search starts at the top of the list; keeping the old position
-         would hide the matches */
+      if (typeof iRenderSheet === 'function' && iRenderSheet({ resetScroll: true })) { var again2 = document.querySelector('[data-input="item-sheet-q"]'); if (again2) { again2.focus(); try { again2.setSelectionRange(again2.value.length, again2.value.length); } catch(e){} } if (typeof syncViewportHeight === 'function') syncViewportHeight(); return; }
       render({ resetSheet: true });
       var again = document.querySelector('[data-input="item-sheet-q"]');
       if (again) { again.focus(); try { again.setSelectionRange(again.value.length, again.value.length); } catch(e){} }
