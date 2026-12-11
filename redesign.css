@@ -2617,3 +2617,25 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 /* small red dot on the phone More button when the Incentives tab has a waiting notification */
 #bnavMore{position:relative}
 .bnav-dot{position:absolute;top:6px;right:calc(50% - 18px);width:9px;height:9px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px var(--card,#fff)}
+
+/* Incentive history page (v250): compact rows, tap to expand full details */
+.inc-h-card{padding:2px 0}
+.inc-h-list{display:flex;flex-direction:column}
+.inc-h-row{position:relative;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:10px 34px 10px 12px;cursor:pointer;font:inherit;color:var(--text)}
+.inc-h-row:last-child{border-bottom:0}
+.inc-h-row:hover,.inc-h-row.on{background:var(--hover,#f4f6f8)}
+html[data-theme="dark"] .inc-h-row:hover,html[data-theme="dark"] .inc-h-row.on{background:rgba(255,255,255,.06)}
+.inc-h-row:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+.inc-h-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inc-h-t{font-weight:800;font-size:14px}
+.inc-h-sub{display:block;color:var(--muted,#667);font-size:12px;margin-top:2px}
+.inc-h-chev{position:absolute;right:12px;top:12px;color:var(--muted,#667);font-size:16px;line-height:1}
+.inc-h-detail{padding:4px 12px 12px;border-bottom:1px solid var(--line)}
+.inc-h-card>.inc-h-list>.inc-h-detail:last-child{border-bottom:0}
+.inc-h-dt{display:flex;justify-content:space-between;gap:14px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.inc-h-dt:last-child{border-bottom:0}
+.inc-h-dt span{color:var(--muted,#667)}
+.inc-h-dt b{text-align:right;font-weight:600}
+.inc-h-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;font:inherit;color:var(--text);margin-top:12px}
+.inc-h-link:hover{border-color:var(--primary)}
+.inc-h-link .grow{flex:1}.inc-h-link b{display:block}

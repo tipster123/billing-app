@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v249';
+           var APP_VERSION = 'v250';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2203,7 +2203,9 @@
     /* everyone's own page — open for any signed-in person, no permission needed */
     { id: 'profile', label: 'My profile', icon: 'staff', perm: 'dashboard', title: 'My profile' },
     /* full compare page, opened from the Targets card or My profile */
-    { id: 'compare', label: 'Compare targets', icon: 'chart', perm: 'dashboard', title: 'Compare targets', hideNav: true }
+    { id: 'compare', label: 'Compare targets', icon: 'chart', perm: 'dashboard', title: 'Compare targets', hideNav: true },
+    /* incentive history: compact list of every month, tap a row for full details */
+    { id: 'inc-history', label: 'Incentive history', icon: 'money', perm: 'dashboard', title: 'Incentive history', hideNav: true }
   ];
 
   function tabDef(id) { return TABS.filter(function (t) { return t.id === id; })[0] || TABS[0]; }
@@ -2256,7 +2258,7 @@
     if (id === 'sync') return !!S.currentStaff();
     if (id === 'direct') return !!S.isOwner();
     if (id === 'profile') return !!S.currentStaff();
-    if (id === 'incentives') return !!S.currentStaff();
+    if (id === 'incentives' || id === 'inc-history') return !!S.currentStaff();
     if (id === 'purchases') return !!(can('purchases') || canSubmitPurchase());
     if (id === 'damage') return !!(can('damage') || can('damage.entry') || can('damage.settle') || can('damage.delete'));
     var d = tabDef(id);
@@ -2713,6 +2715,7 @@
       else if (ui.tab === 'expenses') v.innerHTML = viewExpenses();
       else if (ui.tab === 'reports') v.innerHTML = viewReports();
       else if (ui.tab === 'incentives') v.innerHTML = viewIncentives();
+      else if (ui.tab === 'inc-history') v.innerHTML = viewIncHistory();
       else if (ui.tab === 'staff') v.innerHTML = viewStaff();
       else if (ui.tab === 'profile') v.innerHTML = viewProfile();
       else if (ui.tab === 'compare') v.innerHTML = viewCompare();
@@ -9552,11 +9555,11 @@
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function incExportRows(rows) {
-    var head = ['Month', 'Branch', 'Target', 'Achieved', 'Achieved %', 'Incentive', 'Status', 'Claimed by', 'Claimed on', 'Released by', 'Released on', 'Settled by', 'Settled on'];
+    var head = ['Month', 'Branch', 'Target', 'Achieved', 'Achieved %', 'Achieved on', 'Incentive', 'Status', 'Claimed by', 'Claimed on', 'Released by', 'Released on', 'Settled by', 'Settled on'];
     var lines = [head.map(incCsvEscape).join(',')];
     rows.forEach(function (r) {
       var rec = r.rec || {};
-      lines.push([r.month, r.branchName, r.target, r.achievedAmt, r.pct + '%', r.incentive, incStatusLabel(r.status),
+      lines.push([r.month, r.branchName, r.target, r.achievedAmt, r.pct + '%', incAchievedDateStr(r), r.incentive, incStatusLabel(r.status),
         rec.claimedByName || '', rec.claimedAt ? fmtDate(new Date(rec.claimedAt).toISOString().slice(0, 10)) : '',
         rec.releasedByName || '', rec.releasedAt ? fmtDate(new Date(rec.releasedAt).toISOString().slice(0, 10)) : '',
         rec.settledByName || '', rec.settledAt ? fmtDate(new Date(rec.settledAt).toISOString().slice(0, 10)) : ''].map(incCsvEscape).join(','));
@@ -9574,6 +9577,101 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 4000);
     toast('Exported ' + rows.length + ' row' + (rows.length === 1 ? '' : 's'));
+  }
+  function incDateStr(ts) { return ts ? fmtDate(new Date(ts).toISOString().slice(0, 10)) : ''; }
+  function incAchievedAt(r) {
+    var rec = (r && r.rec) || null; if (!rec) return 0;
+    if (rec.created) return Number(rec.created) || 0;
+    var h = (rec.history || []).filter(function (x) { return /[Tt]arget achieved/.test(x.text || ''); })[0];
+    return h ? (Number(h.at) || 0) : 0;
+  }
+  function incAchievedDateStr(r) { return incDateStr(incAchievedAt(r)); }
+  function incHistState() {
+    if (!ui.incH || typeof ui.incH !== 'object') ui.incH = {};
+    var st = ui.incH;
+    if (!st.branch) st.branch = 'all';
+    if (!st.status) st.status = 'all';
+    if (st.open == null) st.open = '';
+    return st;
+  }
+  function incHistKey(r) { return r.saved && r.rec ? r.rec.id : (r.branchId + '|' + r.month); }
+  function viewIncHistory() {
+    var st = incHistState();
+    var branches = S.visibleBranches();
+    var branchOpts = '<option value="all"' + (st.branch === 'all' ? ' selected' : '') + '>All branches</option>' +
+      branches.map(function (b) {
+        return '<option value="' + esc(b.id) + '"' + (st.branch === b.id ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+      }).join('');
+    var statusOpts = [['all', 'All statuses'], ['not_target', 'Not achieved'], ['achieved', 'Achieved'], ['claimed', 'Claimed'], ['released', 'Released'], ['settled', 'Settled']]
+      .map(function (o) { return '<option value="' + o[0] + '"' + (st.status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+    var rows = incAllMonthsRows().filter(function (r) {
+      if (!r.saved && r.status === 'not_target' && !(r.target > 0)) return false;
+      if (st.branch !== 'all' && r.branchId !== st.branch) return false;
+      if (st.status !== 'all' && r.status !== st.status) return false;
+      return true;
+    });
+    var list = rows.map(function (r) {
+      var rec = r.rec || {};
+      var key = incHistKey(r);
+      var open = st.open === key;
+      var achOn = incAchievedDateStr(r);
+      var setOn = incDateStr(rec.settledAt);
+      var head = '<button type="button" class="inc-h-row' + (open ? ' on' : '') + '" data-act="inc-h-toggle" data-id="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+        '<span class="inc-h-main"><span class="inc-h-t">' + esc(r.branchName) + ' · ' + esc(incMonthName(r.month)) + '</span>' +
+        '<span class="badge ' + (r.status === 'settled' || r.status === 'achieved' ? 'ok' : (r.status === 'not_target' ? '' : 'warn')) + '">' + esc(incStatusLabel(r.status)) + '</span></span>' +
+        '<span class="inc-h-sub">Target ' + money(r.target) + ' · Achieved ' + money(r.achievedAmt) + ' (' + r.pct + '%) · Reward ' + money(r.incentive || 0) + '</span>' +
+        '<span class="inc-h-sub">Achieved on ' + (achOn || '—') + ' · Settled on ' + (setOn || '—') + '</span>' +
+        '<span class="inc-h-chev">' + (open ? '▾' : '›') + '</span></button>';
+      if (!open) return head;
+      var still = r.target > 0 ? Math.max(0, r2(r.target - r.achievedAmt)) : 0;
+      var lines = [];
+      lines.push(['Month', incMonthName(r.month)]);
+      lines.push(['Month target', money(r.target)]);
+      lines.push(['Achieved', money(r.achievedAmt) + ' (' + r.pct + '%)' + (still > 0 && r.status === 'not_target' ? ' · still needed ' + money(still) : '')]);
+      lines.push(['Achieved on', achOn || '—']);
+      lines.push(['Incentive (reward)', money(r.incentive || 0)]);
+      lines.push(['Status', incStatusLabel(r.status)]);
+      if (rec.claimedByName || rec.claimedAt) lines.push(['Claimed', (rec.claimedByName || 'staff') + (rec.claimedAt ? ' · ' + incDateStr(rec.claimedAt) : '')]);
+      if (rec.releasedByName || rec.releasedAt) lines.push(['Released', (rec.releasedByName || 'owner') + (rec.releasedAt ? ' · ' + incDateStr(rec.releasedAt) : '')]);
+      if (rec.settledByName || rec.settledAt) lines.push(['Settlement', (rec.settledByName || 'branch manager') + (rec.settledAt ? ' · ' + incDateStr(rec.settledAt) : '')]);
+      if (rec.expenseId) {
+        var ex = db.expenses.filter(function (x) { return x.id === rec.expenseId; })[0];
+        if (ex) lines.push(['Expense', esc(ex.note || 'Incentive') + ' · ' + money(ex.amount) + ' · Cash · ' + fmtDate(ex.date)]);
+      }
+      if (r.status === 'claimed' && (rec.reminders || []).length) {
+        var lr = rec.reminders[rec.reminders.length - 1];
+        lines.push(['Reminders', rec.reminders.length + ' · last by ' + (lr.byName || 'staff') + (lr.at ? ' · ' + incDateStr(lr.at) : '')]);
+      }
+      var dt = lines.map(function (l) {
+        return '<div class="inc-h-dt"><span>' + esc(l[0]) + '</span><b>' + l[1] + '</b></div>';
+      }).join('');
+      var hist = (rec.history || []).map(function (h) {
+        return '<div class="sub inc-hist">' + esc(h.date ? fmtDate(h.date) : '') + (h.by ? ' · ' + esc(h.by) : '') + ' — ' + esc(h.text) + '</div>';
+      }).join('');
+      var btns = '';
+      if (S.isOwner()) btns += '<button class="btn sm" type="button" data-act="inc-set-target" data-id="' + esc(r.branchId) + '">Set target</button>';
+      if (r.status === 'achieved' && r.incentive > 0) btns += '<button class="btn primary sm" type="button" data-act="inc-claim" data-id="' + esc(r.branchId) + '">Claim reward</button>';
+      if (r.status === 'claimed') {
+        if (S.isOwner()) btns += '<button class="btn primary sm" type="button" data-act="inc-release" data-id="' + esc(rec.id || '') + '">Release incentive</button>';
+        else btns += '<button class="btn sm" type="button" data-act="inc-remind" data-id="' + esc(rec.id || '') + '">Remind owner</button>';
+      }
+      if (r.status === 'released' && S.currentStaff().role === 'manager') btns += '<button class="btn primary sm" type="button" data-act="inc-settle" data-id="' + esc(rec.id || '') + '">Settle</button>';
+      if (r.status === 'released' && S.currentStaff().role !== 'manager') btns += '<span class="sub">Waiting for branch manager</span>';
+      return head + '<div class="inc-h-detail"><div class="tbar inc-bar"><span style="width:' + Math.min(100, r.pct) + '%"></span></div>' + dt +
+        (hist ? '<div style="margin-top:8px">' + hist + '</div>' : '') +
+        (btns ? '<div class="row-actions" style="margin-top:10px">' + btns + '</div>' : '') + '</div>';
+    }).join('');
+    var settledN = rows.filter(function (r) { return r.status === 'settled'; }).length;
+    var totalPaid = rows.reduce(function (sum, r) { return r.status === 'settled' ? r2(sum + (Number(r.incentive) || 0)) : sum; }, 0);
+    return '<div class="page-head inc-head"><div><h2>Incentive history</h2><div class="sub">' + rows.length + ' month' + (rows.length === 1 ? '' : 's') + ' · ' + settledN + ' settled · ' + money(totalPaid) + ' paid</div></div>' +
+      '<div class="inc-bar-filters">' +
+      '<label class="inc-lab">Branch <select class="inp inc-sel inc-branch-sel" data-change="inc-h-branch" aria-label="Branch">' + branchOpts + '</select></label>' +
+      '<label class="inc-lab">Status <select class="inp inc-sel inc-status-sel" data-change="inc-h-status" aria-label="Status">' + statusOpts + '</select></label>' +
+      '<button class="btn sm" type="button" data-act="inc-go-page">← Incentives</button>' +
+      '<button class="btn sm" type="button" data-act="inc-export-history" title="Export this history as CSV">Export</button>' +
+      '</div></div>' +
+      (rows.length ? '<div class="card inc-h-card"><div class="inc-h-list">' + list + '</div></div>'
+        : '<div class="card"><div class="empty"><b>No incentive history</b><div class="sub">Months with a target, a claim, a release or a settlement will appear here.</div></div></div>');
   }
   function viewIncentives() {
     var st = incState();
@@ -9598,7 +9696,7 @@
       var pending = incRecords().filter(function (r) {
         return r.status === 'claimed' && incCanSee(r.branchId);
       });
-      var rem = incRecords().filter(function (r) { return (r.reminders || []).length; });
+      var rem = incRecords().filter(function (r) { return r.status === 'claimed' && (r.reminders || []).length && incCanSee(r.branchId); });
       if (pending.length || rem.length) {
         var rows2 = '';
         pending.forEach(function (r) {
@@ -9644,7 +9742,7 @@
       if (rec.claimedByName) meta.push('Claimed by ' + rec.claimedByName + (rec.claimedAt ? ' · ' + fmtDate(new Date(rec.claimedAt).toISOString().slice(0, 10)) : ''));
       if (rec.releasedByName) meta.push('Released by ' + rec.releasedByName + (rec.releasedAt ? ' · ' + fmtDate(new Date(rec.releasedAt).toISOString().slice(0, 10)) : ''));
       if (rec.settledByName) meta.push('Settled by ' + rec.settledByName + (rec.settledAt ? ' · ' + fmtDate(new Date(rec.settledAt).toISOString().slice(0, 10)) : ''));
-      if ((rec.reminders || []).length) {
+      if (r.status === 'claimed' && (rec.reminders || []).length) {
         var lr = rec.reminders[rec.reminders.length - 1];
         meta.push('Last reminder by ' + (lr.byName || 'staff') + (lr.at ? ' · ' + fmtDate(new Date(lr.at).toISOString().slice(0, 10)) : ''));
       }
@@ -9679,9 +9777,7 @@
       '<div class="sub inc-summary">' + summary + '</div>' +
       notices +
       (rows.length ? list : '<div class="card"><div class="empty"><b>No target for this month</b><div class="sub">The owner can press Set target here, or set it in Settings → Branches → Edit.</div></div></div>') +
-      '<div class="card"><h3>All history</h3><div class="sub" style="margin-bottom:8px">Every month on record for the branches you can see.</div>' +
-      (historyRows ? '<div class="row-list">' + historyRows + '</div>' : '<div class="empty compact"><b>No history yet</b>Claims, releases and settlements will appear here.</div>') +
-      '</div>';
+      '<button type="button" class="card inc-h-link" data-act="inc-go-history"><span class="grow"><b>Incentive history</b><span class="sub">Every month — target, achieved date, reward and settlement date. Tap a month for full details.</span></span><span class="dash-go">›</span></button>';
   }
   function incActionClaim(branchId) {
     var me = S.currentStaff(); if (!me) return toast('Sign in first');
@@ -9736,6 +9832,7 @@
     if (rec.status !== 'released') return toast('Owner has not released it yet');
     rec.status = 'settled';
     rec.settledById = me.id; rec.settledByName = me.name || ''; rec.settledAt = Date.now();
+    rec.reminders = []; /* reminder was only for the wait before release; settled closes it */
     incLog(rec, 'Settled by ' + (rec.settledByName || 'staff') + '. Reward received: ' + money(rec.incentive) + '.');
     logActivity('Settled ' + incMonthName(rec.month) + ' incentive for ' + branchName(rec.branchId), 'incentive');
     save(); render();
@@ -14552,6 +14649,18 @@
     if (action === 'inc-settle') return incActionSettle(id);
     if (action === 'inc-remind') return incActionRemind(id);
     if (action === 'inc-go-page') { go('incentives'); return; }
+    if (action === 'inc-go-history') { go('inc-history'); return; }
+    if (action === 'inc-h-toggle') { var hs = incHistState(); hs.open = (hs.open === id) ? '' : id; return render(); }
+    if (action === 'inc-export-history') {
+      var hs2 = incHistState();
+      var hrows = incAllMonthsRows().filter(function (r) {
+        if (!r.saved && r.status === 'not_target' && !(r.target > 0)) return false;
+        if (hs2.branch !== 'all' && r.branchId !== hs2.branch) return false;
+        if (hs2.status !== 'all' && r.status !== hs2.status) return false;
+        return true;
+      });
+      return incDownloadCsv(hrows, 'all');
+    }
     if (action === 'inc-export') {
       var st2 = incState();
       var filtB = S.isOwner() ? st2.branch : (S.visibleBranches()[0] ? S.visibleBranches()[0].id : st2.branch);
@@ -16236,6 +16345,8 @@
     if (kind === 'inc-month') { var stM = incState(); stM.month = el.value || ymNow(); if (stM.month) stM.year = stM.month.slice(0, 4); return render(); }
     if (kind === 'inc-branch') { incState().branch = el.value || 'all'; return render(); }
     if (kind === 'inc-status') { incState().status = el.value || 'all'; return render(); }
+    if (kind === 'inc-h-branch') { incHistState().branch = el.value || 'all'; return render(); }
+    if (kind === 'inc-h-status') { incHistState().status = el.value || 'all'; return render(); }
     if (kind === 'bin-kind') { binState().kind = el.value || 'all'; return render(); }
     if (kind === 'bin-sort') { binState().sort = el.value || 'new'; return render(); }
     if (kind === 'exp-paid-flag') { updateExpBalHint(); return; }
