@@ -3294,3 +3294,38 @@ input,textarea,select,[contenteditable="true"]{user-select:text;-webkit-user-sel
 #netPill.is-checking .net-txt{display:inline-block;animation:spinPulse .8s ease-in-out infinite}
 @keyframes spinPulse{0%,100%{opacity:1}50%{opacity:.45}}
 input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"]{cursor:pointer}
+
+/* v285: FAB align fix.
+   One place sets size and place. Mobile: 56x56, square corners,
+   centered icon, sits 14px above the bottom menu.
+   Desktop (900px+): pill with text, sits 24px from right and bottom.
+   The icon uses block display and no gap, so the + stays in the center. */
+.fab{
+  position:fixed!important;
+  box-sizing:border-box;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:0!important;
+  line-height:0!important;
+}
+.fab svg{display:block!important;margin:0!important;flex:none!important}
+.fab .ripple-ink{z-index:1}
+@media (max-width:899px){
+  .fab{
+    right:16px!important;
+    bottom:calc(var(--bnav-h,64px) + 14px + env(safe-area-inset-bottom,0px))!important;
+    width:56px!important;height:56px!important;min-width:56px!important;
+    padding:0!important;border-radius:18px!important;
+  }
+  .fab span{display:none!important}
+}
+@media (min-width:900px){
+  .fab{
+    right:24px!important;bottom:24px!important;inset-inline-end:24px!important;
+    width:auto!important;height:52px!important;min-width:0!important;
+    padding:0 20px 0 16px!important;gap:8px!important;
+    border-radius:999px!important;line-height:1.2!important;
+  }
+  .fab span{display:inline!important}
+}

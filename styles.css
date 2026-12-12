@@ -136,8 +136,9 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .fab:active{transform:translateY(0) scale(.98)}
 .fab:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
 @media(max-width:640px){
-  .fab{right:16px;bottom:calc(18px + env(safe-area-inset-bottom, 0px));height:56px;width:56px;padding:0;justify-content:center;border-radius:50%}
+  .fab{right:16px;bottom:calc(var(--bnav-h,64px) + 14px + env(safe-area-inset-bottom, 0px));height:56px;width:56px;padding:0;gap:0;justify-content:center;align-items:center;border-radius:18px}
   .fab span{display:none}
+  .fab svg{margin:0;display:block}
 }
 
 .who{display:flex;align-items:center;gap:8px;padding:3px 10px 3px 3px;
@@ -1710,8 +1711,9 @@ html[data-theme="dark"] .bnav{
 .scrim.show{opacity:1;pointer-events:auto}
 
 /* FAB above bottom nav on mobile */
-.fab{right:14px;bottom:calc(var(--bnav-h) + 14px + env(safe-area-inset-bottom,0px));height:52px;width:52px;padding:0;justify-content:center;border-radius:16px;z-index:85}
+.fab{right:16px;bottom:calc(var(--bnav-h,64px) + 14px + env(safe-area-inset-bottom,0px));height:56px;width:56px;padding:0;gap:0;display:inline-flex;align-items:center;justify-content:center;border-radius:18px;z-index:85;line-height:0}
 .fab span{display:none}
+.fab svg{margin:0;display:block;flex:none}
 
 /* Cards, KPIs, lists - touch friendly */
 .page-head{margin-bottom:14px;gap:10px}
