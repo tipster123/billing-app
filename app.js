@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v295';
+           var APP_VERSION = 'v296';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -8791,6 +8791,30 @@
       db.damages.push(entry);
       undoRows.push({ itemId: it.id, before: before, entryId: entry.id });
     });
+    if (!db.stockcounts) db.stockcounts = [];
+    var countRec = {
+      id: uid(), date: today(), created: Date.now(),
+      branchId: d.branchId,
+      staffId: me ? me.id : '',
+      byName: me ? me.name : '',
+      note: String(d.note || '').trim(),
+      status: 'applied',
+      counted: st.counted,
+      total: st.total,
+      appliedAt: Date.now(),
+      appliedBy: me ? me.id : '',
+      appliedByName: me ? me.name : '',
+      items: diffs.map(function (x) {
+        var it = itemById(x.id);
+        return {
+          itemId: x.id, name: x.name,
+          have: x.have, counted: x.counted, delta: x.delta,
+          cost: it ? Number(it.cost) || 0 : 0,
+          applied: true, appliedAt: Date.now(), appliedByName: me ? me.name : ''
+        };
+      })
+    };
+    db.stockcounts.unshift(countRec);
     logActivity('Stock count at ' + branchName(d.branchId) + ': ' + st.counted + ' item' + (st.counted === 1 ? '' : 's') + ' checked, ' +
       (diffs.length ? diffs.length + ' corrected' : 'everything matched'), 'stock');
     ui.itmCount = null;
@@ -8808,6 +8832,7 @@
       db.damages = db.damages.filter(function (x) {
         return !undoRows.some(function (r) { return r.entryId === x.id; });
       });
+      db.stockcounts = (db.stockcounts || []).filter(function (x) { return x.id !== countRec.id; });
     } } } : null);
   }
 
