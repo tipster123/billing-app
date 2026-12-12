@@ -3234,6 +3234,12 @@ body.sheet-open-xs .fab{display:none!important}
 .itm-row .itm-meta{min-width:64px}
 .itm-row .itm-price{display:none}
 .itm-row .itm-stock{font-size:20px}
+
+/* v287: item row 3-dot menu was squeezed out on small screens.
+   Keep the action button at its own size. */
+.cust-dots{flex:0 0 auto!important;min-width:26px!important;width:26px!important}
+.itm-row .itm-meta{flex:0 0 auto}
+
 .itm-gallery{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--surface-2,var(--card));margin:0 0 12px}
 .itm-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .itm-track::-webkit-scrollbar{display:none}
