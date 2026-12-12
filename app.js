@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v294';
+           var APP_VERSION = 'v295';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2298,6 +2298,8 @@
       } else {
         list.push(data);
         changed = 1;
+        /* a bill saved on another phone: tell the staff here too */
+        if (t.key === 'invoices' && msg.eventType === 'INSERT') remoteBillNotify(data);
       }
       try { map[id] = cloudHash(JSON.stringify(t.row(data))); } catch (e) {}
     }
@@ -5083,6 +5085,30 @@
         id: notifIdFor('bill-' + inv.id),
         title: 'Bill ' + inv.no + ' \u00b7 ' + money(inv.total),
         body: body,
+        channelId: BILL_CHANNEL,
+        extra: { invoiceId: inv.id, no: inv.no }
+      }] });
+    }).catch(function () {});
+  }
+
+  /* A bill saved on another phone reaches this one over the live link. Tell the
+     staff here: a small message on screen, and a phone notification when the app
+     runs inside Android. Works while the app is open on this phone. */
+  function remoteBillNotify(inv) {
+    if (!inv || !inv.no) return;
+    var cust = findCust(inv.customerId);
+    var who = String(inv.byName || (cust ? cust.name : '') || '').trim();
+    toast('New bill ' + inv.no + ' \u00b7 ' + money(inv.total) + (who ? ' \u00b7 ' + who : ''));
+    var LN = nativePlugin('LocalNotifications');
+    if (!LN) return;
+    LN.checkPermissions().then(function (st) {
+      return (st && st.display === 'granted') ? st : LN.requestPermissions();
+    }).then(function (st) {
+      if (!st || st.display !== 'granted') return;
+      return LN.schedule({ notifications: [{
+        id: notifIdFor('remote-' + inv.id),
+        title: 'New bill ' + inv.no + ' \u00b7 ' + money(inv.total),
+        body: (who || 'Another phone') + ' saved a bill on ' + branchName(inv.branchId || ui.branch),
         channelId: BILL_CHANNEL,
         extra: { invoiceId: inv.id, no: inv.no }
       }] });

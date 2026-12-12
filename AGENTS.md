@@ -729,6 +729,10 @@ Rules to keep:
   switches to that bill's branch, opens **Invoices** and shows the bill preview. The manifest carries
   `POST_NOTIFICATIONS`. A browser tab has no plugin, so every call is a guarded no-op there.
   Only **new** bills notify — an edit through `updateInvoice` does not.
+- **A bill from another phone (v295).** `rtIncoming` calls `remoteBillNotify(data)` when an
+  `invoices` INSERT arrives over the live link: a toast here, plus a phone notification when the app
+  is Android. This only works while this phone has the app open and the live link is joined; a phone
+  whose app is closed needs a real push service (Firebase), which the project does not use.
 - **Status bar (v294).** `@capacitor/status-bar` is a dependency; `nativeStatusBar()` sets
   `overlaysWebView:false`, `style` `DARK` on the light theme and `LIGHT` on the dark theme, and the
   bar colour `#f5f7fb` / `#0a0f19`. `applyTheme` calls it, so the bar follows a theme switch.
