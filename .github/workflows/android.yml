@@ -48,12 +48,12 @@ jobs:
       - name: Copy the web app into www/
         run: npm run web:copy
 
-      # copy only: this app has no native plugins, so the plugin update step is
-      # not needed. A failure prints its reason as an annotation on the run.
+      # sync registers the native plugins (local notifications) in Gradle.
+      # A failure prints its reason as an annotation on the run.
       - name: Sync Capacitor
         run: |
           set +e
-          npx cap copy android 2>&1 | tee /tmp/cap.log
+          npx cap sync android 2>&1 | tee /tmp/cap.log
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             msg=$(tail -25 /tmp/cap.log | tr '\n' ' ' | cut -c1-900)

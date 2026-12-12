@@ -717,9 +717,18 @@ Rules to keep:
 - Building needs **Node 24+** (the Capacitor CLI refuses older), JDK 21 and the Android SDK
   (`compileSdk`/`targetSdk` 37, `minSdk` 26, in `android/variables.gradle`). The Freebuff VM has
   no JDK and no SDK, so `gradlew` cannot run here — use the Actions workflow or Android Studio.
-- The workflow runs `npx cap copy android` (no native plugins, so no plugin update step) and
-  uploads `app-debug-apk` (about 5 MB). Signed-in GitHub users download it from Actions → the run
-  → Artifacts. A debug APK installs on a phone after "install unknown apps" is allowed.
+- The workflow runs `npx cap sync android` (which registers the native plugins in Gradle) and
+  uploads `app-debug-apk`. The same file is published on the Releases page under the fixed tag
+  `apk-latest`, so the download link never changes. A debug APK installs on a phone after
+  "install unknown apps" is allowed.
+- **Bill notification (v293).** `@capacitor/local-notifications` is a dependency. `notifyInvoice(inv)`,
+  called at the end of `saveBill`, posts on the channel `bills`: title `Bill INV-1041 · ₹ 1,530.00`,
+  body `customer · N items · ₹ due|fully paid`, and `extra.invoiceId`. `nativeNotificationsStart()`
+  (top level, just before the service-worker block) makes the channel, asks for permission and
+  listens for `localNotificationActionPerformed`; a tap runs `openInvoiceFromNotification(id)`, which
+  switches to that bill's branch, opens **Invoices** and shows the bill preview. The manifest carries
+  `POST_NOTIFICATIONS`. A browser tab has no plugin, so every call is a guarded no-op there.
+  Only **new** bills notify — an edit through `updateInvoice` does not.
 - A blob download (`pdf-download`, `pdf-share`) may not open inside the Android WebView.
   Test those two buttons on the phone after an app change.
 - Bump `versionCode` / `versionName` in `android/app/build.gradle` before a Play Store

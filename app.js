@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v292';
+           var APP_VERSION = 'v293';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -5046,6 +5046,84 @@
     toast('Change anything you need, then tap Save Bill again');
   }
 
+  /* ------------------------------------------- Android bill notification */
+  /* A bill saved inside the Android app also puts a phone notification with
+     the bill details. Tapping that notification opens the same bill. A browser
+     tab has no plugin, so every call is guarded and quietly does nothing. */
+  var BILL_CHANNEL = 'bills';
+
+  function nativePlugin(name) {
+    var cap = window.Capacitor;
+    if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) return null;
+    return (cap.Plugins && cap.Plugins[name]) || null;
+  }
+
+  /* a small stable number for the notification, so each bill keeps its own */
+  function notifIdFor(text) {
+    var s = String(text || ''), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return (Math.abs(h) % 2000000000) + 1;
+  }
+
+  function notifyInvoice(inv) {
+    var LN = nativePlugin('LocalNotifications');
+    if (!LN || !inv) return;
+    var cust = findCust(inv.customerId);
+    var lines = (inv.lines || []).length;
+    var due = r2(Math.max(0, (Number(inv.total) || 0) - (Number(inv.paid) || 0)));
+    var body = (cust ? cust.name : 'Walk-in customer') + ' \u00b7 ' + lines + (lines === 1 ? ' item' : ' items') +
+      (due > 0.009 ? ' \u00b7 ' + money(due) + ' due' : ' \u00b7 fully paid');
+    LN.checkPermissions().then(function (st) {
+      return (st && st.display === 'granted') ? st : LN.requestPermissions();
+    }).then(function (st) {
+      if (!st || st.display !== 'granted') return;
+      return LN.schedule({ notifications: [{
+        id: notifIdFor('bill-' + inv.id),
+        title: 'Bill ' + inv.no + ' \u00b7 ' + money(inv.total),
+        body: body,
+        channelId: BILL_CHANNEL,
+        extra: { invoiceId: inv.id, no: inv.no }
+      }] });
+    }).catch(function () {});
+  }
+
+  /* the notification was tapped: open that bill */
+  function openInvoiceFromNotification(id) {
+    if (!id || !S.currentStaff()) return;
+    var inv = invById(id);
+    if (!inv) { toast('That bill is not on this phone any more'); return; }
+    var canSee = S.visibleBranches().some(function (b) { return b.id === inv.branchId; });
+    if (canSee) ui.branch = inv.branchId;
+    ui.tab = 'invoices';
+    rememberTab('invoices');
+    ui.invMore = '';
+    closeModal();
+    render();
+    openBillPreview(inv);
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+
+  function nativeNotificationsStart() {
+    var LN = nativePlugin('LocalNotifications');
+    if (!LN) return;
+    try {
+      if (LN.createChannel) {
+        LN.createChannel({
+          id: BILL_CHANNEL, name: 'New bills',
+          description: 'Shows each bill saved on this phone',
+          importance: 4, visibility: 1, sound: 'default', vibration: true, lights: true
+        }).catch(function () {});
+      }
+      if (LN.addListener) {
+        LN.addListener('localNotificationActionPerformed', function (ev) {
+          var extra = ev && ev.notification && ev.notification.extra;
+          openInvoiceFromNotification(extra && extra.invoiceId);
+        });
+      }
+      if (LN.requestPermissions) LN.requestPermissions().catch(function () {});
+    } catch (e) {}
+  }
+
   function saveBill(mode) {
     if (ui.savingBill) return;
     if (!can('bill')) return toast('No permission to bill');
@@ -5097,6 +5175,7 @@
     ui.bill = null; newBill();
     render();
     toast('Bill ' + inv.no + ' saved');
+    notifyInvoice(inv);
     openBillPreview(inv);
     } finally { ui.savingBill = false; }
   }
@@ -17600,6 +17679,9 @@
        made on other devices arrive without a reload */
     rtStart();
   }
+
+  /* Android app: make the bill notification channel and listen for taps */
+  nativeNotificationsStart();
 
   /* Offline support: the whole app is saved on this device, so it opens without internet.
      Inside the Android app (Capacitor) the files already sit on the phone, so the service

@@ -40,4 +40,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- haptic feedback on save and confirm buttons -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- phone notification after a bill is saved (Android 13 and newer) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>
