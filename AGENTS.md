@@ -714,9 +714,12 @@ Rules to keep:
   a cache there would only serve an old copy after an app update.
 - `android/app/src/main/AndroidManifest.xml` carries `INTERNET` and `VIBRATE` (haptics).
   Add a permission there when a new feature needs one.
-- Building needs JDK 21 + the Android SDK (`compileSdk`/`targetSdk` 37, `minSdk` 26, in
-  `android/variables.gradle`). Neither is installed in the Freebuff VM, so a local
-  `gradlew` run fails here — use the Actions workflow or Android Studio.
+- Building needs **Node 24+** (the Capacitor CLI refuses older), JDK 21 and the Android SDK
+  (`compileSdk`/`targetSdk` 37, `minSdk` 26, in `android/variables.gradle`). The Freebuff VM has
+  no JDK and no SDK, so `gradlew` cannot run here — use the Actions workflow or Android Studio.
+- The workflow runs `npx cap copy android` (no native plugins, so no plugin update step) and
+  uploads `app-debug-apk` (about 5 MB). Signed-in GitHub users download it from Actions → the run
+  → Artifacts. A debug APK installs on a phone after "install unknown apps" is allowed.
 - A blob download (`pdf-download`, `pdf-share`) may not open inside the Android WebView.
   Test those two buttons on the phone after an app change.
 - Bump `versionCode` / `versionName` in `android/app/build.gradle` before a Play Store
