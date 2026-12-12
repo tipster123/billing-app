@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v296';
+           var APP_VERSION = 'v297';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1808,6 +1808,7 @@
     var cnt = payload.counters || {};
     var next = {}, newSync = {};
     var added = 0, updated = 0, unsent = 0;
+    var freshJoin = !cloudLocalIsFresh.__done && cloudLocalIsFresh();
 
     cloudAllTables().forEach(function (t) {
       if (t.single) return;
@@ -1855,7 +1856,10 @@
         if (!id || seen[id]) return;
         var h = cloudRowHash(t, row);
         /* never uploaded: keep it. Uploaded before and gone from the cloud:
-           another device deleted it, so drop it here too. */
+           another device deleted it, so drop it here too.
+           But a fresh phone joining an existing cloud shop must not keep its
+           starter rows (Main Store / Owner) — they would become duplicates. */
+        if (freshJoin) return;
         if (!h || map[id] !== h) { out.push(row); held[id] = true; unsent += 1; }
       });
       if (t.key === 'activity') {
@@ -1877,7 +1881,16 @@
     var settingsHash = '';
     try { settingsHash = cloudHash(JSON.stringify(cloudSettingRow())); } catch (e) {}
     var settingsPending = !failed.app_settings && !!settingsHash && (sync.app_settings || {}).main !== settingsHash;
-    var useCloudSettings = !failed.app_settings && !settingsPending && !!payload.settings;
+    if (freshJoin) {
+      /* a new phone joining the shop: the cloud settings are the shop's,
+         so it brings its own cloud connection with it. Without this the
+         new phone would push its blank "My Store" over the real shop. */
+      keep.url = String((payload.settings && payload.settings.cloud && payload.settings.cloud.url) || keep.url);
+      keep.key = String((payload.settings && payload.settings.cloud && payload.settings.cloud.key) || keep.key);
+      keep.shop = String((payload.settings && payload.settings.cloud && payload.settings.cloud.shop) || keep.shop);
+      keep.auto = keep.auto && !!((payload.settings && payload.settings.cloud && payload.settings.cloud.auto !== false));
+    }
+    var useCloudSettings = !failed.app_settings && (!settingsPending || freshJoin) && !!payload.settings;
     next.settings = Object.assign({}, db.settings, useCloudSettings ? payload.settings : {});
     ['counter', 'ecounter', 'tcounter', 'pcounter', 'rcounter', 'ccomp'].forEach(function (k) {
       var localV = Number(db[k]) || 0;
@@ -1890,6 +1903,7 @@
     next.branchArchive = db.branchArchive;
 
     db = S.importData(next);
+    if (freshJoin) cloudLocalIsFresh.__done = true;
     syncSession();
     cloudEnsureUniqueNos();
     db.settings.cloud = keep;
@@ -16825,6 +16839,13 @@
       if (!curl || !ckey || !cshop) return toast('Fill the project URL, the anon key and a shop code');
       if (!/^https?:\/\//i.test(curl)) return toast('The project URL should start with https://');
       var changedTarget = (String(cc.url || '') !== curl) || (String(cc.key || '') !== ckey) || (String(cc.shop || '') !== cshop);
+      /* a fresh phone still holds the starter shop (Main Store branch, the
+         owner/1234 login). Joining that stamp first made cloudPlan() treat
+         every starter row as unsent and push them all, so the cloud shop
+         gained a duplicate branch and a duplicate owner. On a first join
+         pull the cloud copy first; if the cloud is empty, the push below
+         is the first upload — the wanted new-shop case. */
+      var firstJoinFresh = changedTarget && cloudLocalIsFresh();
       cc.url = curl; cc.key = ckey; cc.shop = cshop; cc.auto = !!data.auto;
       db.settings.cloud = cc;
       if (changedTarget) {
@@ -16836,6 +16857,21 @@
       S.save();
       render();
       toast('Saved');
+      if (firstJoinFresh) {
+        cloudSetStatus('busy', 'Testing the connection…');
+        cloudFetchCopy({ strict: true }).then(function (fetched) {
+          cloudApplyCopy(fetched);
+          rtStart();
+          render();
+          toast('Cloud shop loaded — the starter branch and login were not sent');
+        }).catch(function () {
+          /* cloud empty or unreadable: no shop to join, so the new-shop
+             upload below is right */
+          rtStart();
+          if (cloudReady()) { cloudSetStatus('busy', 'Testing the connection…'); cloudPush(false); }
+        });
+        return;
+      }
       rtStart();
       if (cloudReady()) { cloudSetStatus('busy', 'Testing the connection…'); cloudPush(false); }
       return;
