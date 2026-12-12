@@ -622,9 +622,85 @@ window.Store = (function () {
     var c = window.crypto && (window.crypto.subtle || window.crypto.webkitSubtle);
     return c || null;
   }
+  /* Pure-JavaScript SHA-256. Some phones and browsers opened over plain
+     http or inside an app web view have no window.crypto.subtle, so the
+     WebCrypto password step fails there. This fallback keeps saving staff
+     working instead of losing the whole form. Fallback records store
+     passIter = 0 so sign-in knows how their hash was made. */
+  var shaH = null, shaK = null;
+  function shaInit() {
+    if (shaK) return;
+    shaH = []; shaK = [];
+    var primes = [], comp = {};
+    for (var cand = 2; primes.length < 64; cand++) {
+      if (!comp[cand]) {
+        primes.push(cand);
+        for (var m = cand * cand; m < 313; m += cand) comp[m] = true;
+      }
+    }
+    for (var i = 0; i < 64; i++) {
+      shaK[i] = ((Math.pow(primes[i], 1 / 3) % 1) * 4294967296) | 0;
+      if (i < 8) shaH[i] = ((Math.sqrt(primes[i]) % 1) * 4294967296) | 0;
+    }
+  }
+  function sha256HexSync(message) {
+    shaInit();
+    var bytes, i, j;
+    if (typeof TextEncoder !== 'undefined') {
+      bytes = Array.prototype.slice.call(new TextEncoder().encode(String(message)));
+    } else {
+      var bin = unescape(encodeURIComponent(String(message)));
+      bytes = [];
+      for (i = 0; i < bin.length; i++) bytes.push(bin.charCodeAt(i) & 255);
+    }
+    var bitLen = bytes.length * 8;
+    var bitHi = Math.floor(bytes.length / 536870912);
+    bytes.push(128);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    bytes.push((bitHi >>> 24) & 255, (bitHi >>> 16) & 255, (bitHi >>> 8) & 255, bitHi & 255,
+      (bitLen >>> 24) & 255, (bitLen >>> 16) & 255, (bitLen >>> 8) & 255, bitLen & 255);
+    function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+    var H = shaH.slice(), w = new Array(64);
+    for (var chunk = 0; chunk < bytes.length; chunk += 64) {
+      for (i = 0; i < 16; i++) {
+        j = chunk + i * 4;
+        w[i] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];
+      }
+      for (i = 16; i < 64; i++) {
+        var s0 = rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        var s1 = rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25);
+        var ch = (e & f) ^ (~e & g);
+        var t1 = (h + S1 + ch + shaK[i] + w[i]) | 0;
+        var S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22);
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    var out = '';
+    for (i = 0; i < 8; i++) {
+      var hx = (H[i] >>> 0).toString(16);
+      while (hx.length < 8) hx = '0' + hx;
+      out += hx;
+    }
+    return out;
+  }
+  var FALLBACK_ROUNDS = 1000;
+  function fallbackDigest(password, saltHex) {
+    var h = String(saltHex || '') + ':' + String(password || '');
+    for (var i = 0; i < FALLBACK_ROUNDS; i++) h = sha256HexSync(h);
+    return h;
+  }
   function pbkdf2(password, saltHex, iterations) {
     var c = subtleCrypto();
-    if (!c) return Promise.reject(new Error('This browser cannot secure passwords'));
+    if (!c) return Promise.resolve(fallbackDigest(password, saltHex));
     var pairs = String(saltHex || '').match(/.{2}/g) || [];
     var salt = new Uint8Array(pairs.map(function (h) { return parseInt(h, 16); }));
     var enc = new TextEncoder();
@@ -636,8 +712,9 @@ window.Store = (function () {
   }
   function hashPassword(password) {
     var salt = newSalt();
+    var iter = subtleCrypto() ? PBKDF2_ITER : 0;
     return pbkdf2(password, salt, PBKDF2_ITER).then(function (hash) {
-      return { passHash: hash, passSalt: salt, passIter: PBKDF2_ITER };
+      return { passHash: hash, passSalt: salt, passIter: iter };
     });
   }
   function isHashed(staff) { return !!(staff && staff.passHash && staff.passSalt); }
@@ -650,6 +727,7 @@ window.Store = (function () {
     var p = String(password || '');
     if (!p) return Promise.resolve(false);
     if (isHashed(staff)) {
+      if ((staff.passIter || 0) === 0) return Promise.resolve(fallbackDigest(p, staff.passSalt) === staff.passHash);
       return pbkdf2(p, staff.passSalt, staff.passIter || PBKDF2_ITER)
         .then(function (hash) { return hash === staff.passHash; });
     }

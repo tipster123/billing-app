@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v282';
+           var APP_VERSION = 'v283';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -15881,9 +15881,18 @@
           : 'Staff saved');
       };
       if (!pass) return afterSave();
-      /* only the salted hash is stored — the typed password is never kept */
-      return S.setPassword(targetStaff, pass).then(afterSave).catch(function (err) {
-        toast(String((err && err.message) || 'Could not save the password'));
+      /* Only the salted hash is stored — the typed password is never kept.
+         The staff details are saved to this device straight away, before the
+         password step. If that step fails on this browser, the details are
+         still saved and the owner is told the password was not changed. */
+      save();
+      return S.setPassword(targetStaff, pass).then(function () {
+        save();
+        return afterSave();
+      }).catch(function (err) {
+        save();
+        toast('Staff details saved, but the password was not changed: ' + String((err && err.message) || 'Could not save the password'));
+        closeModal(); render();
       });
     }
 
