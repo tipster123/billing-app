@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v285';
+           var APP_VERSION = 'v286';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1519,6 +1519,7 @@
     db.settings.business = 'My Store';
     db.settings.address = ''; db.settings.phone = ''; db.settings.email = '';
     db.settings.gstin = ''; db.settings.logo = '';
+    if (typeof logoIconSync === 'function') { try { logoIconSync(); } catch (e) {} }
     db.settings.currency = '\u20B9'; db.settings.taxRate = 5; db.settings.prefix = 'INV';
     db.settings.taxOn = true; db.settings.discountType = 'amount'; db.settings.roundOffOn = false;
     db.settings.bankName = ''; db.settings.bankAccountName = ''; db.settings.bankAccount = '';
@@ -11049,7 +11050,7 @@
         <div class="logo-edit">
           ${s.logo ? `<img class="logo-prev" src="${s.logo}" alt="Business logo">` : '<div class="logo-empty">No logo</div>'}
           <div class="grow">
-            <div class="sub">Used on invoices and printed bills. A square or wide image works best.</div>
+            <div class="sub">Used on invoices and printed bills, and as your app icon and start screen picture. A square or wide image works best. If the app is already installed, choose \u201cReinstall app\u201d in your browser menu so the phone picks up the new icon.</div>
             <div class="row-actions" style="margin-top:8px">
               <label class="btn" style="cursor:pointer">${s.logo ? 'Change logo' : 'Upload logo'}
                 <input type="file" accept="image/*" data-change="logo-upload" hidden></label>
@@ -11304,6 +11305,80 @@
      and only that square is stored (512×512 PNG) so a bill never gets a
      stretched or half-empty logo. */
   var lc = null;
+
+  /* ---------------------------------------------------- app icon / splash */
+  /* v286: the business logo is the app icon. An installed app takes its home
+     screen icon AND its splash screen picture from manifest.json, so when a
+     logo is saved we rebuild the manifest link with the logo drawn at 192 and
+     512 on the app background colour (the splash background). The apple touch
+     icon gets the same picture. No logo: the bundled logo-icon files stay.
+     The browser reads the manifest at install time, so an already-installed
+     app needs "Reinstall app" from the browser menu to pick the new icon up
+     (the Settings copy says so). */
+  var LOGO_ICON_BG = '#f5f7fb';
+  var logoManifestUrl = '';
+  function logoIconDraw(src, size) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var cv = document.createElement('canvas');
+          cv.width = size; cv.height = size;
+          var ctx = cv.getContext('2d');
+          ctx.fillStyle = LOGO_ICON_BG;
+          ctx.fillRect(0, 0, size, size);
+          var pad = Math.round(size * 0.08);
+          var iw = img.naturalWidth || img.width || size;
+          var ih = img.naturalHeight || img.height || size;
+          var sc = Math.min((size - pad * 2) / iw, (size - pad * 2) / ih);
+          var w = Math.max(1, Math.round(iw * sc)), h = Math.max(1, Math.round(ih * sc));
+          ctx.drawImage(img, Math.round((size - w) / 2), Math.round((size - h) / 2), w, h);
+          resolve(cv.toDataURL('image/png'));
+        } catch (e) { resolve(''); }
+      };
+      img.onerror = function () { resolve(''); };
+      img.src = src;
+    });
+  }
+  function logoIconSync() {
+    var logo = (db && db.settings && db.settings.logo) || '';
+    var manLink = document.querySelector('link[rel="manifest"]');
+    var touchLink = document.querySelector('link[rel="apple-touch-icon"]');
+    if (!logo) {
+      if (logoManifestUrl) {
+        try { URL.revokeObjectURL(logoManifestUrl); } catch (e) {}
+        logoManifestUrl = '';
+      }
+      if (manLink) manLink.setAttribute('href', 'manifest.json');
+      if (touchLink) touchLink.setAttribute('href', 'logo-icon-192.png');
+      return Promise.resolve(false);
+    }
+    return Promise.all([logoIconDraw(logo, 192), logoIconDraw(logo, 512)]).then(function (urls) {
+      if (!urls[0] || !urls[1]) return false;
+      var man = {
+        name: (db.settings.business || 'Billing') + ' \u2014 Billing & Inventory',
+        short_name: (db.settings.business || 'Billing').slice(0, 18),
+        description: 'Billing, stock and reports that work without internet.',
+        start_url: new URL('./index.html', location.href).href,
+        scope: new URL('./', location.href).href, display: 'standalone',
+        orientation: 'portrait', background_color: LOGO_ICON_BG, theme_color: LOGO_ICON_BG,
+        icons: [
+          { src: urls[0], sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: urls[1], sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ]
+      };
+      try {
+        var blob = new Blob([JSON.stringify(man)], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        if (manLink) manLink.setAttribute('href', url);
+        if (touchLink) touchLink.setAttribute('href', urls[0]);
+        if (logoManifestUrl) { try { URL.revokeObjectURL(logoManifestUrl); } catch (e) {} }
+        logoManifestUrl = url;
+        return true;
+      } catch (e) { return false; }
+    });
+  }
+
   function handleLogoUpload(file) {
     if (!S.isOwner()) return toast('Only the owner can change settings');
     if (!file) return;
@@ -11429,7 +11504,8 @@
     if (!ok) return toast('Could not crop that image');
     db.settings.logo = cv.toDataURL('image/png');
     lc = null;
-    save(); closeModal(); render(); toast('Logo saved');
+    save(); closeModal(); render();
+    logoIconSync().then(function (ok) { toast(ok ? 'Logo saved \u2014 it is now your app icon. If the app is already installed, open your browser menu and choose \u201cReinstall app\u201d.' : 'Logo saved'); });
   }
 
   function settingsDrafts() {
@@ -14307,7 +14383,7 @@
     if (action === 'logo-remove') {
       if (!S.isOwner()) return toast('Only the owner can change settings');
       db.settings.logo = '';
-      save(); render(); return toast('Logo removed');
+      save(); render(); logoIconSync(); return toast('Logo removed');
     }
     if (action === 'pay-add') {
       if (!ui.bill.payments || !ui.bill.payments.length) ui.bill.payments = [{ method: 'Cash', amount: 0 }];
@@ -17274,6 +17350,7 @@
     var mode = ap.mode || S.getTheme() || 'light';
     var color = ap.color || 'red';
     applyTheme(mode, color);
+    logoIconSync();
     ui.rep.from = today();
     ui.rep.to = today();
     if (S.currentStaff()) { ui.branch = startBranchId(); restoreTab(); }

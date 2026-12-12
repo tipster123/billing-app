@@ -2,7 +2,7 @@
    Online it always asks the network first, so a new version of the app is picked up
    on the next reload. Offline it serves the saved copy.
    Bump VERSION whenever the app files change. */
-const VERSION = 'bill-app-v285';
+const VERSION = 'bill-app-v286';
 const CORE = [
   './',
   './index.html',
@@ -15,9 +15,8 @@ const CORE = [
   './jspdf.umd.min.js',
   './html2canvas.min.js',
   './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-  './apple-touch-icon.png'
+  './logo-icon-192.png',
+  './logo-icon-512.png'
 ];
 
 self.addEventListener('install', function (event) {
