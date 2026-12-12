@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v301';
+           var APP_VERSION = 'v302';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1713,6 +1713,11 @@
 
   function cloudPush(silent) {
     if (!cloudReady()) return Promise.resolve(false);
+    /* v302: never upload a starter branch/login over a shop that already
+       has its own. Runs once, before the plan is built. */
+    if (!cloudStarterStripTried && !cloudLocalIsFresh()) {
+      return cloudStripStarterRows().then(function () { return cloudPush(silent); });
+    }
     if (netState().online === false) {
       /* remember it, so the change (including a delete) is sent as soon as the
          internet comes back */
@@ -2050,18 +2055,78 @@
     });
   }
 
+  /* the starter branch and login that a fresh install comes with. Their ids
+     are random, so they are recognised by name, not by id. */
+  function cloudIsStarterBranch(b) {
+    var n = String((b && b.name) || '').trim().toLowerCase();
+    return n === 'main store' || n === 'second branch';
+  }
+  function cloudIsStarterStaff(st) {
+    var u = String((st && st.username) || '').trim().toLowerCase();
+    var n = String((st && st.name) || '').trim().toLowerCase();
+    return u === 'owner' && n === 'owner';
+  }
+  function cloudHasRealData() {
+    if (!db) return false;
+    var moved = ['invoices', 'estimates', 'purchases', 'sreturns', 'preturns', 'transfers', 'expenses', 'damages']
+      .some(function (k) { return (db[k] || []).length > 0; });
+    if (moved) return true;
+    if ((db.customers || []).length > 0 || (db.suppliers || []).length > 0) return true;
+    if ((db.items || []).some(function (it) { return it && String(it.name || '').trim(); })) return true;
+    if ((db.branches || []).some(function (b) { return b && !cloudIsStarterBranch(b); })) return true;
+    if ((db.staff || []).some(function (st) { return st && !cloudIsStarterStaff(st); })) return true;
+    return false;
+  }
+
   /* a fresh device has nothing but the starter shop: no bills, no stock
-     movements, no customers and no suppliers of its own */
+     movements, no customers and no suppliers of its own. The business name
+     alone no longer decides this: a phone can have the shop name typed in
+     and still hold only the starter branch and login. */
   function cloudLocalIsFresh() {
     if (!db) return true;
     if (S.wasEmpty()) return true;
-    var moved = ['invoices', 'estimates', 'purchases', 'sreturns', 'preturns', 'transfers', 'expenses', 'damages']
-      .some(function (k) { return (db[k] || []).length > 0; });
-    var people = (db.customers || []).length > 0 || (db.suppliers || []).length > 0;
-    if (moved || people) return false;
-    /* somebody who has already set their shop up is not a fresh install */
-    var biz = String((db.settings && db.settings.business) || 'My Store').trim();
-    return biz === 'My Store';
+    return !cloudHasRealData();
+  }
+
+  /* When this device joins a shop that already lives in the cloud, its
+     starter rows must not be uploaded. cloudApplyCopy already drops them on
+     a fresh join, but a later push would send any starter row that is still
+     here (for example after the cloud read failed), and because their ids
+     are random the shop would gain a second "Main Store" branch. Strip them
+     by name before any upload while a cloud shop already has real branches.
+     A brand-new shop keeps its branches: with no real branch in the cloud
+     there is nothing to protect. */
+  var cloudStarterStripTried = false;
+  function cloudStripStarterRows() {
+    if (!db || !cloudReady()) return Promise.resolve(false);
+    if (cloudStarterStripTried) return Promise.resolve(false);
+    /* a new empty shop: do not strip, its own branches must go up */
+    if (cloudLocalIsFresh()) return Promise.resolve(false);
+    return cloudReq('branches?select=id,name&limit=1000').then(function (rows) {
+      var cloudRows = Array.isArray(rows) ? rows : [];
+      /* no branches in the cloud: a new shop or an empty read — do nothing */
+      if (!cloudRows.length) return false;
+      /* same name, different id: the cloud branch is the real one and the
+         local starter copy is the duplicate */
+      var starterIds = {};
+      (db.branches || []).forEach(function (b) {
+        if (!b || !cloudIsStarterBranch(b)) return;
+        var clash = cloudRows.some(function (r) { return r && String(r.id) === String(b.id); });
+        if (!clash) starterIds[String(b.id)] = true;
+      });
+      var staffIds = {};
+      var stripB = Object.keys(starterIds).length;
+      if (!stripB) return false;
+      /* never strip the last branch */
+      if ((db.branches || []).filter(function (b) { return b && !starterIds[String(b.id)]; }).length === 0) return false;
+      cloudStarterStripTried = true;
+      db.branches = db.branches.filter(function (b) { return !starterIds[String(b.id)]; });
+      /* a branch switch that pointed at a stripped starter branch falls back */
+      if (ui.branch && starterIds[String(ui.branch)]) ui.branch = (db.branches[0] && db.branches[0].id) || ui.branch;
+      try { S.save(); } catch (e) {}
+      if (stripB) toast('Removed the extra starter branch from this phone');
+      return true;
+    }).catch(function () { return false; });
   }
 
   /* run once at startup: bring the shop back from Supabase when this browser
@@ -2761,6 +2826,17 @@
     $('#app').style.display = 'none';
     $('#login').hidden = false;
     $('#loginBiz').textContent = (db.settings && db.settings.business) || 'My Store';
+    var mark = document.querySelector('.login-mark');
+    if (mark) {
+      var lg = (db.settings && db.settings.logo) || '';
+      if (lg) {
+        mark.innerHTML = '<img src="' + lg + '" alt="" style="width:100%;height:100%;object-fit:contain;display:block">';
+        mark.style.background = '#f5f7fb';
+      } else {
+        mark.innerHTML = '▣';
+        mark.style.background = '';
+      }
+    }
     var owner = db.staff.filter(function (s) { return s.role === 'owner'; })[0];
     var def = owner && S.needsPasswordChange(owner);
     $('#loginHint').innerHTML = def
@@ -4679,7 +4755,7 @@
           ${b.editId ? '' : billKindSeg(b)}
           <button class="btn sm" data-act="pick-cust" data-id="" aria-label="Change customer">Change</button>
           ${b.editId
-            ? '<button class="btn sm" data-act="edit-cancel" title="Go back without changing this bill">← Back</button>'
+            ? '<button class="page-back" type="button" data-act="edit-cancel" title="Go back without changing this bill">← Back</button>'
             : '<button class="btn sm" data-act="clear-cart">Clear</button>'}
         </div>
       </div>
@@ -6736,7 +6812,7 @@
 
     return `
       <div class="row-actions" style="margin-bottom:8px;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <button class="btn sm" type="button" data-act="lg-back">← All ${st.type}</button>
+        <button class="page-back" type="button" data-act="lg-back">← All ${st.type}</button>
         <span class="row-actions" style="gap:6px;flex-wrap:wrap">
           ${st.type === 'staff' && can('staff') ? `<button class="btn sm" data-act="staff-entry-new" data-id="${st.entityId}">+ Entry</button>` : ''}
           <button class="btn sm" data-act="lg-csv">CSV</button>
@@ -8900,7 +8976,7 @@
           <div class="field" style="margin-top:14px"><label>Reason / note (optional)</label>
             <input class="inp" data-input="sc-note" value="${esc(d.note)}" placeholder="Monthly count, shelf check…" autocomplete="off"></div>
           <div class="row-actions" style="margin-top:16px">
-            <button type="button" class="btn" data-act="sc-back">← Keep counting</button>
+            <button type="button" class="page-back" data-act="sc-back">← Keep counting</button>
             ${(can('stock.edit') || S.isOwner())
               ? `<button type="button" class="btn primary" data-act="sc-apply">${diffs.length ? 'Apply ' + diffs.length + ' correction' + (diffs.length > 1 ? 's' : '') : 'Finish count'}</button>`
               : (diffs.length
@@ -9531,9 +9607,7 @@
     var chips = [['all','All'],['sale','Sales'],['purchase','Purchases'],['damage','Damage'],['transfer','Transfers']];
     return `<div class="cust-page itm-page">
       <div class="itm-detail-head">
-        <button type="button" class="itm-head-btn itm-back-btn" data-act="item-back" aria-label="Back to items">
-          <span class="itm-head-ic" aria-hidden="true">←</span><span>Back</span>
-        </button>
+        <button type="button" class="page-back itm-back-btn" data-act="item-back" aria-label="Back to items">← Back</button>
         <div class="grow"></div>
         <div class="itm-head-actions">
           <button type="button" class="itm-head-btn itm-edit-btn" data-act="item-edit" data-id="${it.id}">
@@ -9907,7 +9981,7 @@
 
     return `
       <div class="page-head"><div>
-        <button class="btn sm ghost" data-act="cust-back">← All customers</button>
+        <button class="page-back" type="button" data-act="cust-back">← All customers</button>
         <h2 style="margin-top:10px">${esc(c.name)}</h2>
         <div class="sub">${esc(c.phone || 'no phone')}${c.email ? ' · ' + esc(c.email) : ''}${c.address ? ' · ' + esc(c.address) : ''}</div></div>
         <div class="row-actions">
@@ -10365,7 +10439,7 @@
     return '<div class="page-head inc-head"><div><h2>Incentive history</h2><div class="sub">' + rows.length + ' month' + (rows.length === 1 ? '' : 's') + ' · ' + settledN + ' settled · ' + money(totalPaid) + ' paid</div></div>' +
       '<div class="inc-bar-filters">' +
       '<label class="inc-lab">Status <select class="inp inc-sel inc-status-sel" data-change="inc-h-status" aria-label="Status">' + statusOpts + '</select></label>' +
-      '<button class="btn sm" type="button" data-act="inc-go-page">← Incentives</button>' +
+      '<button class="page-back" type="button" data-act="inc-go-page">← Incentives</button>' +
       '<button class="btn sm" type="button" data-act="inc-export-history" title="Export this history as CSV">Export</button>' +
       '</div></div>' +
       '<div class="inc-h-tabs" role="tablist">' + tabs + '</div>' +
@@ -10896,7 +10970,7 @@
           return `<div class="perm-group"><div class="t">${esc(g.title)}</div><div class="sub">${keys.map(function (k) { return esc(S.PERM_LABELS[k] || k); }).join(', ')}</div></div>`;
         }).join('') || '<div class="sub">No permissions set.</div>';
     return `<div class="page-head"><div>
-        <button class="btn sm ghost" data-act="staff-back">← All staff</button>
+        <button class="page-back" type="button" data-act="staff-back">← All staff</button>
         <h2 style="margin-top:10px">${esc(s.name)}</h2>
         <div class="sub">@${esc(s.username)} · ${esc(S.ROLE_LABEL[s.role] || s.role)} · ${esc(staffBranchesLabel(s))}</div>
       </div>
@@ -11726,6 +11800,8 @@
       }
       if (manLink) manLink.setAttribute('href', 'manifest.json');
       if (touchLink) touchLink.setAttribute('href', 'logo-icon-192.png');
+      var favNone = document.querySelector('link[rel="icon"]');
+      if (favNone) favNone.setAttribute('href', 'logo-icon-192.png');
       return Promise.resolve(false);
     }
     return Promise.all([logoIconDraw(logo, 192), logoIconDraw(logo, 512)]).then(function (urls) {
@@ -11739,7 +11815,10 @@
         orientation: 'portrait', background_color: LOGO_ICON_BG, theme_color: LOGO_ICON_BG,
         icons: [
           { src: urls[0], sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: urls[1], sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          { src: urls[1], sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        ],
+        screenshots: [
+          { src: urls[1], sizes: '512x512', type: 'image/png', form_factor: 'narrow', label: (db.settings.business || 'Billing') }
         ]
       };
       try {
@@ -11747,6 +11826,8 @@
         var url = URL.createObjectURL(blob);
         if (manLink) manLink.setAttribute('href', url);
         if (touchLink) touchLink.setAttribute('href', urls[0]);
+        var fav = document.querySelector('link[rel="icon"]');
+        if (fav) fav.setAttribute('href', urls[0]);
         if (logoManifestUrl) { try { URL.revokeObjectURL(logoManifestUrl); } catch (e) {} }
         logoManifestUrl = url;
         return true;
@@ -17083,6 +17164,10 @@
          pull the cloud copy first; if the cloud is empty, the push below
          is the first upload — the wanted new-shop case. */
       var firstJoinFresh = changedTarget && cloudLocalIsFresh();
+      /* v302: also treat as a first join when this phone holds only the
+         starter branch/login (even if the shop name was already typed in),
+         so Save & Test reads the cloud shop instead of pushing duplicates. */
+      if (!firstJoinFresh && changedTarget && !cloudHasRealData()) firstJoinFresh = true;
       cc.url = curl; cc.key = ckey; cc.shop = cshop; cc.auto = !!data.auto;
       db.settings.cloud = cc;
       if (changedTarget) {
@@ -17095,17 +17180,37 @@
       render();
       toast('Saved');
       if (firstJoinFresh) {
-        cloudSetStatus('busy', 'Testing the connection…');
+        cloudSetStatus('busy', 'Checking this shop in the cloud…');
         cloudFetchCopy({ strict: true }).then(function (fetched) {
+          var shopEmpty = !fetched.settingsRow && cloudAllTables().every(function (t) {
+            return t.single || !((fetched.fresh[t.key] || []).length);
+          });
+          if (shopEmpty) {
+            /* A new shop with nothing in the cloud yet: upload this device's
+               data as the first copy. Do not drop the starter branch. */
+            rtStart();
+            cloudSetStatus('busy', 'Uploading this shop for the first time…');
+            return cloudPush(false).then(function (ok) {
+              render();
+              if (ok !== false) toast('Cloud connected. This shop was uploaded.');
+              return ok;
+            });
+          }
+          /* The shop already exists in the cloud: load it and do not upload
+             this phone's starter branch/login. */
           cloudApplyCopy(fetched);
           rtStart();
           render();
-          toast('Cloud shop loaded — the starter branch and login were not sent');
+          toast('Cloud shop loaded. The starter branch and login were not sent.');
+          cloudSetStatus('ok', 'Loaded the shop from the cloud');
+          return true;
         }).catch(function () {
-          /* cloud empty or unreadable: no shop to join, so the new-shop
-             upload below is right */
+          /* The read failed (no internet, or a table is missing). Do NOT push
+             the starter branch/login up now: give the next try a chance to
+             read the real shop first. Pushing here made the extra branch. */
           rtStart();
-          if (cloudReady()) { cloudSetStatus('busy', 'Testing the connection…'); cloudPush(false); }
+          cloudSetStatus('error', 'Could not read the cloud yet — nothing was uploaded. Check the internet and tap Save & test again.');
+          toast('Could not read the cloud yet — nothing uploaded');
         });
         return;
       }

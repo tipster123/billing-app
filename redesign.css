@@ -3413,3 +3413,9 @@ html.native-app .itm-stickybar{top:calc(56px + env(safe-area-inset-top,0px))}
 .login-card,.prof-hero,.sc-wrap .card{border-radius:12px!important}
 .cust-row,.itm-row,.prow,.ds-row,.rrow,.purch-row,.inv-row,.sc-row{border-radius:12px!important}
 .rowhold-sheet{border-radius:12px!important}
+
+/* v302: one back-button style on every page — plain text, no box, no border. */
+.page-back{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--text)!important;font:inherit;font-size:14px;font-weight:600;line-height:1.2;padding:8px 6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;-webkit-tap-highlight-color:transparent}
+.page-back:hover{color:var(--brand)!important}
+.page-back:active{opacity:.65}
+.page-back:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}

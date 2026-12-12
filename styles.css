@@ -1535,7 +1535,7 @@ html[data-theme="dark"] .itm-qty.neg{color:#fb923c}
 .itm-head-ic{font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;opacity:.9}
 .itm-back-btn{color:var(--muted);border-color:transparent;background:transparent;padding:0 8px 0 6px}
 .itm-back-btn .itm-head-ic{transform:translateY(-1px)}
-.itm-back-btn:hover{color:var(--text);background:var(--surface-2);border-color:var(--line-soft)}
+.itm-back-btn:hover{color:var(--brand)}
 .itm-edit-btn{
   background:var(--brand-soft);
   border-color:color-mix(in srgb,var(--brand) 20%, transparent);
