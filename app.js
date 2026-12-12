@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v289';
+           var APP_VERSION = 'v290';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -8955,13 +8955,6 @@
           <span class="itm-price">${scopeAll ? 'total units' : 'units'}</span>
           <span class="itm-badge ${stCls}">${stTxt}</span>
         </span>
-        <button type="button" class="cust-dots" data-act="item-more" data-id="${it.id}" aria-label="Actions for ${esc(it.name)}">${DOTS_SVG}</button>
-        ${ui.itemMore === it.id ? `<div class="cust-menu cust-rowmenu">
-          <button type="button" data-act="item-edit" data-id="${it.id}">Edit</button>
-          <button type="button" data-act="item-adjust" data-id="${it.id}">Adjust</button>
-          <button type="button" data-act="item-toggle-disc" data-id="${it.id}">${it.discontinued ? 'Bring back' : 'Discontinue'}</button>
-          <button type="button" class="danger" data-act="del-ask" data-kind="item" data-id="${it.id}">Delete</button>
-        </div>` : ''}
       </div>`;
     }).join('')}</div>`;
   }
