@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v283';
+           var APP_VERSION = 'v284';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -54,6 +54,42 @@
   }
   function ensureHtml2Canvas() { return window.html2canvas ? Promise.resolve() : loadScript('html2canvas.min.js'); }
   function ensureJsPdf() { return (window.jspdf || window.jsPDF) ? Promise.resolve() : loadScript('jspdf.umd.min.js'); }
+
+  function buzz(ms) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(ms == null ? 10 : ms);
+    } catch (e) {}
+  }
+  /* Ripple for button taps (clean native Android feel). */
+  function uiRipple(e) {
+    try {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var host = t.closest('.btn, .icon-btn, .nav button, .bnav button, .qk, .chip, .tab-btn, .seg button, .pill, .itm-row, .ds-row, .inc-h-row, button[data-act], a[data-act], [role="button"][data-act]');
+      if (!host || host.disabled || (host.classList && host.classList.contains('no-ripple'))) return;
+      if (host.classList && (host.classList.contains('sheet-panel') || host.classList.contains('view') || host.classList.contains('modal-fullpage'))) return;
+      var r = host.getBoundingClientRect();
+      var x = (e.clientX != null ? e.clientX : (r.left + r.width / 2)) - r.left;
+      var y = (e.clientY != null ? e.clientY : (r.top + r.height / 2)) - r.top;
+      var size = Math.max(r.width, r.height) * 2;
+      var ink = document.createElement('span');
+      ink.className = 'ripple-ink';
+      ink.style.width = ink.style.height = size + 'px';
+      ink.style.left = (x - size / 2) + 'px';
+      ink.style.top = (y - size / 2) + 'px';
+      host.appendChild(ink);
+      setTimeout(function () { if (ink && ink.parentNode) ink.parentNode.removeChild(ink); }, 520);
+    } catch (err) {}
+  }
+  /* Open Android/system date (and time) picker on tap when supported. */
+  function uiOpenPicker(el) {
+    try {
+      if (!el || el.disabled || el.readOnly) return;
+      var tp = String(el.getAttribute('type') || '').toLowerCase();
+      if (tp !== 'date' && tp !== 'time' && tp !== 'datetime-local' && tp !== 'month') return;
+      if (typeof el.showPicker === 'function') el.showPicker();
+    } catch (err) {}
+  }
 
   var lastUndo = null;
   function toast(msg, opt) {
@@ -837,7 +873,7 @@
     var s2 = ui.cloud || {};
     var w = (typeof cloudWaiting === 'function') ? cloudWaiting() : { total: 0, bills: 0 };
     var pending = w && w.total ? (' · ' + (w.bills > 0 ? (w.bills + ' bill' + (w.bills === 1 ? '' : 's')) : (w.total + ' change' + (w.total === 1 ? '' : 's'))) + ' waiting') : '';
-    if (s2.state === 'busy') return '<span class="badge warn">⟳ Saving…</span> <span class="sub">' + esc(s2.msg || 'Sending to the cloud…') + '</span>';
+    if (s2.state === 'busy') return '<span class="badge warn"><span class="spin" aria-hidden="true"></span>Saving…</span> <span class="sub">' + esc(s2.msg || 'Sending to the cloud…') + '</span>';
     if (s2.state === 'ok') return '<span class="badge ok">✓ Saved</span> <span class="sub">' + esc(s2.msg || 'Up to date') + pending + '</span>';
     if (s2.state === 'error') return '<span class="badge bad">! Not saved</span> <span class="sub">' + esc(s2.msg || '') + '</span> <button class="btn xs" type="button" data-act="cloud-push" style="margin-left:8px">Retry</button>';
     if (c.syncedAt) return '<span class="badge ok">✓ Saved</span> <span class="sub">Last sync ' + esc(new Date(c.syncedAt).toLocaleString()) + pending + '</span>' + (w.total > 0 ? ' <button class="btn xs" type="button" data-act="cloud-push" style="margin-left:8px">Sync now</button>' : '');
@@ -1192,14 +1228,16 @@
 
   function netCheck(opts) {
     opts = opts || {};
-    if (opts.manual) toast('Checking the internet connection…');
+    if (opts.manual) { toast('Checking the internet connection…'); buzz(6); var _np = document.getElementById('netPill'); if (_np) _np.classList.add('is-checking'); }
     if (netBusy) return Promise.resolve(netState().online);
     netBusy = true;
     return netProbe().then(function (ok) {
       netBusy = false;
+      var _np2 = document.getElementById('netPill'); if (_np2) _np2.classList.remove('is-checking');
       return netApply(ok, opts);
     }, function () {
       netBusy = false;
+      var _np2 = document.getElementById('netPill'); if (_np2) _np2.classList.remove('is-checking');
       return netApply(false, opts);
     });
   }
@@ -4854,6 +4892,7 @@
   }
 
   function updateInvoice(mode) {
+    if (ui.savingBill) return;
     var b = ui.bill;
     var inv = invById(b.editId);
     if (!inv) return toast('That bill no longer exists');
@@ -4883,7 +4922,8 @@
       }
     }
     /* overDelta: stock will go minus on save. That is allowed. */
-
+    ui.savingBill = true;
+    try {
     var snapshot = JSON.parse(JSON.stringify(inv));
     var branchId = inv.branchId;
     (inv.lines || []).forEach(function (l) {
@@ -4935,11 +4975,13 @@
       db.invoices = db.invoices.map(function (x) { return x.id === snapshot.id ? snapshot : x; });
     } } });
     openBillPreview(inv);
+    } finally { ui.savingBill = false; }
   }
 
   /* Saving a bill is confirmed first: the popup shows what is about to be
      saved and lets you save, cancel, or step back into the bill and edit it. */
   function billSaveModal(mode) {
+    if (ui.savingBill) return;
     if (!can('bill')) return toast('No permission to bill');
     var b = ui.bill;
     if (!b) return;
@@ -4990,6 +5032,7 @@
   }
 
   function saveBill(mode) {
+    if (ui.savingBill) return;
     if (!can('bill')) return toast('No permission to bill');
     var b = ui.bill;
     if (b.editId) {
@@ -5005,6 +5048,8 @@
     if (paid > t.total + 0.009) return toast('Payments are more than the total');
     var over = stockOverLines(b.lines, ui.branch);
     if (over.length && !allowOversell(over, ui.branch)) return;
+    ui.savingBill = true;
+    try {
     var invNo = nextDocNo('invoice', { branchId: ui.branch, no: '' });
     var staff = S.currentStaff();
     var inv = {
@@ -5038,13 +5083,17 @@
     render();
     toast('Bill ' + inv.no + ' saved');
     openBillPreview(inv);
+    } finally { ui.savingBill = false; }
   }
 
   /* An estimate quotes prices and terms only: no stock leaves the branch and
      nothing is added to invoices, dues, dashboards or reports. */
   function saveEstimate() {
+    if (ui.savingBill) return;
     var b = ui.bill;
     var t = billTotals();
+    ui.savingBill = true;
+    try {
     var estNo = nextDocNo('estimate');
     var staff = S.currentStaff();
     var est = {
@@ -5070,6 +5119,7 @@
     render();
     toast('Estimate ' + est.no + ' saved');
     estPreview(est.id);
+    } finally { ui.savingBill = false; }
   }
 
   /* An estimate is printed and shared with the very same document a bill
@@ -5218,6 +5268,7 @@
   }
 
   function updateEstimate(mode) {
+    if (ui.savingBill) return;
     var b = ui.bill;
     var e = estById(b.editId);
     if (!e) return toast('That estimate no longer exists');
@@ -5225,6 +5276,8 @@
     var charges = billChargesOn();
     var taxRate = (db.settings.taxOn !== false && b.taxOn === true ? (Number(db.settings.taxRate) || 0) : 0);
     var t = S.compute(b.lines, b.discount, taxRate, charges);
+    ui.savingBill = true;
+    try {
     if (b.editDate && /^\d{4}-\d{2}-\d{2}$/.test(b.editDate)) e.date = b.editDate;
     e.customerId = b.customerId || '';
     e.lines = b.lines.map(function (l) {
@@ -5252,6 +5305,7 @@
     render();
     toast('Estimate ' + e.no + ' updated', { undo: { label: 'Estimate changes undone', run: function () {} } });
     estPreview(e);
+    } finally { ui.savingBill = false; }
   }
 
   /* ---------------------------------------------------------------- invoices */
@@ -11490,6 +11544,7 @@
     });
   }
   function askAnswer(ok) {
+    if (ok) buzz(10);
     var r = askResolve;
     askResolve = null;
     var dlg = $('#askModal');
@@ -13627,13 +13682,17 @@
   }
 
   function downloadPdf(invId, style) {
+    buzz(6);
+    var _btn = document.querySelector('[data-act="pdf-download"]');
+    if (_btn) { _btn.classList.add('is-busy'); _btn.setAttribute('aria-busy','true'); }
     var p0 = pdfFor(invId, style);
     toast('Preparing PDF…');
     p0.then(function (p) {
+      if (_btn) { _btn.classList.remove('is-busy'); _btn.removeAttribute('aria-busy'); }
       if (!p) return toast('Could not create the PDF');
       if (!savePdfFile(p)) return toast('This browser cannot save the PDF');
       toast(docKindName(invId, p.style) + ' downloaded');
-    });
+    }).catch(function(){ if (_btn) { _btn.classList.remove('is-busy'); _btn.removeAttribute('aria-busy'); } });
   }
 
   function sharePdf(invId, style) {
@@ -14377,10 +14436,20 @@
       if (typeof syncPayments === 'function') syncPayments();
       return render();
     }
-    if (action === 'save-bill') return billSaveModal(el.getAttribute('data-mode'));
+    if (action === 'save-bill') { buzz(8); return billSaveModal(el.getAttribute('data-mode')); }
     if (action === 'bill-save-cancel') return billSaveCancel();
     if (action === 'bill-save-edit') return billSaveEdit();
-    if (action === 'bill-save-yes') { closeModal(); return saveBill(el.getAttribute('data-mode')); }
+    if (action === 'bill-save-yes') {
+      var _nowBs = Date.now();
+      if (ui._bsAt && _nowBs - ui._bsAt < 2000) return;
+      ui._bsAt = _nowBs;
+      ui.savingBill = false;
+      if (el && el.classList) { el.classList.add('is-busy'); el.setAttribute('aria-busy', 'true'); }
+      if (el) el.disabled = true;
+      buzz(12);
+      closeModal();
+      return saveBill(el ? el.getAttribute('data-mode') : mode);
+    }
     if (action === 'pdf-share' || action === 'pdf-wa' || action === 'pdf-download' || action === 'pdf-print') {
       /* the picker next to the buttons is the truth: take the layout straight
          from it, so a share can never fall back to another page */
@@ -14402,7 +14471,7 @@
     if (action === 'dues-open') return duesModal(id);
     if (action === 'inv-view') { ui.invMore = ''; return openBillPreview(invById(id)); }
     if (action === 'inv-print') { ui.invMore = ''; closeModal(); return printInvoice(id, db.settings.receiptStyle); }
-    if (action === 'inv-pay-record') { ui.invMore = ''; return invPaymentModal(id); }
+    if (action === 'inv-pay-record') { buzz(8); ui.invMore = ''; return invPaymentModal(id); }
     if (action === 'inv-pay') {
       var inv = invById(id);
       if (inv) {
@@ -15178,7 +15247,7 @@
     }
 
     /* one delete dialog for every kind of record */
-    if (action === 'del-ask') {
+    if (action === 'del-ask') { buzz(14);
       var delKind = String((el && el.getAttribute('data-kind')) || '');
       ui.purchMenu = ''; ui.itemMore = ''; ui.staffMore = ''; ui.supMenu = '';
       return deleteEntryModal(delKind, id);
@@ -17237,9 +17306,17 @@
       netApply(false);
     });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) return netTick({ quiet: true });
-      /* the phone is leaving the app: send anything still waiting now */
-      flushCloud();
+      if (document.hidden) {
+        /* the phone is leaving the app: send anything still waiting now */
+        flushCloud();
+        return;
+      }
+      netTick({ quiet: true });
+      if (cloudReady() && S.currentStaff() && !cloudBusy) {
+        cloudPull(true).then(function () { rtRefresh(); }).catch(function () {});
+      } else {
+        rtRefresh();
+      }
     });
     window.addEventListener('pagehide', flushCloud);
     netStart();
@@ -17252,6 +17329,11 @@
     document.addEventListener('pointerup', qkHoldEnd);
     document.addEventListener('pointercancel', qkHoldEnd);
 
+    document.addEventListener('pointerdown', function (e) {
+      uiRipple(e);
+      var dt = e.target && e.target.closest ? e.target.closest('input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"]') : null;
+      if (dt) uiOpenPicker(dt);
+    }, { passive: true });
     document.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
@@ -17275,6 +17357,11 @@
       if (t.closest('#themeBtn')) { var nm = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; applyTheme(nm, (db.settings.appearance && db.settings.appearance.color) || 'red'); save(); toast('Saved'); return; }
     });
 
+    document.addEventListener('focusin', function (e) {
+      var el = e.target;
+      if (!el || !el.matches) return;
+      if (el.matches('input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"]')) uiOpenPicker(el);
+    });
     document.addEventListener('input', function (e) {
       var el = e.target;
       if (!el || !el.getAttribute) return;

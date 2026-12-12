@@ -3271,3 +3271,26 @@ html,body{touch-action:manipulation}
 @media (min-width:1024px){
   .itm-stickybar{top:60px;margin-left:-32px;margin-right:-32px;padding-left:32px;padding-right:32px}
 }
+
+/* v284: Android-like touch feel — no text selection except real fields,
+   clean ripple on tapped controls, short tap vibration hooks in app.js,
+   and a small native-style spinner for busy buttons / cloud saving.
+   `position:relative` hosts are needed for the ripple ink; many controls
+   already use flex/grid (ink is absolutely positioned, so no layout shift). */
+*,*::before,*::after{-webkit-tap-highlight-color:transparent}
+body,.app,.main,.view,.topbar,.sidebar,.bnav,.btn,.icon-btn,.card,.field,.hint,.sub,.title,.tot,.badge,.nav button,.bnav button,.qk,.chip,.tab-btn,.seg,.pill,.itm-row,.ds-row,.inc-h-row{user-select:none;-webkit-user-select:none}
+input,textarea,select,[contenteditable="true"]{user-select:text;-webkit-user-select:text}
+.btn,.icon-btn,.nav button,.bnav button,.qk,.chip,.tab-btn,.seg button,.pill,[data-act]{position:relative;overflow:hidden}
+.ripple-host-static{position:static!important;overflow:visible!important}
+.ripple-ink{position:absolute;border-radius:50%;transform:scale(0);background:currentColor;opacity:.22;pointer-events:none;animation:rippleGrow .5s ease-out forwards;z-index:0}
+@keyframes rippleGrow{to{transform:scale(1);opacity:0}}
+.btn>.ripple-ink,.icon-btn>.ripple-ink{opacity:.28}
+.spin{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spinRot .7s linear infinite}
+.badge .spin{border-color:rgba(255,255,255,.35);border-top-color:#fff}
+@keyframes spinRot{to{transform:rotate(360deg)}}
+.btn.is-busy{opacity:.75;pointer-events:none}
+.btn.is-busy::after{content:"";display:inline-block;width:14px;height:14px;margin-left:8px;vertical-align:-2px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:spinRot .7s linear infinite}
+.btn:not(.primary).is-busy::after{border-color:rgba(0,0,0,.18);border-top-color:currentColor}
+#netPill.is-checking .net-txt{display:inline-block;animation:spinPulse .8s ease-in-out infinite}
+@keyframes spinPulse{0%,100%{opacity:1}50%{opacity:.45}}
+input[type="date"],input[type="time"],input[type="datetime-local"],input[type="month"]{cursor:pointer}
