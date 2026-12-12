@@ -3383,3 +3383,13 @@ html.native-app .sidebar{top:env(safe-area-inset-top,0px)}
 html.native-app .login{padding-top:calc(16px + env(safe-area-inset-top,0px))}
 html.native-app .itm-stickybar{top:calc(56px + env(safe-area-inset-top,0px))}
 @media(min-width:1024px){html.native-app .itm-stickybar{top:calc(60px + env(safe-area-inset-top,0px))}}
+
+/* v298: no three-dot button on list rows. Press and hold a row to open its
+   action menu. Tap still opens the row as before. */
+.cust-row[data-hold]{-webkit-touch-callout:none;user-select:none}
+.cust-row.has-rowmenu{z-index:60!important}
+.cust-hold-menu-backdrop{position:fixed;inset:0;z-index:55;background:transparent;border:0;padding:0;margin:0;cursor:default}
+.rowhold-sheet{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:61;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-md);padding:8px;max-height:70vh;overflow:auto}
+.rowhold-sheet-t{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-2);padding:6px 10px 4px}
+.rowhold-sheet .cust-menu{position:static;min-width:0;border:0;box-shadow:none;padding:0;background:transparent}
+.rowhold-sheet .cust-menu button{padding:12px 10px;font-size:15px}

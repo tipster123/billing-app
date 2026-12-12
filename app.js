@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v297';
+           var APP_VERSION = 'v298';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -17,7 +17,7 @@
     tab: 'dashboard', branch: '',
     q: '', qInv: '', qItems: '', qCust: '', qExp: '', qStaff: '', supQ: '', custOpen: '', f: {},
     custFilter: 'all', custSort: 'name', custMore: '', custSortMenu: false,
-    invMore: '', geoSheet: '',
+    invMore: '', estMore: '', geoSheet: '',
     staffMore: '',
     staffOpen: '',
     itemOpen: '', itemMore: '', itemHist: 'all', itmAll: false, purchMenu: '', purchMore: 0, partyTab: 'customers', supMenu: '', supFilter: 'all',
@@ -3799,6 +3799,37 @@
     if (qkHold.fired) setTimeout(function () { qkHold.fired = false; }, 500);
   }
 
+  /* Press and hold a list row to open its action menu. The row keeps its normal
+     tap action. A long hold opens the menu and the next click is swallowed. */
+  var rowHold = { timer: 0, x: 0, y: 0, fired: false, act: '', id: '' };
+  function rowHoldCancel() { clearTimeout(rowHold.timer); rowHold.timer = 0; rowHold.act = ''; rowHold.id = ''; }
+  function rowHoldStart(e) {
+    if (!e.target || !e.target.closest) return;
+    var row = e.target.closest('[data-hold]');
+    if (!row) return;
+    rowHold.fired = false;
+    rowHold.x = e.clientX; rowHold.y = e.clientY;
+    rowHold.act = row.getAttribute('data-hold') || '';
+    rowHold.id = row.getAttribute('data-id') || '';
+    rowHoldCancel(); rowHold.act = row.getAttribute('data-hold') || ''; rowHold.id = row.getAttribute('data-id') || '';
+    rowHold.timer = setTimeout(function () {
+      rowHold.timer = 0;
+      if (!rowHold.act) return;
+      rowHold.fired = true;
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) {}
+      act(rowHold.act, rowHold.id);
+    }, 500);
+  }
+  function rowHoldMove(e) {
+    if (!rowHold.timer) return;
+    if (Math.abs(e.clientX - rowHold.x) > 10 || Math.abs(e.clientY - rowHold.y) > 10) rowHoldCancel();
+  }
+  function rowHoldEnd() {
+    var fired = rowHold.fired;
+    rowHoldCancel();
+    if (fired) setTimeout(function () { rowHold.fired = false; }, 500);
+  }
+
   /* Dragging a section row. Pointer events, so it works with a finger and with a
      mouse: the DOM moves during the drag and the order is saved on release. */
   var dprefDrag = null;
@@ -5907,7 +5938,7 @@
     return `<div class="cust-list inv-list">${all.map(function (e) {
       var c = findCust(e.customerId);
       var items = (e.lines || []).reduce(function (s, l) { return s + (Number(l.qty) || 0); }, 0);
-      return `<div class="cust-row inv-row" data-act="est-view" data-id="${e.id}" tabindex="0" role="button">
+      return `<div class="cust-row inv-row" data-hold="est-more" data-act="est-view" data-id="${e.id}" tabindex="0" role="button">
         <span class="cust-main">
           <span class="cust-name">${esc(e.no)}</span>
           <span class="cust-sub">${esc(c ? c.name : 'Walk-in customer')}</span>
@@ -5917,7 +5948,12 @@
           <span class="inv-subrow"><span class="inv-date">${esc(fmtDate(e.date))}</span>
             <span class="inv-st ${e.convertedAt ? 'ok' : 'warn'}">${e.convertedAt ? 'Billed' : 'Quote'}</span></span>
         </span>
-        <button type="button" class="cust-dots" data-act="est-view" data-id="${e.id}" aria-label="Open estimate ${esc(e.no)}">${DOTS_SVG}</button>
+        ${ui.estMore === e.id ? `<div class="cust-menu cust-rowmenu">
+          <button type="button" data-act="est-view" data-id="${e.id}">View</button>
+          ${e.convertedAt ? '' : `<button type="button" data-act="est-to-bill" data-id="${e.id}">Convert to bill</button>`}
+          <button type="button" data-act="est-edit" data-id="${e.id}">Edit</button>
+          <button type="button" class="danger" data-act="est-del" data-id="${e.id}">Delete</button>
+        </div>` : ''}
       </div>`;
     }).join('')}</div>`;
   }
@@ -6060,7 +6096,7 @@
       /* While money is still owed the row shows what is left to collect, not
          the bill total, so nobody reads a part-paid bill as a full amount. */
       var amtShown = due < 0.01 ? i.total : due;
-      return `<div class="cust-row inv-row" data-act="inv-view" data-id="${i.id}" tabindex="0" role="button">
+      return `<div class="cust-row inv-row" data-hold="inv-more" data-act="inv-view" data-id="${i.id}" tabindex="0" role="button">
         <span class="cust-main">
           <span class="cust-name">${esc(i.no)}</span>
           <span class="cust-sub">${esc(c ? c.name : 'Walk-in customer')}</span>
@@ -6071,8 +6107,7 @@
             ${isEmiBill(i) ? '<span class="inv-st emi">EMI</span>' : ''}
             <span class="inv-st ${stCls}">${stTxt}</span>${i.delivered ? '<span class="inv-del" title="Product delivered">✓ Delivered</span>' : ''}</span>
         </span>
-        <button type="button" class="cust-dots" data-act="inv-more" data-id="${i.id}" aria-label="Actions for ${esc(i.no)}">${DOTS_SVG}</button>
-        ${ui.invMore === i.id ? `<div class="cust-menu cust-rowmenu">
+                ${ui.invMore === i.id ? `<div class="cust-menu cust-rowmenu">
           <button type="button" data-act="inv-view" data-id="${i.id}">View</button>
           <button type="button" data-act="inv-print" data-id="${i.id}">Print</button>
           ${due > 0.009 ? `<button type="button" data-act="inv-pay-record" data-id="${i.id}">Settle invoice · ${money(due)} due</button><button type="button" data-act="inv-pay" data-id="${i.id}">Mark fully paid</button>` : ''}
@@ -6840,15 +6875,14 @@
             if (!isPending && (S.isOwner() || can('purchase.edit'))) menuItems.push(`<button type="button" data-act="purchase-edit" data-id="${p.id}">Edit</button>`);
             if (S.isOwner() && isPending) menuItems.push(`<button type="button" data-act="purchase-approve-open" data-id="${p.id}">Review &amp; approve</button>`);
             if (canDeleteEntry('purchase')) menuItems.push(`<button type="button" class="danger" data-act="del-ask" data-kind="purchase" data-id="${p.id}">Delete</button>`);
-            return `<div class="cust-row purch-row" data-act="purchase-view" data-id="${p.id}" tabindex="0" role="button">
+            return `<div class="cust-row purch-row" data-hold="purch-menu" data-act="purchase-view" data-id="${p.id}" tabindex="0" role="button">
               <span class="cust-main">
                 <span class="cust-name">${esc(p.no)}</span>
                 <span class="cust-sub purch-sub">${esc([sup ? sup.name : 'Supplier', shortDate, p.lines.length + ' item' + (p.lines.length === 1 ? '' : 's')].join(' · '))}</span>
                 ${state ? `<span class="cust-sub purch-state${stateCls}">${state}</span>` : ''}
               </span>
               <span class="itm-meta">${right}</span>
-              <button type="button" class="cust-dots" data-act="purch-menu" data-id="${p.id}" aria-label="Actions for ${esc(p.no)}">${DOTS_SVG}</button>
-              ${ui.purchMenu === p.id ? `<div class="cust-menu cust-rowmenu">${menuItems.join('')}</div>` : ''}
+                            ${ui.purchMenu === p.id ? `<div class="cust-menu cust-rowmenu">${menuItems.join('')}</div>` : ''}
             </div>`;
           }).join('');
           return `<div class="cust-list purch-list" style="margin-top:8px">${rows}</div>` +
@@ -9134,7 +9168,7 @@
       var tileHTML = firstImg
         ? `<span class="itm-tile itm-thumb" aria-hidden="true"><img class="itm-thumb-img" src="${esc(firstImg)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('itm-thumb-failed');this.remove()"></span>`
         : `<span class="itm-tile" aria-hidden="true">${esc(initial)}</span>`;
-      return `<div class="cust-row itm-row${it.discontinued ? ' is-discontinued' : ''}" data-act="item-open" data-id="${it.id}" tabindex="0" role="button">
+      return `<div class="cust-row itm-row${it.discontinued ? ' is-discontinued' : ''}" data-hold="item-more" data-act="item-open" data-id="${it.id}" tabindex="0" role="button">
         ${tileHTML}
         <span class="cust-main">
           <span class="cust-name itm-name-full">${esc(it.name)}${it.discontinued ? ' <span class="itm-disc-tag">Discontinued</span>' : ''}</span>
@@ -9145,6 +9179,12 @@
           <span class="itm-price">${scopeAll ? 'total units' : 'units'}</span>
           <span class="itm-badge ${stCls}">${stTxt}</span>
         </span>
+        ${ui.itemMore === it.id ? `<div class="cust-menu cust-rowmenu">
+          <button type="button" data-act="item-edit" data-id="${it.id}">Edit</button>
+          <button type="button" data-act="item-adjust" data-id="${it.id}">Adjust stock</button>
+          <button type="button" data-act="item-toggle-disc" data-id="${it.id}">${it.discontinued ? 'Bring back' : 'Discontinue'}</button>
+          <button type="button" class="danger" data-act="item-del" data-id="${it.id}">Delete</button>
+        </div>` : ''}
       </div>`;
     }).join('')}</div>`;
   }
@@ -9570,14 +9610,13 @@
       var right = st.due > 0.009
         ? `<b class="purch-amt sup-due">${money(st.due)}</b><span class="cust-sub">due</span>`
         : (st.count ? '<span class="cust-sub">All paid</span>' : '<span class="cust-sub">No purchases</span>');
-      return `<div class="cust-row" data-act="sup-ledger" data-id="${s.id}" tabindex="0" role="button">
+      return `<div class="cust-row" data-hold="sup-menu" data-act="sup-ledger" data-id="${s.id}" tabindex="0" role="button">
         <span class="cust-main">
           <span class="cust-name">${esc(s.name)}</span>
           <span class="cust-sub">${esc(sub)}</span>
         </span>
         <span class="itm-meta">${right}</span>
-        <button type="button" class="cust-dots" data-act="sup-menu" data-id="${s.id}" aria-label="Actions for ${esc(s.name)}">${DOTS_SVG}</button>
-        ${ui.supMenu === s.id ? `<div class="cust-menu cust-rowmenu">
+                ${ui.supMenu === s.id ? `<div class="cust-menu cust-rowmenu">
           ${s.phone ? `<button type="button" data-act="sup-call" data-id="${s.id}">Call</button>` : ''}
           ${s.phone ? `<button type="button" data-act="sup-wa" data-id="${s.id}">WhatsApp</button>` : ''}
           <button type="button" data-act="supplier-edit" data-id="${s.id}">Edit</button>
@@ -9682,7 +9721,7 @@
       var due = custDue(c.id);
       var many = db.invoices.some(function (i) { return i.customerId === c.id; });
       var sub = c.phone || c.email || c.address || 'No phone saved';
-      return `<div class="cust-row" data-act="cust-open" data-id="${c.id}" tabindex="0" role="button">
+      return `<div class="cust-row" data-hold="cust-more" data-act="cust-open" data-id="${c.id}" tabindex="0" role="button">
         <span class="cust-main">
           <span class="cust-name">${esc(c.name)}</span>
           <span class="cust-sub">${esc(sub)}</span>
@@ -9690,9 +9729,7 @@
         <span class="cust-side">
           ${due > 0.009 ? `<span class="cust-amt">${money(due)}</span>`
             : (many ? '<span class="cust-tag">Settled</span>' : '')}
-          <button type="button" class="cust-dots" data-act="cust-more" data-id="${c.id}"
-            aria-label="Actions for ${esc(c.name)}">${DOTS_SVG}</button>
-        </span>
+                  </span>
         ${ui.custMore === c.id ? `<div class="cust-menu cust-rowmenu">
           ${c.phone ? `<button type="button" data-act="cust-call" data-id="${c.id}">Call</button>
           <button type="button" data-act="cust-wa" data-id="${c.id}">WhatsApp</button>` : ''}
@@ -9996,7 +10033,7 @@
       var sub = esc(fmtDate(x.date)) + (paid > 0 && x.method ? ' · Paid by ' + esc(x.method) : '') + (st ? ' · ' + esc(st.name) : '');
       if (x.note) sub += ' · ' + esc(x.note);
       if (due > 0.009) sub += ' · Paid ' + money(paid);
-      return `<div class="cust-row exp-row">
+      return `<div class="cust-row exp-row"${can('expense.edit') ? ` data-hold="exp-more" data-id="${x.id}"` : ''}>
         <span class="cust-main">
           <span class="cust-name">${esc(x.category || 'Expense')}</span>
           <span class="cust-sub">${sub}</span>
@@ -10005,11 +10042,10 @@
           <span class="inv-amt">${money(x.amount)}</span>
           ${due > 0.009 ? `<span class="inv-due due">Balance ${money(due)}</span>` : `<span class="inv-due paid">Paid</span>`}
         </span>
-        ${can('expense.edit') ? `<button type="button" class="cust-dots" data-act="exp-more" data-id="${x.id}" aria-label="Actions for expense">${DOTS_SVG}</button>
-        ${ui.expMore === x.id ? `<div class="cust-menu cust-rowmenu">
+        ${can('expense.edit') && ui.expMore === x.id ? `<div class="cust-menu cust-rowmenu">
           <button type="button" data-act="exp-edit" data-id="${x.id}">${due > 0.009 ? 'Pay / Edit' : 'Edit'}</button>
           <button type="button" data-act="del-ask" data-kind="expense" data-id="${x.id}">Delete</button>
-        </div>` : ''}` : ''}
+        </div>` : ''}
       </div>`;
     }).join('')}</div>`;
   }
@@ -10678,7 +10714,7 @@
           var active = s.active !== false;
           var sub = esc(S.ROLE_LABEL[s.role] || s.role) + ' · ' + esc(staffBranchesLabel(s)) + ' · ' + bills + ' bills';
           if (tg > 0) sub += ' · ' + pct + '% of target';
-          return `<div class="cust-row staff-row" data-act="staff-open" data-id="${s.id}" tabindex="0" role="button">
+          return `<div class="cust-row staff-row" data-hold="staff-more" data-act="staff-open" data-id="${s.id}" tabindex="0" role="button">
             <span class="cust-main">
               <span class="cust-name">${esc(s.name)}</span>
               <span class="cust-sub">${sub}</span>
@@ -10687,8 +10723,7 @@
               <span class="inv-st ${active ? 'ok' : 'due'}">${active ? 'Active' : 'Disabled'}</span>
               ${tg > 0 ? `<span class="inv-date">${money(sold)} / ${money(tg)}</span>` : `<span class="inv-date">@${esc(s.username)}</span>`}
             </span>
-            <button type="button" class="cust-dots" data-act="staff-more" data-id="${s.id}" aria-label="Actions for ${esc(s.name)}">${DOTS_SVG}</button>
-            ${ui.staffMore === s.id ? `<div class="cust-menu cust-rowmenu">
+                        ${ui.staffMore === s.id ? `<div class="cust-menu cust-rowmenu">
               <button type="button" data-act="staff-edit" data-id="${s.id}">Edit</button>
               ${can('profit.view') ? `<button type="button" data-act="lg-type" data-id="staff">Ledger</button>` : ''}
               <button type="button" data-act="staff-toggle" data-id="${s.id}">${active ? 'Disable' : 'Enable'}</button>
@@ -14207,10 +14242,10 @@
       invState().page = 1;
       return render();
     }
-    if (action === 'est-view') return estPreview(id);
-    if (action === 'est-to-bill') return estToBill(id);
-    if (action === 'est-edit') return editEstimate(id);
-    if (action === 'est-del') return deleteEstimate(id);
+    if (action === 'est-view') { ui.estMore = ''; return estPreview(id); }
+    if (action === 'est-to-bill') { ui.estMore = ''; return estToBill(id); }
+    if (action === 'est-edit') { ui.estMore = ''; return editEstimate(id); }
+    if (action === 'est-del') { ui.estMore = ''; return deleteEstimate(id); }
     if (action === 'tr-new') { newTransfer(); return render(); }
     if (action === 'dash-more') {
       ui.dashMore = ui.dashMore || { complaints: 0, recent: 0 };
@@ -14243,6 +14278,15 @@
       ui.invMore = ui.invMore === id ? '' : id;
       var it = $('#invTable'); if (it) it.innerHTML = invoiceListHTML();
       return;
+    }
+    if (action === 'est-more') {
+      ui.estMore = ui.estMore === id ? '' : id;
+      return render();
+    }
+    if (action === 'rowmenu-close') {
+      ui.invMore = ''; ui.estMore = ''; ui.purchMenu = ''; ui.supMenu = '';
+      ui.custMore = ''; ui.expMore = ''; ui.staffMore = ''; ui.itemMore = '';
+      return render();
     }
     if (action === 'inv-delivery') {
       ui.invMore = '';
@@ -14733,7 +14777,7 @@
     }
 
     if (action === 'dues-open') return duesModal(id);
-    if (action === 'inv-view') { ui.invMore = ''; return openBillPreview(invById(id)); }
+    if (action === 'inv-view') { ui.invMore = ''; ui.estMore = ''; return openBillPreview(invById(id)); }
     if (action === 'inv-print') { ui.invMore = ''; closeModal(); return printInvoice(id, db.settings.receiptStyle); }
     if (action === 'inv-pay-record') { buzz(8); ui.invMore = ''; return invPaymentModal(id); }
     if (action === 'inv-pay') {
@@ -17616,6 +17660,13 @@
     document.addEventListener('pointermove', qkHoldMove, { passive: true });
     document.addEventListener('pointerup', qkHoldEnd);
     document.addEventListener('pointercancel', qkHoldEnd);
+    document.addEventListener('pointerdown', rowHoldStart, { passive: true });
+    document.addEventListener('pointermove', rowHoldMove, { passive: true });
+    document.addEventListener('pointerup', rowHoldEnd);
+    document.addEventListener('pointercancel', rowHoldEnd);
+    document.addEventListener('contextmenu', function (e) {
+      if (e.target && e.target.closest && e.target.closest('[data-hold]')) e.preventDefault();
+    });
 
     document.addEventListener('pointerdown', function (e) {
       uiRipple(e);
@@ -17627,6 +17678,7 @@
       if (!t || !t.closest) return;
       var el = t.closest('[data-act]');
       if (el && qkHold.fired && t.closest('.qk-card')) { qkHold.fired = false; return; }
+      if (rowHold.fired) { rowHold.fired = false; return; }
       if (el) {
         var a = el.getAttribute('data-act');
         if (a === 'close-item-sheet' && el.classList && el.classList.contains('sheet-overlay') && t.closest('.sheet-panel')) return;
