@@ -3246,3 +3246,7 @@ body.sheet-open-xs .fab{display:none!important}
 .itm-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.65);box-shadow:0 0 0 1px rgba(0,0,0,.18)}
 .itm-dot.on{background:#fff;width:18px;border-radius:999px}
 .itm-count{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;pointer-events:none}
+
+/* v281: page zoom off. manipulation keeps scroll and swipe, and turns off
+   double-tap zoom in most browsers. The pinch guard lives in app.js. */
+html,body{touch-action:manipulation}

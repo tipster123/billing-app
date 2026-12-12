@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v280';
+           var APP_VERSION = 'v281';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -17146,7 +17146,43 @@
     }
   }
 
+  function zoomOffGuard() {
+    /* Some browsers still zoom on double tap or pinch even with user-scalable=no.
+       Block only those page-zoom gestures. Keep scroll, swipe and sliders.
+       The logo cropper slider is a form control, not a page gesture. */
+    function pinch(e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }
+    document.addEventListener('wheel', function (e) {
+      if (e.ctrlKey) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener('touchmove', pinch, { passive: false });
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+    document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
+    document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+    var lastTap = 0, tapX = 0, tapY = 0, tapMoved = true;
+    document.addEventListener('touchstart', function (e) {
+      var tc = e.changedTouches && e.changedTouches[0];
+      if (!tc) return;
+      tapX = tc.clientX; tapY = tc.clientY; tapMoved = false;
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      var tc = e.changedTouches && e.changedTouches[0];
+      if (!tc) return;
+      if (Math.abs(tc.clientX - tapX) > 10 || Math.abs(tc.clientY - tapY) > 10) tapMoved = true;
+    }, { passive: true });
+    document.addEventListener('touchend', function (e) {
+      if (tapMoved) { lastTap = 0; return; }
+      var now = Date.now();
+      if (now - lastTap <= 300) {
+        e.preventDefault();
+        lastTap = 0;
+      } else {
+        lastTap = now;
+      }
+    }, { passive: false });
+  }
+
   function boot() {
+    zoomOffGuard();
     db = S.load();
     /* older copies can hold repeated numbers; fix them before anything is shown */
     if (db) {
