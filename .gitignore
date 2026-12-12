@@ -1,0 +1,20 @@
+# Node (Capacitor build tools)
+node_modules/
+npm-debug.log*
+
+# the web copy made for the Android app — rebuilt from the root files
+www/
+
+# Android build output and local machine files
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/capacitor-cordova-android-plugins/
+
+# misc
+.DS_Store

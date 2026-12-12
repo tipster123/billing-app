@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v291';
+           var APP_VERSION = 'v292';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -17601,8 +17601,11 @@
     rtStart();
   }
 
-  /* Offline support: the whole app is saved on this device, so it opens without internet. */
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  /* Offline support: the whole app is saved on this device, so it opens without internet.
+     Inside the Android app (Capacitor) the files already sit on the phone, so the service
+     worker is skipped there — it would only keep an old copy after an app update. */
+  var inNativeApp = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  if (!inNativeApp && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js').catch(function () {});
     });

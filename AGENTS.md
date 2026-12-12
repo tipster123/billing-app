@@ -686,6 +686,44 @@ rtPersist/rtQueueRender/rtFlush/rtResyncSoon/rtResync`).
 
 ---
 
+## 11.1 Android app (Capacitor)
+
+The same web app ships as a native Android app through **Capacitor**. The web files at
+the repo root stay the only source; nothing is edited inside `android/` except the
+project settings listed here.
+
+| Piece | What it does |
+| --- | --- |
+| `package.json` (root) | Capacitor 9 tooling and the scripts below. |
+| `capacitor.config.json` | `appId com.billinginventory.app`, `appName Billing & Inventory`, `webDir www`, `androidScheme https`. |
+| `scripts/copy-web.js` | Copies the web files into `www/` (git-ignored). Script order: `npm run web:copy`. |
+| `scripts/make-icons.js` | Draws `ic_launcher`, `ic_launcher_round`, `ic_launcher_foreground` (adaptive) and every `splash.png` from `logo-icon-512.png`, on `#f5f7fb`. Run `npm run icons` after a logo change. |
+| `android/` | The native project made by `npx cap add android`. Committed, so a build needs no scaffold step. |
+| `.github/workflows/android.yml` | Builds a debug APK in the cloud on every push to `newfix1` (Actions → Artifacts → `app-debug-apk`). |
+
+Scripts: `npm run android:sync` (copy web files + `cap sync`), `npm run android:open`
+(Android Studio), `npm run android:build` (`gradlew assembleDebug`), `npm run android:apk`
+(both). Output: `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+Rules to keep:
+
+- **The web app is the app.** A screen change needs no Android work: run
+  `npm run android:sync` (or push, and the workflow does it) and rebuild.
+- **The service worker is off in the native app.** `boot()` skips `sw.js` registration when
+  `window.Capacitor.isNativePlatform()` is true, because the files already sit in the APK;
+  a cache there would only serve an old copy after an app update.
+- `android/app/src/main/AndroidManifest.xml` carries `INTERNET` and `VIBRATE` (haptics).
+  Add a permission there when a new feature needs one.
+- Building needs JDK 21 + the Android SDK (`compileSdk`/`targetSdk` 37, `minSdk` 26, in
+  `android/variables.gradle`). Neither is installed in the Freebuff VM, so a local
+  `gradlew` run fails here — use the Actions workflow or Android Studio.
+- A blob download (`pdf-download`, `pdf-share`) may not open inside the Android WebView.
+  Test those two buttons on the phone after an app change.
+- Bump `versionCode` / `versionName` in `android/app/build.gradle` before a Play Store
+  release; a debug APK installs over the old one without that.
+
+---
+
 ## 12. Where to change what (cheat sheet)
 
 | I want to… | Go to |
