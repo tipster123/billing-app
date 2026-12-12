@@ -3393,3 +3393,13 @@ html.native-app .itm-stickybar{top:calc(56px + env(safe-area-inset-top,0px))}
 .rowhold-sheet-t{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-2);padding:6px 10px 4px}
 .rowhold-sheet .cust-menu{position:static;min-width:0;border:0;box-shadow:none;padding:0;background:transparent}
 .rowhold-sheet .cust-menu button{padding:12px 10px;font-size:15px}
+
+/* v300: hold menu — big tap targets, and a tap anywhere else closes it.
+   The invisible backdrop sits under the menu but over the whole screen. */
+.cust-rowmenu{z-index:70}
+.cust-rowmenu-backdrop{position:fixed!important;inset:0!important;width:auto!important;height:auto!important;min-width:0!important;padding:0!important;margin:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;z-index:-1;cursor:default}
+.cust-rowmenu.has-backdrop{z-index:70}
+.cust-row.has-rowmenu{position:relative;z-index:70}
+@media (hover:none) and (pointer:coarse){
+  .cust-menu button{min-height:44px;font-size:14.5px;padding:10px 12px}
+}
