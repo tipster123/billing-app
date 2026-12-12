@@ -65,7 +65,15 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          set +e
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee /tmp/gradle.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            msg=$(grep -A14 -m1 'What went wrong' /tmp/gradle.log | tr '\n' ' ' | cut -c1-900)
+            if [ -z "$msg" ]; then msg=$(tail -30 /tmp/gradle.log | tr '\n' ' ' | cut -c1-900); fi
+            echo "::error title=gradle failed::$msg"
+            exit "$code"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
