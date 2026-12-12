@@ -3240,6 +3240,25 @@ body.sheet-open-xs .fab{display:none!important}
 .cust-dots{flex:0 0 auto!important;min-width:26px!important;width:26px!important}
 .itm-row .itm-meta{flex:0 0 auto}
 
+/* v288: rows must not clip the three-dot menu that opens from them.
+   Since v284 every [data-act] row gets overflow:hidden for the ripple,
+   which also hides the .cust-rowmenu popup below the button area.
+   Rows keep no ripple host (app.js skips .cust-row); here we also force
+   visible overflow and a stacking order, and make the dots button a
+   bigger, darker, always-visible touch target with a drawn SVG icon. */
+.cust-row{overflow:visible!important}
+.cust-row:has(.cust-menu){z-index:40}
+.cust-row .cust-dots{
+  width:36px!important;height:36px!important;min-width:36px!important;
+  flex:0 0 36px!important;border-radius:10px!important;
+  color:var(--text)!important;display:grid!important;place-items:center!important;
+  opacity:1!important;visibility:visible!important;
+  touch-action:manipulation;cursor:pointer;
+}
+.cust-row .cust-dots svg{display:block;width:18px;height:18px;flex:none}
+.cust-row .cust-dots:hover{background:var(--bg-elev)}
+.itm-row .itm-meta{min-width:52px}
+
 .itm-gallery{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--surface-2,var(--card));margin:0 0 12px}
 .itm-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .itm-track::-webkit-scrollbar{display:none}

@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v287';
+           var APP_VERSION = 'v288';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -60,12 +60,17 @@
       if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(ms == null ? 10 : ms);
     } catch (e) {}
   }
+  /* Row three-dot button: a drawn icon, not the \u22EE character.
+     Some phones/browsers draw that character blank or tiny, so the button
+     looked empty even when it worked. An SVG always shows the same. */
+  var DOTS_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
   /* Ripple for button taps (clean native Android feel). */
   function uiRipple(e) {
     try {
       var t = e.target;
       if (!t || !t.closest) return;
       var host = t.closest('.btn, .icon-btn, .nav button, .bnav button, .qk, .chip, .tab-btn, .seg button, .pill, .itm-row, .ds-row, .inc-h-row, button[data-act], a[data-act], [role="button"][data-act]');
+      if (host && host.classList && host.classList.contains('cust-row')) host = null;
       if (!host || host.disabled || (host.classList && host.classList.contains('no-ripple'))) return;
       if (host.classList && (host.classList.contains('sheet-panel') || host.classList.contains('view') || host.classList.contains('modal-fullpage'))) return;
       var r = host.getBoundingClientRect();
@@ -5747,7 +5752,7 @@
           <span class="inv-subrow"><span class="inv-date">${esc(fmtDate(e.date))}</span>
             <span class="inv-st ${e.convertedAt ? 'ok' : 'warn'}">${e.convertedAt ? 'Billed' : 'Quote'}</span></span>
         </span>
-        <button type="button" class="cust-dots" data-act="est-view" data-id="${e.id}" aria-label="Open estimate ${esc(e.no)}">⋮</button>
+        <button type="button" class="cust-dots" data-act="est-view" data-id="${e.id}" aria-label="Open estimate ${esc(e.no)}">${DOTS_SVG}</button>
       </div>`;
     }).join('')}</div>`;
   }
@@ -5901,7 +5906,7 @@
             ${isEmiBill(i) ? '<span class="inv-st emi">EMI</span>' : ''}
             <span class="inv-st ${stCls}">${stTxt}</span>${i.delivered ? '<span class="inv-del" title="Product delivered">✓ Delivered</span>' : ''}</span>
         </span>
-        <button type="button" class="cust-dots" data-act="inv-more" data-id="${i.id}" aria-label="Actions for ${esc(i.no)}">⋮</button>
+        <button type="button" class="cust-dots" data-act="inv-more" data-id="${i.id}" aria-label="Actions for ${esc(i.no)}">${DOTS_SVG}</button>
         ${ui.invMore === i.id ? `<div class="cust-menu cust-rowmenu">
           <button type="button" data-act="inv-view" data-id="${i.id}">View</button>
           <button type="button" data-act="inv-print" data-id="${i.id}">Print</button>
@@ -6677,7 +6682,7 @@
                 ${state ? `<span class="cust-sub purch-state${stateCls}">${state}</span>` : ''}
               </span>
               <span class="itm-meta">${right}</span>
-              <button type="button" class="cust-dots" data-act="purch-menu" data-id="${p.id}" aria-label="Actions for ${esc(p.no)}">⋮</button>
+              <button type="button" class="cust-dots" data-act="purch-menu" data-id="${p.id}" aria-label="Actions for ${esc(p.no)}">${DOTS_SVG}</button>
               ${ui.purchMenu === p.id ? `<div class="cust-menu cust-rowmenu">${menuItems.join('')}</div>` : ''}
             </div>`;
           }).join('');
@@ -8950,7 +8955,7 @@
           <span class="itm-price">${scopeAll ? 'total units' : 'units'}</span>
           <span class="itm-badge ${stCls}">${stTxt}</span>
         </span>
-        <button type="button" class="cust-dots" data-act="item-more" data-id="${it.id}" aria-label="Actions for ${esc(it.name)}">⋮</button>
+        <button type="button" class="cust-dots" data-act="item-more" data-id="${it.id}" aria-label="Actions for ${esc(it.name)}">${DOTS_SVG}</button>
         ${ui.itemMore === it.id ? `<div class="cust-menu cust-rowmenu">
           <button type="button" data-act="item-edit" data-id="${it.id}">Edit</button>
           <button type="button" data-act="item-adjust" data-id="${it.id}">Adjust</button>
@@ -9388,7 +9393,7 @@
           <span class="cust-sub">${esc(sub)}</span>
         </span>
         <span class="itm-meta">${right}</span>
-        <button type="button" class="cust-dots" data-act="sup-menu" data-id="${s.id}" aria-label="Actions for ${esc(s.name)}">⋮</button>
+        <button type="button" class="cust-dots" data-act="sup-menu" data-id="${s.id}" aria-label="Actions for ${esc(s.name)}">${DOTS_SVG}</button>
         ${ui.supMenu === s.id ? `<div class="cust-menu cust-rowmenu">
           ${s.phone ? `<button type="button" data-act="sup-call" data-id="${s.id}">Call</button>` : ''}
           ${s.phone ? `<button type="button" data-act="sup-wa" data-id="${s.id}">WhatsApp</button>` : ''}
@@ -9503,7 +9508,7 @@
           ${due > 0.009 ? `<span class="cust-amt">${money(due)}</span>`
             : (many ? '<span class="cust-tag">Settled</span>' : '')}
           <button type="button" class="cust-dots" data-act="cust-more" data-id="${c.id}"
-            aria-label="Actions for ${esc(c.name)}">⋮</button>
+            aria-label="Actions for ${esc(c.name)}">${DOTS_SVG}</button>
         </span>
         ${ui.custMore === c.id ? `<div class="cust-menu cust-rowmenu">
           ${c.phone ? `<button type="button" data-act="cust-call" data-id="${c.id}">Call</button>
@@ -9817,7 +9822,7 @@
           <span class="inv-amt">${money(x.amount)}</span>
           ${due > 0.009 ? `<span class="inv-due due">Balance ${money(due)}</span>` : `<span class="inv-due paid">Paid</span>`}
         </span>
-        ${can('expense.edit') ? `<button type="button" class="cust-dots" data-act="exp-more" data-id="${x.id}" aria-label="Actions for expense">⋮</button>
+        ${can('expense.edit') ? `<button type="button" class="cust-dots" data-act="exp-more" data-id="${x.id}" aria-label="Actions for expense">${DOTS_SVG}</button>
         ${ui.expMore === x.id ? `<div class="cust-menu cust-rowmenu">
           <button type="button" data-act="exp-edit" data-id="${x.id}">${due > 0.009 ? 'Pay / Edit' : 'Edit'}</button>
           <button type="button" data-act="del-ask" data-kind="expense" data-id="${x.id}">Delete</button>
@@ -10499,7 +10504,7 @@
               <span class="inv-st ${active ? 'ok' : 'due'}">${active ? 'Active' : 'Disabled'}</span>
               ${tg > 0 ? `<span class="inv-date">${money(sold)} / ${money(tg)}</span>` : `<span class="inv-date">@${esc(s.username)}</span>`}
             </span>
-            <button type="button" class="cust-dots" data-act="staff-more" data-id="${s.id}" aria-label="Actions for ${esc(s.name)}">⋮</button>
+            <button type="button" class="cust-dots" data-act="staff-more" data-id="${s.id}" aria-label="Actions for ${esc(s.name)}">${DOTS_SVG}</button>
             ${ui.staffMore === s.id ? `<div class="cust-menu cust-rowmenu">
               <button type="button" data-act="staff-edit" data-id="${s.id}">Edit</button>
               ${can('profit.view') ? `<button type="button" data-act="lg-type" data-id="staff">Ledger</button>` : ''}
