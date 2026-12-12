@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v298';
+           var APP_VERSION = 'v299';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -767,6 +767,18 @@
     "drop policy if exists \"app all\" on public.incentives;",
     "create policy \"app all\" on public.incentives for all to anon using (true) with check (true);",
     "",
+    "create table if not exists public.push_subscriptions (",
+    "  id text primary key,",
+    "  shop text,",
+    "  endpoint text,",
+    "  subscription jsonb not null,",
+    "  device text,",
+    "  updated_at timestamptz not null default now()",
+    ");",
+    "alter table public.push_subscriptions enable row level security;",
+    "drop policy if exists \"app all\" on public.push_subscriptions;",
+    "create policy \"app all\" on public.push_subscriptions for all to anon using (true) with check (true);",
+    "",
     "-- Live updates: this is what lets every open device hear about a row.",
     "-- Plain SQL (no DO/foreach loop) because the Supabase SQL editor rejects",
     "-- those blocks here; listing the whole set makes the statement safe to run",
@@ -860,6 +872,101 @@
         if (!txt) return null;
         try { return JSON.parse(txt); } catch (e) { return null; }
       });
+    });
+  }
+
+  /* ------------------------------------------------- Web Push (no Firebase)
+     A bill saved on another device can still reach a phone whose app is
+     closed: the browser (Chrome on Android) carries the message. The phone
+     asks for permission, saves its push address (the "subscription") in the
+     push_subscriptions table in Supabase, and the send function
+     (supabase/functions/notify-bills) posts the message when a new bill row
+     arrives. The public key below is one key pair for this shop; only the
+     matching private key is secret, and it lives in Supabase, never here.
+     The APK keeps using local notifications instead — this only runs in the
+     PWA (a real web page), never inside the Android app. */
+  var WEBPUSH_PUB = 'BNzazsPW7tiAG71Dd_OHX6gL0K3MugRx8cyzvCaZ2Oub3mPqju7GjlnQ-SCOSnLE5NP0aej8BVhtsjOW9pxedZs';
+
+  function webPushSupported() {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return false;
+      if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) return false;
+      return !!(location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+    } catch (e) { return false; }
+  }
+  function urlBase64ToUint8Array(base64String) {
+    var padding = '='.repeat((4 - base64String.length % 4) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var raw = window.atob(base64);
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function pushSubRow(sub) {
+    var c = cloudConf();
+    return {
+      id: c.shop + '-' + sub.endpoint.slice(-24).replace(/[^a-zA-Z0-9]/g, ''),
+      shop: String(c.shop || '').trim(),
+      endpoint: sub.endpoint,
+      subscription: JSON.parse(JSON.stringify(sub)),
+      device: ('Android/Web · ' + (navigator.platform || '')).slice(0, 80),
+      updated_at: new Date().toISOString()
+    };
+  }
+  function webPushState(cb) {
+    if (!webPushSupported()) return cb({ state: 'unsupported' });
+    var perm = Notification.permission;
+    navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (sub) {
+        cb({ state: sub ? (perm === 'granted' ? 'on' : perm) : perm, sub: !!sub, perm: perm, vapid: WEBPUSH_PUB });
+      }).catch(function () { cb({ state: perm, sub: false, perm: perm, vapid: WEBPUSH_PUB }); });
+    }).catch(function () { cb({ state: perm, sub: false, perm: perm, vapid: WEBPUSH_PUB }); });
+  }
+  function webPushEnable() {
+    if (!webPushSupported()) return Promise.reject(new Error('This browser cannot do Web Push.'));
+    if (!cloudReady()) return Promise.reject(new Error('Connect Supabase in Settings → Cloud first, then turn notifications on.'));
+    return Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') throw new Error('Notifications are not allowed for this site. Allow them in the browser settings, then tap again.');
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(WEBPUSH_PUB) });
+    }).then(function (sub) {
+      var c = cloudConf();
+      c.vapidPub = WEBPUSH_PUB; c.webPushOn = true; c.webPushAt = Date.now();
+      try { S.save(); } catch (e) {}
+      return cloudReq('push_subscriptions?on_conflict=id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: pushSubRow(sub)
+      }).then(function () { return sub; });
+    });
+  }
+  function webPushDisable() {
+    return Promise.resolve().then(function () {
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) { return sub ? sub.unsubscribe() : true; });
+      }).catch(function () {});
+    }).then(function () {
+      var c = cloudConf();
+      c.webPushOn = false;
+      try { S.save(); } catch (e) {}
+    });
+  }
+  function webPushStatusHTML() {
+    if (!webPushSupported()) return '<span class="badge">This browser cannot show push notifications. Open the app in Chrome on Android to use them.</span>';
+    if (ui.webPushBusy) return '<span class="badge warn"><span class="spin" aria-hidden="true"></span>Turning notifications on…</span>';
+    var st = ui.webPushState || {};
+    if (st.state === 'on' && st.sub) return '<span class="badge ok">✓ Notifications on for this phone</span> <span class="sub">When another device saves a new bill, this phone gets a message even if the app is closed.</span> <button class="btn sm" type="button" data-act="webpush-off" style="margin-left:8px">Turn off</button>';
+    if (st.perm === 'denied') return '<span class="badge bad">! Notifications are blocked</span> <span class="sub">Allow notifications for this site in your browser settings, then tap again.</span>';
+    if (st.state === 'on') return '<span class="badge warn">! Permission is on, but the phone address is missing</span> <button class="btn sm" type="button" data-act="webpush-on" style="margin-left:8px">Set it now</button>';
+    return '<span class="badge">Notifications off on this phone</span> <button class="btn sm primary" type="button" data-act="webpush-on" style="margin-left:8px">Turn on notifications</button>';
+  }
+  function webPushRefresh() {
+    if (!webPushSupported()) return;
+    webPushState(function (st) {
+      ui.webPushState = st;
+      var el = document.querySelector('#webPushStatus');
+      if (el) el.innerHTML = webPushStatusHTML();
     });
   }
 
@@ -1361,7 +1468,7 @@
        re-uploaded it (and toasted about it) after every sync. */
     var cloud = {};
     Object.keys(s.cloud || {}).forEach(function (k) {
-      if (k !== 'syncedAt' && k !== 'lastError') cloud[k] = s.cloud[k];
+      if (k !== 'syncedAt' && k !== 'lastError' && k !== 'vapidPub' && k !== 'webPushOn' && k !== 'webPushAt') cloud[k] = s.cloud[k];
     });
     var settings = {};
     Object.keys(s).forEach(function (k) { settings[k] = k === 'cloud' ? cloud : s[k]; });
@@ -5164,6 +5271,14 @@
   function openInvoiceFromNotification(id) {
     if (!id || !S.currentStaff()) return;
     var inv = invById(id);
+    if (!inv && cloudReady()) {
+      /* the tap may arrive before the live row lands here: pull once, then open */
+      return cloudPull(true).then(function () {
+        var later = invById(id);
+        if (!later) return toast('That bill is not on this phone any more');
+        ui.tab = 'invoices'; rememberTab('invoices'); ui.invMore = ''; closeModal(); render(); openBillPreview(later);
+      }).catch(function () {});
+    }
     if (!inv) { toast('That bill is not on this phone any more'); return; }
     var canSee = S.visibleBranches().some(function (b) { return b.id === inv.branchId; });
     if (canSee) ui.branch = inv.branchId;
@@ -11238,6 +11353,11 @@
             </div>` : ''}
             <div id="cloudCheck" style="margin-top:12px"></div>
           </form>
+          <div id="webPushCard" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+            <h3>Bill notifications (this phone)</h3>
+            <div class="sub" style="margin-bottom:10px">A new bill on any device sends a message to this phone — even when the app is closed. This needs the one-time steps in <b>WEB-PUSH-SETUP.md</b> (run the setup SQL, add the send function and its keys).</div>
+            <div id="webPushStatus">${webPushStatusHTML()}</div>
+          </div>
         </div>
 
       <div class="sett-cat" id="setcat-cloud-setup"><span class="sett-cat-no">2</span><div class="sett-cat-main"><div class="sett-cat-t">One-time setup</div><div class="sub">Run this SQL (a one-time setup code) in Supabase once.</div></div></div>
@@ -15646,6 +15766,25 @@
       if (!cloudReady()) return toast('Add your Supabase details first');
       return cloudPush(false);
     }
+    if (action === 'webpush-on') {
+      if (ui.webPushBusy) return;
+      ui.webPushBusy = true; render();
+      return webPushEnable().then(function () {
+        ui.webPushBusy = false;
+        toast('Notifications on for this phone');
+        render(); webPushRefresh();
+      }).catch(function (e) {
+        ui.webPushBusy = false;
+        toast((e && e.message) || 'Notifications could not be turned on');
+        render(); webPushRefresh();
+      });
+    }
+    if (action === 'webpush-off') {
+      return webPushDisable().then(function () {
+        toast('Notifications off on this phone');
+        render(); webPushRefresh();
+      }).catch(function () { render(); });
+    }
     if (action === 'cloud-wipe-all') {
       if (!S.isOwner()) return toast('Only the owner can delete all data');
       ui.wipePick = { all: true, ids: {} };
@@ -17855,6 +17994,20 @@
     /* keep a live connection open for the rest of the session, so changes
        made on other devices arrive without a reload */
     rtStart();
+    webPushRefresh();
+    if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        var d = e && e.data;
+        if (d && d.type === 'open-bill' && d.invoiceId) openInvoiceFromNotification(d.invoiceId);
+      });
+    }
+    try {
+      var qid = new URLSearchParams(location.search).get('openBill');
+      if (qid) {
+        setTimeout(function () { openInvoiceFromNotification(qid); }, 800);
+        history.replaceState({}, '', location.pathname);
+      }
+    } catch (e) {}
   }
 
   /* Android app: make the bill notification channel and listen for taps */

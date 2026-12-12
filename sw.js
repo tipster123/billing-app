@@ -2,7 +2,7 @@
    Online it always asks the network first, so a new version of the app is picked up
    on the next reload. Offline it serves the saved copy.
    Bump VERSION whenever the app files change. */
-const VERSION = 'bill-app-v298';
+const VERSION = 'bill-app-v299';
 const CORE = [
   './',
   './index.html',
@@ -62,3 +62,41 @@ self.addEventListener('fetch', function (event) {
     })
   );
 });
+
+/* Web Push: a message from Supabase (sent by the notify-bills function).
+   It shows a notification even when the app is closed. Tapping it opens the
+   bill in the app. */
+self.addEventListener('push', function (event) {
+  var data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) {
+    try { data = { body: event.data ? event.data.text() : '' }; } catch (e2) { data = {}; }
+  }
+  var title = data.title || 'New bill';
+  var opts = {
+    body: data.body || '',
+    icon: './logo-icon-192.png',
+    badge: './logo-icon-192.png',
+    tag: 'bill-' + (data.invoiceId || Date.now()),
+    renotify: true,
+    data: { invoiceId: data.invoiceId || '' }
+  };
+  event.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var id = (event.notification.data && event.notification.data.invoiceId) || '';
+  var target = './' + (id ? '?openBill=' + encodeURIComponent(id) : '');
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.url && c.url.indexOf(self.registration.scope) === 0 && 'focus' in c) {
+        c.focus();
+        try { c.postMessage({ type: 'open-bill', invoiceId: id }); } catch (e) {}
+        return c;
+      }
+    }
+    if (clients.openWindow) return clients.openWindow(target);
+  }));
+});
+

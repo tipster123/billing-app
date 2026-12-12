@@ -291,6 +291,18 @@ alter table public.direct_sales add column if not exists transport_charge numeri
 alter table public.direct_sales add column if not exists margin_amount numeric;
 alter table public.direct_sales add column if not exists delivery_date text;
 
+create table if not exists public.push_subscriptions (
+  id text primary key,
+  shop text,
+  endpoint text,
+  subscription jsonb not null,
+  device text,
+  updated_at timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists "app all" on public.push_subscriptions;
+create policy "app all" on public.push_subscriptions for all to anon using (true) with check (true);
+
 -- Live updates: this is what lets every open device hear about a row.
 -- Plain SQL (no DO/foreach loop) because the Supabase SQL editor rejects those
 -- blocks here; listing the whole set makes the statement safe to run again after
