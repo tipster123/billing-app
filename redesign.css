@@ -69,7 +69,7 @@
     --shadow-lg:0 32px 64px -28px rgba(15,23,42,.34);
 
     /* geometry */
-    --r-xs:8px; --r-sm:10px; --r-md:12px; --r-lg:14px; --r-xl:18px;
+    --r-xs:8px; --r-sm:10px; --r-md:12px; --r-lg:12px; --r-xl:18px;
     --ease:cubic-bezier(.25,1.15,.4,1.1);
     --ease-spring:cubic-bezier(.34,1.56,.64,1);
     --dur-fast:110ms; --dur:160ms; --dur-slow:240ms;
@@ -3403,3 +3403,13 @@ html.native-app .itm-stickybar{top:calc(56px + env(safe-area-inset-top,0px))}
 @media (hover:none) and (pointer:coarse){
   .cust-menu button{min-height:44px;font-size:14.5px;padding:10px 12px}
 }
+
+/* v301: every card is round with a 12px radius. */
+.card,.kpi,.qk-card,.prof-card,.pset-card,.tpl-card,.inc-card,.inc-h-card,.sy-card,
+.cmp-diff-card,.cmp-sum-card,.tgt-cmp-card,.item-card,.cust-card,.exp-card,.inv-card,
+.staff-card,.sale-card,.sc-card,.geo-card,.ledger-kpi,.ledger-section,.ledger-hero,
+.ds-stats,.freqbar,.table-wrap,.dash-hero,.dash-sec,.panel,.list-card,
+.bill-fields-card,.compact-card,.empty,.fpanel,.perm-group,.pline,.p-item,.p-totals,
+.login-card,.prof-hero,.sc-wrap .card{border-radius:12px!important}
+.cust-row,.itm-row,.prow,.ds-row,.rrow,.purch-row,.inv-row,.sc-row{border-radius:12px!important}
+.rowhold-sheet{border-radius:12px!important}

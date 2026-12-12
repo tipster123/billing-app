@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v300';
+           var APP_VERSION = 'v301';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -5486,6 +5486,7 @@
           <div class="bp-info">
             <div class="bp-cust">${esc(c ? c.name : 'Walk-in customer')}</div>
             <div class="bp-meta">${esc(fmtDate(e.date))} · ${esc(branchName(e.branchId))}</div>
+            <div class="bp-meta"><button type="button" class="btn sm ghost" data-act="inv-copy-no" data-val="${esc(e.no)}" style="padding:0 10px;height:28px;min-height:28px;font-size:12px">Copy invoice number</button></div>
             ${e.convertedAt ? `<div class="bp-meta">Copied into ${esc(e.convertedNo || 'a bill')} — stock moves when that bill is saved.</div>` : ''}
           </div>
           <div class="bp-money">
@@ -14293,6 +14294,7 @@
           <div class="bp-info">
             <div class="bp-cust">${esc(c ? c.name : 'Walk-in customer')}</div>
             <div class="bp-meta">${esc(fmtDate(inv.date))} · ${esc(payMixText(inv))}</div>
+            <div class="bp-meta"><button type="button" class="btn sm ghost" data-act="inv-copy-no" data-val="${esc(inv.no)}" style="padding:0 10px;height:28px;min-height:28px;font-size:12px">Copy invoice number</button></div>
             ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months) ? `<div class="bp-meta bp-emi">EMI${inv.emi.finance ? ' · ' + esc(inv.emi.finance) : ''}${inv.emi.monthly ? ' · ' + money(inv.emi.monthly) + '/-' : ''}${inv.emi.months ? ' × ' + num(inv.emi.months) + ' months' : ''}${inv.emi.date ? ' from ' + esc(fmtDate(inv.emi.date)) : ''}</div>` : ''}
           </div>
           <div class="bp-money">
@@ -15908,6 +15910,22 @@
       ui.partyMenu = '';
       render();
       return partyExport(id === 'suppliers' ? 'suppliers' : 'customers');
+    }
+    if (action === 'inv-copy-no') {
+      var copyNo = String((el && (el.getAttribute('data-val') || el.getAttribute('data-id'))) || id || '').trim();
+      if (!copyNo) return;
+      var doneCopy = function () { toast('Invoice number copied'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(copyNo).then(doneCopy, function () {
+          var ta = document.createElement('textarea'); ta.value = copyNo; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); doneCopy(); } catch (e) { toast('Could not copy'); }
+          document.body.removeChild(ta);
+        });
+      }
+      var ta2 = document.createElement('textarea'); ta2.value = copyNo; document.body.appendChild(ta2); ta2.select();
+      try { document.execCommand('copy'); doneCopy(); } catch (e) { toast('Could not copy'); }
+      document.body.removeChild(ta2);
+      return;
     }
     if (action === 'api-copy') {
       var apiUrl = String((el && el.getAttribute('data-val')) || '');
