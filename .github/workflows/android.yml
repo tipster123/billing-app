@@ -24,6 +24,9 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    # needed to put the APK on the Releases page
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -69,3 +72,15 @@ jobs:
           name: app-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # one fixed tag, so the download link never changes:
+      # https://github.com/tipster123/billing-app/releases/tag/apk-latest
+      - name: Publish the APK on the Releases page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: Android APK (latest)
+          body: The newest test build of the Android app. Download app-debug.apk and install it on the phone.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          overwrite_files: true
+          prerelease: true
