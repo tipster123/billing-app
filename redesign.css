@@ -3376,3 +3376,10 @@ html[data-theme="dark"] .cust-row .cust-dots{
 html[data-theme="dark"] .cust-row .cust-dots:hover{background:rgba(148,163,184,.14)!important;color:#cbd5e1!important}
 html[data-theme="dark"] .cust-row .cust-dots svg circle{fill:#94a3b8}
 html[data-theme="dark"] .cust-row .cust-dots:hover svg circle{fill:#cbd5e1}
+
+/* v294: Android app — keep the phone status bar clear of the header */
+html.native-app .topbar{height:auto!important;min-height:56px;padding-top:env(safe-area-inset-top,0px)!important}
+html.native-app .sidebar{top:env(safe-area-inset-top,0px)}
+html.native-app .login{padding-top:calc(16px + env(safe-area-inset-top,0px))}
+html.native-app .itm-stickybar{top:calc(56px + env(safe-area-inset-top,0px))}
+@media(min-width:1024px){html.native-app .itm-stickybar{top:calc(60px + env(safe-area-inset-top,0px))}}

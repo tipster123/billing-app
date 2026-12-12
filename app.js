@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v293';
+           var APP_VERSION = 'v294';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -988,6 +988,8 @@
   /* a real request: HEAD is not handled by the service worker, so this can
      never be answered from the offline cache */
   function netProbe() {
+    var nat = nativeNetworkProbe();
+    if (nat) return nat;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(false);
     if (typeof fetch !== 'function') return Promise.resolve(true);
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return Promise.resolve(true);
@@ -5121,6 +5123,41 @@
         });
       }
       if (LN.requestPermissions) LN.requestPermissions().catch(function () {});
+    } catch (e) {}
+  }
+
+  /* ------------------------------------------- Android network + status bar */
+  /* Inside the Android app the page is served from the phone itself, so the
+     HEAD request to manifest.json always fails and the app used to say
+     Offline with the internet on. The native plugin knows the real state. */
+  function nativeNetworkProbe() {
+    var Net = nativePlugin('Network');
+    if (!Net || !Net.getStatus) return null;
+    return Net.getStatus().then(function (st) {
+      return !!(st && st.connected);
+    }).catch(function () { return false; });
+  }
+
+  function nativeNetworkStart() {
+    var Net = nativePlugin('Network');
+    if (!Net || !Net.addListener) return;
+    try {
+      Net.addListener('networkStatusChange', function (st) {
+        netApply(!!(st && st.connected), { quiet: true });
+      });
+    } catch (e) {}
+  }
+
+  /* the phone bar follows the app: light screen gets dark icons, dark screen
+     gets light icons, and the bar colour matches the app background */
+  function nativeStatusBar() {
+    var SB = nativePlugin('StatusBar');
+    if (!SB) return;
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    try {
+      if (SB.setOverlaysWebView) SB.setOverlaysWebView({ overlay: false }).catch(function () {});
+      if (SB.setStyle) SB.setStyle({ style: dark ? 'LIGHT' : 'DARK' }).catch(function () {});
+      if (SB.setBackgroundColor) SB.setBackgroundColor({ color: dark ? '#0a0f19' : '#f5f7fb' }).catch(function () {});
     } catch (e) {}
   }
 
@@ -17386,6 +17423,7 @@
       db.settings.appearance.mode = m;
       db.settings.appearance.color = c;
     }
+    nativeStatusBar();
   }
 
   function zoomOffGuard() {
@@ -17682,6 +17720,14 @@
 
   /* Android app: make the bill notification channel and listen for taps */
   nativeNotificationsStart();
+
+  /* Android app: mark the page, follow the phone's network, and colour the
+     status bar like the app */
+  if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+    document.documentElement.classList.add('native-app');
+    nativeNetworkStart();
+    nativeStatusBar();
+  }
 
   /* Offline support: the whole app is saved on this device, so it opens without internet.
      Inside the Android app (Capacitor) the files already sit on the phone, so the service

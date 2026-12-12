@@ -729,6 +729,19 @@ Rules to keep:
   switches to that bill's branch, opens **Invoices** and shows the bill preview. The manifest carries
   `POST_NOTIFICATIONS`. A browser tab has no plugin, so every call is a guarded no-op there.
   Only **new** bills notify — an edit through `updateInvoice` does not.
+- **Status bar (v294).** `@capacitor/status-bar` is a dependency; `nativeStatusBar()` sets
+  `overlaysWebView:false`, `style` `DARK` on the light theme and `LIGHT` on the dark theme, and the
+  bar colour `#f5f7fb` / `#0a0f19`. `applyTheme` calls it, so the bar follows a theme switch.
+  `capacitor.config.json` carries the same values in `plugins.StatusBar`. The page gets
+  `html.native-app` and the end of `redesign.css` adds the safe-area padding, so an edge-to-edge
+  screen (Android 15+) never hides the header under the clock.
+- **Network state (v294).** The app is served from the phone, so the `HEAD manifest.json` probe
+  always failed and the app said **Offline** with the internet on. `netProbe()` now asks
+  `@capacitor/network` (`nativeNetworkProbe`) when it runs inside the app, and
+  `nativeNetworkStart()` listens to `networkStatusChange` to run `netApply`. The browser keeps the
+  HEAD probe. **Offline with cloud not set up is correct** — the pill means "live updates are not
+  running"; enter the Supabase URL, key and shop code in Settings → Cloud on the phone to get
+  **Live**.
 - A blob download (`pdf-download`, `pdf-share`) may not open inside the Android WebView.
   Test those two buttons on the phone after an app change.
 - Bump `versionCode` / `versionName` in `android/app/build.gradle` before a Play Store
