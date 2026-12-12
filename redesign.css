@@ -3250,3 +3250,24 @@ body.sheet-open-xs .fab{display:none!important}
 /* v281: page zoom off. manipulation keeps scroll and swipe, and turns off
    double-tap zoom in most browsers. The pinch guard lives in app.js. */
 html,body{touch-action:manipulation}
+
+/* v282: Items page - search stays stuck right below the header on scroll
+   down, so it stays easy to use. The header height is set to 56px later
+   in styles.css, so use that value here. The bar must cover rows that
+   scroll under it, and the full width must stick - not just the field -
+   so the horizontal page padding does not break the stick. */
+.itm-stickybar{
+  position:sticky;
+  top:56px;
+  z-index:40;
+  margin:0 -14px 10px;
+  padding:6px 14px 2px;
+  background:var(--bg);
+}
+.itm-stickybar .cust-search{margin-bottom:0}
+@media (min-width:640px){
+  .itm-stickybar{margin-left:-20px;margin-right:-20px;padding-left:20px;padding-right:20px}
+}
+@media (min-width:1024px){
+  .itm-stickybar{top:60px;margin-left:-32px;margin-right:-32px;padding-left:32px;padding-right:32px}
+}

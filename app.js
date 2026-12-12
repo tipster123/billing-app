@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v281';
+           var APP_VERSION = 'v282';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -8839,9 +8839,11 @@
         <button type="button" class="sc-link" data-act="sc-discard">Discard</button>
       </div>` : ''}
       ${scPendBanner}
-      <div class="cust-search">${ico('search')}
-        <input class="inp" data-input="f-q" data-view="items" placeholder="Search name, SKU or category"
-          value="${esc(qv)}" autocomplete="off" aria-label="Search items">
+      <div class="itm-stickybar">
+        <div class="cust-search">${ico('search')}
+          <input class="inp" data-input="f-q" data-view="items" placeholder="Search name, SKU or category"
+            value="${esc(qv)}" autocomplete="off" aria-label="Search items">
+        </div>
       </div>
       ${itmStatusChipsHTML()}
       ${st.open ? fPanelHTML('items') : ''}
