@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v288';
+           var APP_VERSION = 'v289';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -63,7 +63,7 @@
   /* Row three-dot button: a drawn icon, not the \u22EE character.
      Some phones/browsers draw that character blank or tiny, so the button
      looked empty even when it worked. An SVG always shows the same. */
-  var DOTS_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  var DOTS_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="5"/><circle cx="12" cy="12"/><circle cx="12" cy="19"/></svg>';
   /* Ripple for button taps (clean native Android feel). */
   function uiRipple(e) {
     try {

@@ -3354,3 +3354,25 @@ input[type="date"],input[type="time"],input[type="datetime-local"],input[type="m
   }
   .fab span{display:inline!important}
 }
+
+/* v289: professional gray three-dot buttons */
+.cust-row .cust-dots{
+  color:#64748b!important;
+  background:transparent!important;
+  border:1px solid var(--line)!important;
+  border-radius:999px!important;
+  width:34px!important;height:34px!important;
+  min-width:34px!important;
+  box-shadow:none!important;
+}
+.cust-row .cust-dots:hover{background:#f1f5f9!important;color:#475569!important}
+.cust-row .cust-dots svg circle{fill:#64748b;stroke:none}
+.cust-row .cust-dots:hover svg circle{fill:#475569}
+html[data-theme="dark"] .cust-row .cust-dots{
+  color:#94a3b8!important;
+  border-color:rgba(148,163,184,.35)!important;
+  background:transparent!important;
+}
+html[data-theme="dark"] .cust-row .cust-dots:hover{background:rgba(148,163,184,.14)!important;color:#cbd5e1!important}
+html[data-theme="dark"] .cust-row .cust-dots svg circle{fill:#94a3b8}
+html[data-theme="dark"] .cust-row .cust-dots:hover svg circle{fill:#cbd5e1}
