@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v290';
+           var APP_VERSION = 'v291';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2506,8 +2506,9 @@
   function pushBackEntry(tab) {
     try {
       var st = history.state;
-      if (st && st.billApp && st.tab === tab) return;
-      history.pushState({ billApp: true, tab: tab }, '', location.href);
+      var det = (tab === 'items' && ui.itemOpen) ? String(ui.itemOpen) : '';
+      if (st && st.billApp && st.tab === tab && (st.item || '') === det) return;
+      history.pushState({ billApp: true, tab: tab, item: det }, '', location.href);
     } catch (e) {}
   }
 
@@ -2517,7 +2518,7 @@
     try {
       var st = history.state;
       if (st && st.billApp) return;
-      history.pushState({ billApp: true, tab: ui.tab }, '', location.href);
+      history.pushState({ billApp: true, tab: ui.tab, item: (ui.tab === 'items' && ui.itemOpen) ? String(ui.itemOpen) : '' }, '', location.href);
     } catch (e) {}
   }
 
@@ -2554,6 +2555,14 @@
     if (side && side.classList && side.classList.contains('open')) { closeSidebar(); armBackGuard(); return; }
     var st = e.state;
     var tab = st && st.billApp ? String(st.tab || '') : '';
+    /* on the item detail page, back returns to the item list first */
+    if (ui.tab === 'items' && ui.itemOpen && (!st || !(st.billApp && st.item))) {
+      ui.itemOpen = ''; ui.itemMore = ''; render(); return;
+    }
+    if (ui.tab === 'items' && !ui.itemOpen && st && st.billApp && st.item) {
+      var detIt = itemById(st.item);
+      if (detIt) { ui.itemOpen = st.item; ui.itemMore = ''; ui.itemHist = 'all'; render(); return; }
+    }
     if (tab && tab !== ui.tab && tabAllowed(tab)) {
       try { backNav.busy = true; go(tab); } finally { backNav.busy = false; }
       return;
