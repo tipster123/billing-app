@@ -3223,3 +3223,26 @@ body.sheet-open-xs .fab{display:none!important}
   .itm-img-pos{order:2}
   .itm-img-btns{order:3;margin-left:auto}
 }
+
+/* v280: item list like example - image fills tile, name + Sale price only,
+   right side stock number + In stock badge + dots.
+   Item detail: swipe gallery for all images. */
+.itm-row .itm-tile{width:52px;height:52px;border-radius:10px}
+.itm-row .itm-thumb{width:52px;height:52px}
+.itm-row .cust-main{min-width:0;flex:1 1 auto}
+.itm-row .itm-sub-detail{color:var(--muted);font-size:12px;margin-top:3px}
+.itm-row .itm-meta{min-width:64px}
+.itm-row .itm-price{display:none}
+.itm-row .itm-stock{font-size:20px}
+.itm-gallery{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--surface-2,var(--card));margin:0 0 12px}
+.itm-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.itm-track::-webkit-scrollbar{display:none}
+.itm-slide{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:4/3;display:grid;place-items:center;background:var(--surface-2,var(--card))}
+.itm-slide-img{width:100%;height:100%;object-fit:contain;display:block}
+.itm-slide-failed::after{content:"Image not available";font-size:12px;color:var(--muted)}
+.itm-gallery-empty{display:grid;place-items:center;aspect-ratio:4/3}
+.itm-gallery-initial{font-size:64px;font-weight:800;color:var(--brand,#4f46e5);opacity:.55}
+.itm-dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px;pointer-events:none}
+.itm-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.65);box-shadow:0 0 0 1px rgba(0,0,0,.18)}
+.itm-dot.on{background:#fff;width:18px;border-radius:999px}
+.itm-count{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;pointer-events:none}

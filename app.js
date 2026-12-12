@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v279';
+           var APP_VERSION = 'v280';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -2874,6 +2874,7 @@
     }
     restoreFocus(focusSnap);
     try { syncCreateButtons(); } catch (e) { console.error(e); }
+    try { itemGalleryInit(); } catch (e) {}
     syncViewportHeight();
     lastRenderedTab = ui.tab;
     renderScrollRestore(scrollSnap, opts);
@@ -8885,7 +8886,7 @@
         ${tileHTML}
         <span class="cust-main">
           <span class="cust-name itm-name-full">${esc(it.name)}${it.discontinued ? ' <span class="itm-disc-tag">Discontinued</span>' : ''}</span>
-          <span class="cust-sub itm-sub-detail">${esc(sub)} · Qty: ${num(here)} · Sale price: ${money(it.price)}</span>
+          <span class="cust-sub itm-sub-detail">Sale price: ${money(it.price)}</span>
         </span>
         <span class="itm-meta">
           <span class="itm-stock${out ? ' out' : low ? ' low' : ''}">${num(here)}</span>
@@ -9045,6 +9046,39 @@
     }).join(' · ');
   }
 
+
+  function itemDetailGalleryHTML(it) {
+    var imgs = itemImagesOf(it);
+    if (!imgs.length) {
+      var initial = String(it.name || '?').trim().charAt(0).toUpperCase() || '?';
+      return '<div class="itm-gallery itm-gallery-empty" aria-hidden="true"><span class="itm-gallery-initial">' + esc(initial) + '</span></div>';
+    }
+    var slides = imgs.map(function (src, i) {
+      return '<div class="itm-slide"><img class="itm-slide-img" src="' + esc(src) + '" alt="' + esc(it.name || 'Item') + ' photo ' + (i + 1) + '" loading="' + (i ? 'lazy' : 'eager') + '" onerror="this.parentNode.classList.add(\'itm-slide-failed\');this.remove()"></div>';
+    }).join('');
+    var dots = imgs.length > 1 ? '<div class="itm-dots">' + imgs.map(function (_, i) { return '<span class="itm-dot' + (i === 0 ? ' on' : '') + '"></span>'; }).join('') + '</div>' : '';
+    var counter = imgs.length > 1 ? '<div class="itm-count"><span class="itm-count-cur">1</span> / ' + imgs.length + '</div>' : '';
+    return '<div class="itm-gallery" data-itm-gallery="1"><div class="itm-track">' + slides + '</div>' + dots + counter + '</div>';
+  }
+  function itemGallerySync(track) {
+    var box = track && track.closest ? track.closest('[data-itm-gallery]') : null;
+    if (!box) return;
+    var idx = Math.round(track.scrollLeft / Math.max(1, track.clientWidth || 1));
+    var dots = box.querySelectorAll('.itm-dot');
+    for (var i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i === idx);
+    var cur = box.querySelector('.itm-count-cur');
+    if (cur) cur.textContent = String(idx + 1);
+  }
+  function itemGalleryInit() {
+    var tracks = document.querySelectorAll('.itm-track');
+    for (var t = 0; t < tracks.length; t++) {
+      var track = tracks[t];
+      if (track.__itmWired) continue;
+      track.__itmWired = true;
+      track.addEventListener('scroll', function () { itemGallerySync(track); }, { passive: true });
+    }
+  }
+
   function viewItemDetail(it) {
     var showCost = can('profit.view');
     var scopeAll = itmAllOn();
@@ -9078,6 +9112,7 @@
           </button>
         </div>
       </div>
+      ${itemDetailGalleryHTML(it)}
       <div class="grid2" style="margin:10px 0">
         <div class="card">
           <div class="sub">Item name</div>
