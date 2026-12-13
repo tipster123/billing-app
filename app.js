@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v324';
+           var APP_VERSION = 'v325';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11092,39 +11092,42 @@
     var pct = tg > 0 ? Math.min(100, Math.round(sold / tg * 100)) : 0;
     var active = s.active !== false;
     var perms = (s.perms || []).slice();
+    var initials = String(s.name || '?').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase() || '?';
     var permList = !perms.length ? '<div class="sub">No permissions set.</div>'
       : S.PERM_GROUPS.map(function (g) {
           var keys = g.keys.filter(function (k) { return perms.indexOf(k) > -1; });
           if (!keys.length) return '';
-          return `<div class="perm-group"><div class="t">${esc(g.title)}</div><div class="sub">${keys.map(function (k) { return esc(S.PERM_LABELS[k] || k); }).join(', ')}</div></div>`;
+          return `<div class="sd-perm-group"><div class="sd-perm-gt">${esc(g.title)}<span>${keys.length}</span></div><div class="sd-chips">${keys.map(function (k) { return `<span class="sd-chip">${esc(S.PERM_LABELS[k] || k)}</span>`; }).join('')}</div></div>`;
         }).join('') || '<div class="sub">No permissions set.</div>';
-    return `<div class="page-head"><div>
-        <button class="page-back" type="button" data-act="staff-back">← All staff</button>
-        <h2 style="margin-top:10px">${esc(s.name)}</h2>
-        <div class="sub">@${esc(s.username)} · ${esc(S.ROLE_LABEL[s.role] || s.role)} · ${esc(staffBranchesLabel(s))}</div>
+    return `<div class="staff-detail">
+      <button class="page-back" type="button" data-act="staff-back">&#8592; All staff</button>
+      <div class="card sd-hero">
+        <div class="sd-hero-top">
+          <span class="sd-av" aria-hidden="true">${esc(initials)}</span>
+          <div class="sd-id">
+            <h2>${esc(s.name)}</h2>
+            <div class="sub">@${esc(s.username)} &middot; ${esc(S.ROLE_LABEL[s.role] || s.role)}</div>
+            <div class="sd-br">${esc(staffBranchesLabel(s))}</div>
+          </div>
+          <span class="badge ${active ? 'ok' : 'bad'}">${active ? 'Active' : 'Disabled'}</span>
+        </div>
+        <div class="sd-stats">
+          <div class="sd-stat"><div class="k">Bills</div><div class="v">${bills}</div><div class="sub">made by this person</div></div>
+          <div class="sd-stat"><div class="k">Sales this month</div><div class="v">${money(sold)}</div><div class="sub">${tg > 0 ? pct + '% of target' : 'no target set'}</div></div>
+          <div class="sd-stat"><div class="k">Monthly target</div><div class="v">${tg > 0 ? money(tg) : '&mdash;'}</div><div class="sub">${tg > 0 ? money(Math.max(0, tg - sold)) + ' remaining' : 'set it in Edit'}</div></div>
+        </div>
+        ${tg > 0 ? `<div class="sd-target"><div class="sub">Target progress &middot; ${money(sold)} of ${money(tg)} (${pct}%)</div><div class="bar"><span style="width:${pct}%"></span></div></div>` : ''}
+        <div class="sd-actions">
+          <button class="btn sm primary" data-act="staff-edit" data-id="${s.id}">Edit</button>
+          ${can('profit.view') ? `<button class="btn sm" data-act="lg-type" data-id="staff">Ledger</button>` : ''}
+          <button class="btn sm" data-act="staff-toggle" data-id="${s.id}">${active ? 'Disable' : 'Enable'}</button>
+          <button class="btn sm danger" data-act="del-ask" data-kind="staff" data-id="${s.id}">Remove</button>
+        </div>
       </div>
-      <div class="row-actions">
-        <button class="btn sm" data-act="staff-edit" data-id="${s.id}">Edit</button>
-        ${can('profit.view') ? `<button class="btn sm" data-act="lg-type" data-id="staff">Ledger</button>` : ''}
-        <button class="btn sm" data-act="staff-toggle" data-id="${s.id}">${active ? 'Disable' : 'Enable'}</button>
-        <button class="btn sm danger" data-act="del-ask" data-kind="staff" data-id="${s.id}">Remove</button>
-      </div></div>
-
-      <div class="kpi-grid">
-        <div class="kpi"><div class="k">Status</div><div class="v">${active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}</div>
-          <div class="sub">Sign-in ${active ? 'allowed' : 'blocked'}</div></div>
-        <div class="kpi"><div class="k">Bills</div><div class="v">${bills}</div>
-          <div class="sub">Bills made by this person</div></div>
-        <div class="kpi"><div class="k">Sales this month</div><div class="v">${money(sold)}</div>
-          <div class="sub">${tg > 0 ? pct + '% of target' : 'No target set'}</div></div>
-        <div class="kpi"><div class="k">Monthly target</div><div class="v">${tg > 0 ? money(tg) : '—'}</div>
-          <div class="sub">${tg > 0 ? money(Math.max(0, tg - sold)) + ' remaining' : 'Set a target in edit'}</div></div>
-      </div>
-      ${tg > 0 ? `<div class="card" style="margin-top:12px"><div class="sub" style="margin-bottom:6px">Target progress · ${money(sold)} of ${money(tg)} (${pct}%)</div><div class="bar"><span style="width:${pct}%"></span></div></div>` : ''}
-
-      <div class="section-title">Permissions</div>
-      <div class="card">${permList}</div>
-      <div class="note" style="margin-top:14px">Owners always have full access. Managers and cashiers only get what is ticked in their permissions.</div>`;
+      <div class="sd-sec-t">Permissions<span>${perms.length} given &middot; sign-in ${active ? 'allowed' : 'blocked'}</span></div>
+      <div class="card sd-perm-card">${permList}</div>
+      <div class="note sd-note">Owners always have full access. Managers and cashiers only get what is ticked in their permissions.</div>
+    </div>`;
   }
 
   /* ------------------------------------------------------------- my profile */
@@ -12654,8 +12657,9 @@
   function staffModal(id) {
     var s = id ? staffById(id) : null;
     var perms = s ? s.perms : S.ROLE_PERMS.cashier.slice();
-    openModal(s ? 'Edit staff' : 'Add staff', `<form data-form="staff">
+    openModal(s ? 'Edit staff' : 'Add staff', `<form data-form="staff" class="staff-form">
       <input type="hidden" name="id" value="${s ? s.id : ''}">
+      <div class="sf-sec-t">Login details</div>
       <div class="grid2">
         <div class="field"><label>Full name</label><input class="inp" name="name" required value="${esc(s ? s.name : '')}"></div>
         <div class="field"><label>Role</label><select class="inp" name="role" data-change="staff-role">
@@ -12667,19 +12671,21 @@
         <div class="field"><label>User ID</label><input class="inp" name="username" required value="${esc(s ? s.username : '')}" autocomplete="off"></div>
         <div class="field"><label>Password</label><input class="inp" name="password" value="" autocomplete="new-password" placeholder="${s ? 'Leave blank to keep the current one' : 'At least 4 characters'}"${s ? '' : ' required'}></div>
       </div>
-      <div class="field"><label>Monthly sales target</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="target" value="${s ? (s.target || 0) : 0}" placeholder="0 = no target"></div>
-      <div class="section-title" style="margin-top:0">Branch access</div>
-      <div class="hint" style="margin-bottom:8px">Tick every branch this login can use. They pick the active branch from the branch menu at the top, and bills, stock and reports follow it.</div>
-      <div class="perm-grid" style="margin-bottom:14px">
+      <div class="grid2 sf-row2">
+        <div class="field"><label>Monthly sales target</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="target" value="${s ? (s.target || 0) : 0}" placeholder="0 = no target"></div>
+        <label class="check sf-check sf-active"><input type="checkbox" name="active"${!s || s.active !== false ? ' checked' : ''}> Account is active</label>
+      </div>
+      <div class="sf-sec-t">Branch access</div>
+      <div class="hint sf-hint">Tick every branch this login can use.</div>
+      <div class="perm-grid sf-grid" style="margin-bottom:4px">
         ${db.branches.map(function (b) {
           var on = s ? S.staffBranchIds(s).indexOf(b.id) > -1 : b.id === db.branches[0].id;
-          return `<label class="check"><input type="checkbox" name="branch_${b.id}"${on ? ' checked' : ''}> ${esc(b.name)}</label>`;
+          return `<label class="check sf-check"><input type="checkbox" name="branch_${b.id}"${on ? ' checked' : ''}> ${esc(b.name)}</label>`;
         }).join('')}
       </div>
-      <label class="check" style="margin:4px 0 14px"><input type="checkbox" name="active"${!s || s.active !== false ? ' checked' : ''}> Account is active</label>
-      <div class="section-title" style="margin-top:0">Permissions</div>
+      <div class="sf-sec-t">Permissions</div>
       <div id="permBox">${permHTML(perms, s && s.role === 'owner')}</div>
-      <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
+      <div class="row-actions sf-actions">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
         <button class="btn primary" type="submit">Save staff</button>
       </div></form>`);
@@ -12689,12 +12695,13 @@
   function permHTML(perms, ownerRole) {
     var lock = !!ownerRole;
     var note = lock
-      ? '<div class="note" style="margin-bottom:10px">Owner / Admin always has every permission. To limit this login, choose <b>Manager</b> or <b>Cashier</b> in the role above, then tick only what they need.</div>'
+      ? '<div class="note sf-note">Owner always has every permission. To limit this login, choose <b>Manager</b> or <b>Cashier</b> above, then tick only what they need.</div>'
       : '';
     return note + S.PERM_GROUPS.map(function (g) {
-      return `<div class="perm-group"><div class="t">${g.title}</div><div class="perm-grid">
+      var given = g.keys.filter(function (k) { return perms.indexOf(k) > -1; }).length;
+      return `<div class="perm-group"><div class="t">${g.title}<span class="sf-count">${given} of ${g.keys.length}</span></div><div class="perm-grid sf-grid">
         ${g.keys.map(function (k) {
-          return `<label class="check"><input type="checkbox" name="perm_${k}"${perms.indexOf(k) > -1 ? ' checked' : ''}${lock ? ' disabled' : ''}> ${S.PERM_LABELS[k]}</label>`;
+          return `<label class="check sf-check"><input type="checkbox" name="perm_${k}"${perms.indexOf(k) > -1 ? ' checked' : ''}${lock ? ' disabled' : ''}> ${S.PERM_LABELS[k]}</label>`;
         }).join('')}</div></div>`;
     }).join('');
   }
