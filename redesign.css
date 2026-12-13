@@ -3449,3 +3449,10 @@ html[data-theme="dark"] .ct-toast.ct-err{color:#fca5a5}
 .login .login-hint{color:var(--muted)!important}
 .login .login-hint b{color:var(--text)!important}
 @media(max-width:640px){.login{padding:16px}.login .login-card{width:100%;padding:24px 20px}}
+
+/* v307: login page — full white page, no card box. Form sits plain on white. */
+.login{background:#ffffff!important}
+.login .login-card{background:transparent!important;border:none!important;border-radius:0!important;box-shadow:none!important}
+.login .login-card .inp{background:#ffffff!important}
+html[data-theme="dark"] .login{background:var(--bg)!important}
+html[data-theme="dark"] .login .login-card .inp{background:var(--surface)!important}
