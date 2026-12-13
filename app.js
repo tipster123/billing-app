@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v323';
+           var APP_VERSION = 'v324';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -146,6 +146,11 @@
   function can(p) { return S.can(p); }
   function canEditItem() { return can('item.edit'); }
   function itemDenied() { toast('Only the owner can edit items. Ask the owner for permission.'); }
+  /* v324: manual stock adjustment has its own permission. stock.edit alone
+     no longer opens the Adjust form, and damage permission no longer opens
+     it either. Owner always passes can(). */
+  function canAdjustStock() { return can('stock.adjust'); }
+  function stockAdjustDenied() { toast('You do not have permission to adjust stock. Ask the owner.'); }
   function itemById(id) { return db.items.filter(function (i) { return i.id === id; })[0] || null; }
   function findCust(id) { return db.customers.filter(function (c) { return c.id === id; })[0] || null; }
   function staffById(id) { return db.staff.filter(function (s) { return s.id === id; })[0] || null; }
@@ -4479,7 +4484,7 @@
         rows += alertRow('ok', 'Purchases approved',
           purchNotices.length + ' approved \u2014 tap to view', purchNotices.length, 'purchases');
       }
-      if ((S.isOwner() || can('stock.edit')) && scPend.length) {
+      if ((can('stock.edit') || canAdjustStock()) && scPend.length) {
         var scNames = scPend.map(function (r) { return r.byName || 'Staff'; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
         rows += '<button type="button" class="dash-alert" data-act="sc-req-open" data-id="' + esc(scPend[0].id) + '">' +
           '<span class="dot warn"></span>' +
@@ -4764,7 +4769,7 @@
         rows.push(alertOf('ok', 'Purchases approved',
           purchNotices.length + ' approved \u2014 tap to view', purchNotices.length, 'purchases'));
       }
-      if ((S.isOwner() || can('stock.edit')) && scPend.length) {
+      if ((can('stock.edit') || canAdjustStock()) && scPend.length) {
         var scNames = scPend.map(function (r) { return r.byName || 'Staff'; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
         rows.push({ kind: 'warn', act: 'sc-req-open', id: scPend[0].id, title: 'Stock count to review',
           sub: scPend.length + ' count' + (scPend.length === 1 ? '' : 's') + ' from ' + scNames.join(', ') +
@@ -8568,6 +8573,7 @@
   }
 
   function adjustStockModal(itemId) {
+    if (!canAdjustStock()) { stockAdjustDenied(); return; }
     var it = itemById(itemId);
     if (!it) return toast('Item not found');
     var branches = S.visibleBranches();
@@ -9364,13 +9370,13 @@
             <input class="inp" data-input="sc-note" value="${esc(d.note)}" placeholder="Monthly count, shelf check…" autocomplete="off"></div>
           <div class="row-actions" style="margin-top:16px">
             <button type="button" class="page-back" data-act="sc-back">← Keep counting</button>
-            ${(can('stock.edit') || S.isOwner())
+            ${(can('stock.edit') || canAdjustStock())
               ? `<button type="button" class="btn primary" data-act="sc-apply">${diffs.length ? 'Apply ' + diffs.length + ' correction' + (diffs.length > 1 ? 's' : '') : 'Finish count'}</button>`
               : (diffs.length
                 ? `<button type="button" class="btn primary" data-act="sc-send">Send ${diffs.length} mismatch${diffs.length > 1 ? 'es' : ''} to owner</button>`
                 : `<button type="button" class="btn primary" data-act="sc-apply">Finish count</button>`)}
           </div>
-          ${(!can('stock.edit') && !S.isOwner() && diffs.length) ? '<div class="sc-sub" style="margin-top:10px">You can count stock, but corrections are sent to the owner to review and apply.</div>' : ''}
+          ${(!can('stock.edit') && !canAdjustStock() && diffs.length) ? '<div class="sc-sub" style="margin-top:10px">You can count stock, but corrections are sent to the owner to review and apply.</div>' : ''}
           <div class="sc-discard-wrap"><button type="button" class="sc-link" data-act="sc-discard">Discard this count</button></div>
         </div>
       </div>`;
@@ -9424,7 +9430,7 @@
     if (!d) return;
     var diffs = scDiffs();
     var st = scStats();
-    var canApply = S.isOwner() || can('stock.edit');
+    var canApply = can('stock.edit') || canAdjustStock();
     if (diffs.length && !canApply) return toast('You can count stock, but only the owner can apply corrections. Send it for review.');
     if (!canApply && !can('stock.count')) return toast('You do not have permission to count stock');
     var allowed = S.visibleBranches().some(function (b) { return b.id === d.branchId; });
@@ -9499,7 +9505,7 @@
   function scSend() {
     var d = ui.itmCount;
     if (!d) return;
-    if (!can('stock.count') && !can('stock.edit') && !S.isOwner()) return toast('You do not have permission to count stock');
+    if (!can('stock.count') && !can('stock.edit') && !canAdjustStock() && !S.isOwner()) return toast('You do not have permission to count stock');
     var allowed = S.visibleBranches().some(function (b) { return b.id === d.branchId; });
     if (!allowed) return toast('You cannot count stock in ' + branchName(d.branchId));
     var diffs = scDiffs();
@@ -9552,7 +9558,7 @@
     var pending = scPendingReqs();
     var idx = pending.findIndex(function (r) { return r.id === req.id; });
     var showVal = can('profit.view');
-    var canApply = S.isOwner() || can('stock.edit');
+    var canApply = can('stock.edit') || canAdjustStock();
     var items = Array.isArray(req.items) ? req.items : [];
     var remaining = items.filter(function (it) { return !it.applied; });
     var picker = pending.length > 1
@@ -9614,7 +9620,7 @@
     });
   }
   function scReqApplyOne(reqId, itemId) {
-    if (!S.isOwner() && !can('stock.edit')) return toast('You do not have permission to change stock');
+    if (!can('stock.edit') && !canAdjustStock()) return toast('You do not have permission to change stock');
     var req = scReqById(reqId);
     if (!req) return toast('Stock count request not found');
     var row = (req.items || []).filter(function (it) { return it.itemId === itemId; })[0];
@@ -9648,7 +9654,7 @@
     toast('Stock adjusted for ' + it.name);
   }
   function scReqApplyAll(reqId) {
-    if (!S.isOwner() && !can('stock.edit')) return toast('You do not have permission to change stock');
+    if (!can('stock.edit') && !canAdjustStock()) return toast('You do not have permission to change stock');
     var req = scReqById(reqId);
     if (!req) return toast('Stock count request not found');
     var remaining = (req.items || []).filter(function (it) { return !it.applied; });
@@ -9685,7 +9691,7 @@
     toast('Applied ' + applied + ' correction' + (applied === 1 ? '' : 's'));
   }
   function scReqDismiss(reqId) {
-    if (!S.isOwner() && !can('stock.edit')) return toast('You do not have permission');
+    if (!can('stock.edit') && !canAdjustStock()) return toast('You do not have permission');
     var req = scReqById(reqId);
     if (!req) return toast('Stock count request not found');
     req.status = req.items.every(function (x) { return x.applied; }) ? 'applied' : 'dismissed';
@@ -9709,8 +9715,8 @@
     var scPendBanner = '';
     (function () {
       var pend = (db.stockcounts || []).filter(function (r) { return r && r.status === 'pending' && r.branchId === ui.branch; });
-      if (!pend.length || (!can('stock.count') && !can('stock.edit') && !S.isOwner())) return;
-      var canApplySc = S.isOwner() || can('stock.edit');
+      if (!pend.length || (!can('stock.count') && !can('stock.edit') && !canAdjustStock() && !S.isOwner())) return;
+      var canApplySc = can('stock.edit') || canAdjustStock();
       var names = pend.map(function (r) { return r.byName || 'Staff'; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
       var nPend = pend.reduce(function (s, r) { return s + (r.items || []).filter(function (it) { return !it.applied; }).length; }, 0);
       scPendBanner = '<div class="sc-resume">' +
@@ -9723,7 +9729,7 @@
       <div class="cust-top">
         <h2 class="cust-title">${discView ? 'Discontinued items' : 'Items'} <span class="cust-count">${discView ? db.items.length - activeItemCount : activeItemCount}</span></h2>
         <div class="sc-top-actions">
-          ${(can('stock.count') || can('stock.edit')) ? `<button type="button" class="cust-chip sc-count-open" data-act="stock-count">Stock count</button>` : ''}
+          ${(can('stock.count') || can('stock.edit') || canAdjustStock()) ? `<button type="button" class="cust-chip sc-count-open" data-act="stock-count">Stock count</button>` : ''}
           ${canEditItem() ? '<button type="button" class="cust-add" data-act="item-new">+ Add item</button>' : ''}
         </div>
       </div>
@@ -9779,7 +9785,7 @@
         stTxt: (Number(here) || 0) < 0 ? 'Minus stock' : out ? 'Out of stock' : low ? 'Low stock' : 'In stock',
         unitsLabel: scopeAll ? 'total units' : 'units',
         canEdit: canEditItem(),
-        canAdjust: !!(can('stock.edit') || can('damage')),
+        canAdjust: canAdjustStock(),
         moreOpen: ui.itemMore === it.id };
     }) };
   }
@@ -9835,7 +9841,7 @@
         </span>
         ${ui.itemMore === it.id ? `<div class="cust-menu cust-rowmenu"><button type="button" class="cust-rowmenu-backdrop" data-act="rowmenu-close" aria-label="Close menu"></button>
           ${canEditItem() ? `<button type="button" data-act="item-edit" data-id="${it.id}">Edit</button>` : ''}
-          ${(can('stock.edit') || can('damage')) ? `<button type="button" data-act="item-adjust" data-id="${it.id}">Adjust stock</button>` : ''}
+          ${canAdjustStock() ? `<button type="button" data-act="item-adjust" data-id="${it.id}">Adjust stock</button>` : ''}
           <button type="button" data-act="item-toggle-disc" data-id="${it.id}">${it.discontinued ? 'Bring back' : 'Discontinue'}</button>
           <button type="button" class="danger" data-act="item-del" data-id="${it.id}">Delete</button>
         </div>` : ''}
@@ -10041,7 +10047,7 @@
           ${canEditItem() ? `<button type="button" class="itm-head-btn itm-edit-btn" data-act="item-edit" data-id="${it.id}">
             <span class="itm-head-ic" aria-hidden="true">✎</span><span>Edit</span>
           </button>` : ''}
-          ${(can('stock.edit') || can('damage')) ? `<button type="button" class="itm-head-btn itm-adjust-btn" data-act="item-adjust" data-id="${it.id}">
+          ${canAdjustStock() ? `<button type="button" class="itm-head-btn itm-adjust-btn" data-act="item-adjust" data-id="${it.id}">
             <span class="itm-head-ic" aria-hidden="true">±</span><span>Adjust</span>
           </button>` : ''}
         </div>
@@ -15659,13 +15665,13 @@
     }
     if (action === 'item-adjust') {
       ui.itemMore = '';
-      if (!can('stock.edit') && !can('damage')) return toast('No permission');
+      if (!canAdjustStock()) return stockAdjustDenied();
       return adjustStockModal(id);
     }
 
     /* ---- physical stock count (draft kept in localStorage) */
     if (action === 'stock-count') {
-      if (!can('stock.count') && !can('stock.edit')) return toast('You do not have permission to count stock');
+      if (!can('stock.count') && !can('stock.edit') && !canAdjustStock()) return toast('You do not have permission to count stock');
       if (!ui.itmCount) ui.itmCount = scReadDraft();
       if (!ui.itmCount) scStart(ui.branch);
       else scSaveDraft();
@@ -17098,7 +17104,7 @@
     }
 
     if (kind === 'stock-adjust') {
-      if (!can('stock.edit') && !can('damage')) return toast('No permission');
+      if (!canAdjustStock()) return stockAdjustDenied();
       var ait = itemById(data.id);
       if (!ait) return toast('Item not found');
       var abranch = data.branchId || ui.branch;
