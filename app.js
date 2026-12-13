@@ -9,8 +9,8 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v308';
-  var APP_BRANCH = 'newfix1';
+           var APP_VERSION = 'v309';
+  var APP_BRANCH = 'react1';
 
   var db = null;
   var ui = {
