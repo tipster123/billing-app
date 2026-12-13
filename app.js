@@ -9,8 +9,26 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v309';
+           var APP_VERSION = 'v310';
   var APP_BRANCH = 'react1';
+  /* auto-read branch name from build-info.json (same folder). This keeps the
+     Settings page right when the site is served from another branch. */
+  (function loadBuildInfo() {
+    try {
+      fetch('./build-info.json', { cache: 'no-store' }).then(function (r) {
+        return r && r.ok ? r.json() : null;
+      }).then(function (info) {
+        if (!info || !info.branch) return;
+        var b = String(info.branch).trim();
+        if (!b || b === APP_BRANCH) return;
+        APP_BRANCH = b;
+        var el = document.getElementById('appBranchName');
+        if (el) el.textContent = b + (b === 'main' ? ' · released build' : ' · test build, not main');
+        var badge = document.getElementById('appBranchBadge');
+        if (badge) { badge.textContent = b === 'main' ? 'main' : 'branch'; badge.className = 'badge' + (b === 'main' ? ' ok' : ' warn'); }
+      }).catch(function () {});
+    } catch (e) {}
+  })();
 
   var db = null;
   var ui = {
@@ -11696,8 +11714,8 @@
             <div class="sub">Bill &amp; Inventory build ${esc(APP_VERSION)}</div></div>
             <div class="amt"><span class="badge">${esc(APP_VERSION)}</span></div></div>
           <div class="rrow"><div class="grow"><div class="title">Code branch</div>
-            <div class="sub">${esc(APP_BRANCH)}${APP_BRANCH === 'main' ? ' · released build' : ' · test build, not main'}</div></div>
-            <div class="amt"><span class="badge${APP_BRANCH === 'main' ? ' ok' : ' warn'}">${APP_BRANCH === 'main' ? 'main' : 'branch'}</span></div></div>
+            <div class="sub" id="appBranchName">${esc(APP_BRANCH)}${APP_BRANCH === 'main' ? ' · released build' : ' · test build, not main'}</div></div>
+            <div class="amt"><span class="badge${APP_BRANCH === 'main' ? ' ok' : ' warn'}" id="appBranchBadge">${APP_BRANCH === 'main' ? 'main' : 'branch'}</span></div></div>
         </div>
       </div>
 

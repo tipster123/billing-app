@@ -49,6 +49,9 @@ jobs:
       - name: Install tools
         run: npm ci
 
+      - name: Write this branch name for the app
+        run: printf '{"branch":"%s"}' "${{ github.ref_name }}" > build-info.json
+
       - name: Copy the web app into www/
         run: npm run web:copy
 

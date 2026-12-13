@@ -17,6 +17,7 @@ const FILES = [
   'store.js',
   'app.js',
   'cloud-toast.js',
+  'build-info.json',
   'react.production.min.js',
   'react-dom.production.min.js',
   'react-items.js',
