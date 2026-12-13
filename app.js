@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v311';
+           var APP_VERSION = 'v312';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11582,7 +11582,7 @@
               <div class="hint">Any long private word. Use exactly the same code on every device — it works like a password.</div></div>
             <label class="check" style="margin-top:10px"><input type="checkbox" name="auto"${cc.auto !== false ? ' checked' : ''}> Sync automatically after every change</label>
             <div class="row-actions" style="margin-top:12px">
-              <button class="btn primary" type="submit">Save &amp; test</button>
+              <button class="btn primary" type="submit">Connect</button>
               <button class="btn" type="button" data-act="cloud-push">Upload now</button>
               <button class="btn" type="button" data-act="cloud-pull">Load from cloud</button>
               <button class="btn" type="button" data-act="cloud-verify">Check data</button>
@@ -17288,68 +17288,34 @@
       var curl = String(data.url || '').trim().replace(/\/+$/, '');
       var ckey = String(data.key || '').trim();
       var cshop = String(data.shop || '').trim();
-      if (!curl || !ckey || !cshop) return toast('Fill the project URL, the anon key and a shop code');
+      if (!curl || !ckey || !cshop) return toast('Fill the project URL, the public key and the shop code');
       if (!/^https?:\/\//i.test(curl)) return toast('The project URL should start with https://');
       var changedTarget = (String(cc.url || '') !== curl) || (String(cc.key || '') !== ckey) || (String(cc.shop || '') !== cshop);
-      /* a fresh phone still holds the starter shop (Main Store branch, the
-         owner/1234 login). Joining that stamp first made cloudPlan() treat
-         every starter row as unsent and push them all, so the cloud shop
-         gained a duplicate branch and a duplicate owner. On a first join
-         pull the cloud copy first; if the cloud is empty, the push below
-         is the first upload — the wanted new-shop case. */
-      var firstJoinFresh = changedTarget && cloudLocalIsFresh();
-      /* v302: also treat as a first join when this phone holds only the
-         starter branch/login (even if the shop name was already typed in),
-         so Save & Test reads the cloud shop instead of pushing duplicates. */
-      if (!firstJoinFresh && changedTarget && !cloudHasRealData()) firstJoinFresh = true;
       cc.url = curl; cc.key = ckey; cc.shop = cshop; cc.auto = !!data.auto;
       db.settings.cloud = cc;
       if (changedTarget) {
-        /* a different project (or shop code) knows nothing yet: treat every
-           local record as unsent, so a pull cannot mistake it for something
-           deleted here and drop it */
+        /* different cloud target: clear old sync marks so records can sync again */
         try { localStorage.removeItem(CLOUD_SYNC_KEY); } catch (e) {}
       }
       S.save();
       render();
-      toast('Saved');
-      if (firstJoinFresh) {
-        cloudSetStatus('busy', 'Checking this shop in the cloud…');
-        cloudFetchCopy({ strict: true }).then(function (fetched) {
-          var shopEmpty = !fetched.settingsRow && cloudAllTables().every(function (t) {
-            return t.single || !((fetched.fresh[t.key] || []).length);
-          });
-          if (shopEmpty) {
-            /* A new shop with nothing in the cloud yet: upload this device's
-               data as the first copy. Do not drop the starter branch. */
-            rtStart();
-            cloudSetStatus('busy', 'Uploading this shop for the first time…');
-            return cloudPush(false).then(function (ok) {
-              render();
-              if (ok !== false) toast('Cloud connected. This shop was uploaded.');
-              return ok;
-            });
-          }
-          /* The shop already exists in the cloud: load it and do not upload
-             this phone's starter branch/login. */
-          cloudApplyCopy(fetched);
-          rtStart();
-          render();
-          toast('Cloud shop loaded. The starter branch and login were not sent.');
-          cloudSetStatus('ok', 'Loaded the shop from the cloud');
-          return true;
-        }).catch(function () {
-          /* The read failed (no internet, or a table is missing). Do NOT push
-             the starter branch/login up now: give the next try a chance to
-             read the real shop first. Pushing here made the extra branch. */
-          rtStart();
-          cloudSetStatus('error', 'Could not read the cloud yet — nothing was uploaded. Check the internet and tap Save & test again.');
-          toast('Could not read the cloud yet — nothing uploaded');
-        });
-        return;
-      }
+      toast('Connected');
       rtStart();
-      if (cloudReady()) { cloudSetStatus('busy', 'Testing the connection…'); cloudPush(false); }
+      if (cloudReady()) {
+        cloudSetStatus('busy', 'Connecting and syncing…');
+        /* push local changes, then pull/merge cloud data, so this device goes live */
+        cloudPush(false).then(function () {
+          return cloudPull(true).catch(function () { return false; });
+        }).then(function () {
+          var err = cloudConf().lastError;
+          if (err) cloudSetStatus('error', err);
+          else cloudSetStatus('ok', 'Connected and live');
+          render();
+        }).catch(function (e) {
+          cloudSetStatus('error', String((e && e.message) || e || 'Could not connect'));
+          render();
+        });
+      }
       return;
     }
 
