@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v317';
+           var APP_VERSION = 'v318';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -41,7 +41,7 @@
     itemOpen: '', itemMore: '', itemHist: 'all', itmAll: false, purchMenu: '', purchMore: 0, partyTab: 'customers', supMenu: '', supFilter: 'all',
     inv: { status: 'all', page: 1, per: 12 },
     rep: { from: '', to: '' }, repMore: {}, bill: null, transfer: null,
-    settingsTab: 'company', scCharges: null, scTerms: null, scFields: null, pdf: null, previewStyle: '',
+    settingsTab: 'company', scCharges: null, scTerms: null, scFields: null, pdf: null, previewStyle: '', invZoom: 0,
     expLink: { q: '', ids: [] }, expChart: 6, expCustom: null, ecPick: '',
     bin: { q: '', kind: 'all', sort: 'new' },
     prof: { tab: 'ledger', limit: 12 },
@@ -5883,6 +5883,7 @@
     var st = billStyle(ui.previewStyle || (db.settings && db.settings.receiptStyle));
     ui.previewStyle = st;
     ui.pdf = null;
+    ui.invZoom = 0;
     var c = findCust(e.customerId);
     openModal('Estimate ' + esc(e.no), `
       <div class="bp">
@@ -5890,7 +5891,7 @@
           <div class="bp-info">
             <div class="bp-cust">${esc(c ? c.name : 'Walk-in customer')}</div>
             <div class="bp-meta">${esc(fmtDate(e.date))} · ${esc(branchName(e.branchId))}</div>
-            <div class="bp-meta"><button type="button" class="btn sm ghost" data-act="inv-copy-no" data-val="${esc(e.no)}" style="padding:0 10px;height:28px;min-height:28px;font-size:12px">Copy invoice number</button></div>
+            <div class="bp-meta"><button type="button" class="bp-copy" data-act="inv-copy-no" data-val="${esc(e.no)}">Copy invoice number</button></div>
             ${e.convertedAt ? `<div class="bp-meta">Copied into ${esc(e.convertedNo || 'a bill')} — stock moves when that bill is saved.</div>` : ''}
           </div>
           <div class="bp-money">
@@ -5899,6 +5900,15 @@
           </div>
         </div>
         ${e.internalNote ? `<div class="bp-narration"><b>Narration</b><span>${esc(e.internalNote)}</span></div>` : ''}
+        <div class="bp-zoombar">
+          <span class="bp-zoom-label">Estimate</span>
+          <span class="bp-zoom-hint">Pinch, double-tap or drag to read</span>
+          <div class="bp-zoom-btns">
+            <button type="button" class="bp-zoom-btn" data-act="inv-zoom-out" aria-label="Zoom out invoice">−</button>
+            <button type="button" class="bp-zoom-pct" id="invZoomPct" data-act="inv-zoom-fit" aria-label="Fit invoice to width" title="Fit to width">100%</button>
+            <button type="button" class="bp-zoom-btn" data-act="inv-zoom-in" aria-label="Zoom in invoice">+</button>
+          </div>
+        </div>
         <div class="bill-preview" data-paper="${billPaper(st)}">
           <div class="paper-fit">
             <div class="paper"><div class="inv">${billDocHTML(estAsDoc(e), st)}</div></div>
@@ -5937,7 +5947,7 @@
           </div>
         </div>
       </div>`);
-    fitPaper();
+    fitPaper(); wireInvZoom();
     pdfFor(e.id, st);
   }
 
@@ -14450,22 +14460,138 @@
     renderBillPreview(inv);
   }
 
-  function fitPaper() {
+  /* Invoice preview zoom (v318): ui.invZoom is the paper scale, or 0 for
+     "fit to width". Only the paper inside .bill-preview scales — the page
+     around it never zooms. Zoom in with the − % + bar, pinch, double-tap,
+     ctrl+wheel, or drag to pan while zoomed. Print/PDF use their own
+     render container and are not affected. */
+  var invFitScale = 1;
+  function invZoomClamp(s) { return Math.min(3, Math.max(0.25, s)); }
+  function invCurScale() { return (ui.invZoom && ui.invZoom > 0) ? ui.invZoom : invFitScale; }
+  function fitPaper(keep) {
     var box = document.querySelector('.bill-preview');
     if (!box) return;
     var fit = box.querySelector('.paper-fit');
     var paper = box.querySelector('.paper');
     if (!fit || !paper) return;
+    var sl = keep ? box.scrollLeft : 0, st = keep ? box.scrollTop : 0;
     var w = paper.offsetWidth || 703;
-    var avail = box.clientWidth;
-    var s = Math.min(1, avail / w);
+    var cs = window.getComputedStyle(box);
+    var pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    var avail = box.clientWidth - pad;
+    if (avail < 60) avail = box.clientWidth || w;
+    var fs = Math.min(1, avail / w);
+    if (!(fs > 0)) fs = 1;
+    invFitScale = fs;
+    var s = (ui.invZoom && ui.invZoom > 0) ? invZoomClamp(ui.invZoom) : fs;
+    if (ui.invZoom && Math.abs(s - fs) < 0.015) { ui.invZoom = 0; s = fs; }
     paper.style.transform = 'scale(' + s + ')';
-    fit.style.height = Math.ceil(paper.offsetHeight * s) + 'px';
+    fit.style.width = Math.ceil(w * s) + 'px';
+    fit.style.height = Math.ceil((paper.offsetHeight || 0) * s) + 'px';
+    var pct = document.getElementById('invZoomPct');
+    if (pct) pct.textContent = Math.round(s * 100) + '%';
+    box.classList.toggle('bp-zoomed', s > fs + 0.015);
+    if (keep) { box.scrollLeft = sl; box.scrollTop = st; }
   }
-  window.addEventListener('resize', function () { fitPaper(); });
+  function invZoomTo(ns, ax, ay) {
+    var box = document.querySelector('.bill-preview');
+    if (!box) return;
+    var cur = invCurScale(), fit = invFitScale || 1;
+    var toFit = !ns || ns < 0;
+    var eff = toFit ? fit : invZoomClamp(ns);
+    if (!toFit && Math.abs(eff - fit) < 0.015) { toFit = true; eff = fit; }
+    var cx = box.scrollLeft + ax, cy = box.scrollTop + ay;
+    ui.invZoom = toFit ? 0 : eff;
+    fitPaper();
+    var r = eff / cur;
+    box.scrollLeft = Math.max(0, Math.round(cx * r - ax));
+    box.scrollTop = Math.max(0, Math.round(cy * r - ay));
+  }
+  function wireInvZoom() {
+    var box = document.querySelector('.bill-preview');
+    if (!box || box.__invZoom) return;
+    box.__invZoom = true;
+    var pts = [], pinch = null, pan = null;
+    function pt(id) { for (var i = 0; i < pts.length; i++) if (pts[i].id === id) return pts[i]; return null; }
+    function anchor(cx, cy) { var r = box.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; }
+    function startPan(x, y, moved) {
+      var mb = document.getElementById('modalBody');
+      return { x: x, y: y, sl: box.scrollLeft, st: box.scrollTop, mst: mb ? mb.scrollTop : 0, moved: !!moved, t: Date.now() };
+    }
+    box.addEventListener('wheel', function (e) {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      var a = anchor(e.clientX, e.clientY);
+      invZoomTo(invCurScale() * (e.deltaY < 0 ? 1.12 : 0.89), a.x, a.y);
+    }, { passive: false });
+    box.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { box.setPointerCapture(e.pointerId); } catch (err) {}
+      pts.push({ id: e.pointerId, x: e.clientX, y: e.clientY });
+      if (pts.length === 2) {
+        var a = anchor((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
+        pinch = { d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), s: invCurScale(), ax: a.x, ay: a.y };
+        pan = null;
+      } else if (pts.length === 1) {
+        pan = startPan(e.clientX, e.clientY, false);
+      }
+    });
+    box.addEventListener('pointermove', function (e) {
+      var p = pt(e.pointerId);
+      if (!p) return;
+      p.x = e.clientX; p.y = e.clientY;
+      if (pinch && pts.length >= 2) {
+        var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (d > 8 && pinch.d > 8) invZoomTo(pinch.s * d / pinch.d, pinch.ax, pinch.ay);
+      } else if (pan && pts.length === 1) {
+        var wantL = Math.round(pan.sl - (e.clientX - pan.x));
+        var wantT = Math.round(pan.st - (e.clientY - pan.y));
+        var maxL = Math.max(0, box.scrollWidth - box.clientWidth);
+        var maxT = Math.max(0, box.scrollHeight - box.clientHeight);
+        var newL = Math.min(maxL, Math.max(0, wantL));
+        var newT = Math.min(maxT, Math.max(0, wantT));
+        if (Math.abs(e.clientX - pan.x) > 6 || Math.abs(e.clientY - pan.y) > 6) pan.moved = true;
+        box.scrollLeft = newL; box.scrollTop = newT;
+        var mb = document.getElementById('modalBody');
+        if (mb && wantT !== newT) mb.scrollTop = pan.mst + (wantT - newT);
+      }
+    });
+    function end(e) {
+      var had = pt(e.pointerId);
+      if (had) {
+        var rest = [];
+        for (var i = 0; i < pts.length; i++) if (pts[i].id !== e.pointerId) rest.push(pts[i]);
+        pts = rest;
+      }
+      if (pts.length === 1 && pinch) {
+        pinch = null;
+        pan = startPan(pts[0].x, pts[0].y, true);
+      } else if (pts.length < 2) {
+        pinch = null;
+      }
+      if (pts.length === 0) {
+        if (pan && !pan.moved && e.type === 'pointerup' && Date.now() - pan.t < 400) {
+          var now = Date.now(), lt = box.__lastTap;
+          if (lt && now - lt.t < 350 && Math.abs(e.clientX - lt.x) < 48 && Math.abs(e.clientY - lt.y) < 48) {
+            var a2 = anchor(e.clientX, e.clientY);
+            if (box.classList.contains('bp-zoomed')) invZoomTo(0, a2.x, a2.y);
+            else invZoomTo(invFitScale * 2, a2.x, a2.y);
+            box.__lastTap = null;
+          } else {
+            box.__lastTap = { t: now, x: e.clientX, y: e.clientY };
+          }
+        }
+        pan = null;
+      }
+    }
+    box.addEventListener('pointerup', end);
+    box.addEventListener('pointercancel', end);
+  }
+  window.addEventListener('resize', function () { fitPaper(true); });
 
   function renderBillPreview(inv) {
     if (!inv) return;
+    ui.invZoom = 0;
     var st = billStyle(ui.previewStyle);
     var due = r2(inv.total - inv.paid);
     var c = findCust(inv.customerId);
@@ -14480,7 +14606,7 @@
           <div class="bp-info">
             <div class="bp-cust">${esc(c ? c.name : 'Walk-in customer')}</div>
             <div class="bp-meta">${esc(fmtDate(inv.date))} · ${esc(payMixText(inv))}</div>
-            <div class="bp-meta"><button type="button" class="btn sm ghost" data-act="inv-copy-no" data-val="${esc(inv.no)}" style="padding:0 10px;height:28px;min-height:28px;font-size:12px">Copy invoice number</button></div>
+            <div class="bp-meta"><button type="button" class="bp-copy" data-act="inv-copy-no" data-val="${esc(inv.no)}">Copy invoice number</button></div>
             ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months) ? `<div class="bp-meta bp-emi">EMI${inv.emi.finance ? ' · ' + esc(inv.emi.finance) : ''}${inv.emi.monthly ? ' · ' + money(inv.emi.monthly) + '/-' : ''}${inv.emi.months ? ' × ' + num(inv.emi.months) + ' months' : ''}${inv.emi.date ? ' from ' + esc(fmtDate(inv.emi.date)) : ''}</div>` : ''}
           </div>
           <div class="bp-money">
@@ -14489,6 +14615,15 @@
           </div>
         </div>
         ${inv.internalNote ? `<div class="bp-narration"><b>Narration</b><span>${esc(inv.internalNote)}</span></div>` : ''}
+        <div class="bp-zoombar">
+          <span class="bp-zoom-label">Invoice</span>
+          <span class="bp-zoom-hint">Pinch, double-tap or drag to read</span>
+          <div class="bp-zoom-btns">
+            <button type="button" class="bp-zoom-btn" data-act="inv-zoom-out" aria-label="Zoom out invoice">−</button>
+            <button type="button" class="bp-zoom-pct" id="invZoomPct" data-act="inv-zoom-fit" aria-label="Fit invoice to width" title="Fit to width">100%</button>
+            <button type="button" class="bp-zoom-btn" data-act="inv-zoom-in" aria-label="Zoom in invoice">+</button>
+          </div>
+        </div>
         <div class="bill-preview" data-paper="${billPaper(st)}">
           <div class="paper-fit">
             <div class="paper"><div class="inv">${billDocHTML(inv, st)}</div></div>
@@ -14531,7 +14666,7 @@
           </div>
         </div>
       </div>`);
-    fitPaper();
+    fitPaper(); wireInvZoom();
     pdfFor(inv.id, st);
   }
 
@@ -15102,6 +15237,13 @@
     if (action === 'pdf-wa-image') return shareImageToWhatsApp(id, ui.previewStyle);
     if (action === 'pdf-download') return downloadPdf(id, ui.previewStyle);
     if (action === 'pdf-print') return printInvoice(id, ui.previewStyle);
+    if (action === 'inv-zoom-in' || action === 'inv-zoom-out' || action === 'inv-zoom-fit') {
+      var zbox = document.querySelector('.bill-preview');
+      if (!zbox) return;
+      if (action === 'inv-zoom-fit') invZoomTo(0, zbox.clientWidth / 2, zbox.clientHeight / 2);
+      else invZoomTo(invCurScale() * (action === 'inv-zoom-in' ? 1.3 : 0.77), zbox.clientWidth / 2, zbox.clientHeight / 2);
+      return;
+    }
     if (action === 'pdf-style') {
       ui.previewStyle = billStyle(el && el.getAttribute('data-val'));
       ui.pdf = null;
@@ -17885,13 +18027,14 @@
     /* Some browsers still zoom on double tap or pinch even with user-scalable=no.
        Block only those page-zoom gestures. Keep scroll, swipe and sliders.
        The logo cropper slider is a form control, not a page gesture. */
-    function pinch(e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }
+    function pinch(e) { if (e.touches && e.touches.length > 1 && !(e.target.closest && e.target.closest('.bill-preview'))) e.preventDefault(); }
+    function inInvZoom(e) { return !!(e.target && e.target.closest && e.target.closest('.bill-preview')); }
     document.addEventListener('wheel', function (e) {
-      if (e.ctrlKey) e.preventDefault();
+      if (e.ctrlKey && !inInvZoom(e)) e.preventDefault();
     }, { passive: false });
     document.addEventListener('touchmove', pinch, { passive: false });
-    document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
-    document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
+    document.addEventListener('gesturestart', function (e) { if (!inInvZoom(e)) e.preventDefault(); }, { passive: false });
+    document.addEventListener('gesturechange', function (e) { if (!inInvZoom(e)) e.preventDefault(); }, { passive: false });
     document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
     var lastTap = 0, tapX = 0, tapY = 0, tapMoved = true;
     document.addEventListener('touchstart', function (e) {
