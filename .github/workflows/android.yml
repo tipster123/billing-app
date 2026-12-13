@@ -12,6 +12,7 @@ on:
       - 'react.production.min.js'
       - 'react-dom.production.min.js'
       - 'react-items.js'
+      - 'react-invoices.js'
       - 'store.js'
       - 'index.html'
       - 'styles.css'

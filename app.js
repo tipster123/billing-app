@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v314';
+           var APP_VERSION = 'v315';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -3183,11 +3183,13 @@
     var v = $('#view');
     var prevItemsList = document.getElementById('itemsList');
     if (prevItemsList && window.ReactItems) window.ReactItems.unmount(prevItemsList);
+    var prevInvTable = document.getElementById('invTable');
+    if (prevInvTable && window.ReactInvoices) window.ReactInvoices.unmount(prevInvTable);
     var focusSnap = focusSnapshot();
     try {
       if (ui.tab === 'dashboard') v.innerHTML = viewDashboard();
       else if (ui.tab === 'bill') v.innerHTML = viewBill();
-      else if (ui.tab === 'invoices') v.innerHTML = viewInvoices();
+      else if (ui.tab === 'invoices') { v.innerHTML = viewInvoices(); mountReactInvoices(); }
       else if (ui.tab === 'returns') v.innerHTML = viewReturns();
       else if (ui.tab === 'purchases') v.innerHTML = viewPurchases();
       else if (ui.tab === 'damage') v.innerHTML = viewDamage();
@@ -6102,7 +6104,7 @@
       </div>
       ${st.open ? fPanelHTML('invoices') : ''}
       ${fChipsHTML('invoices')}
-      <div id="invTable">${invoiceListHTML()}</div>
+      <div id="invTable"></div>
       ${ui.geoSheet ? deliverySheetHTML(invById(ui.geoSheet)) : ''}
     </div>`;
   }
@@ -6263,6 +6265,49 @@
         </div>
       </div>
     </div>`;
+  }
+
+  /* v315 (react1): the invoice rows are drawn by React (react-invoices.js).
+     This builds the same data invoiceListHTML builds, React draws it with
+     the same classes, so the page looks the same. Falls back to
+     invoiceListHTML when React is not loaded. */
+  function invoiceListData() {
+    var st = invState();
+    var all = filteredInvoices();
+    var total = all.length;
+    var per = st.per || 12;
+    var pages = Math.max(1, Math.ceil(total / per));
+    if (st.page > pages) st.page = pages;
+    if (st.page < 1) st.page = 1;
+    var start = (st.page - 1) * per;
+    var rows = all.slice(start, start + per);
+    if (!rows.length) return { emptyTitle: (fOn('invoices') ? 'No invoices match' : 'No invoices'), emptyText: (fOn('invoices') ? 'Try clearing a filter.' : 'Bills you save in this branch appear here.') };
+    var canEd = can('invoice.delete');
+    return { rows: rows.map(function (i) {
+      var c = findCust(i.customerId);
+      var due = r2(i.total - i.paid);
+      var amtShown = due < 0.01 ? i.total : due;
+      return { id: i.id, no: String(i.no || ''), cust: c ? c.name : 'Walk-in customer',
+        amtShownText: money(amtShown), amtCls: due < 0.01 ? '' : ' due',
+        dateText: fmtDate(i.date), isEmi: isEmiBill(i),
+        stCls: due < 0.01 ? 'ok' : (i.paid > 0 ? 'warn' : 'due'),
+        stTxt: due < 0.01 ? 'Paid' : (i.paid > 0 ? 'Part paid' : 'Unpaid'),
+        delivered: !!i.delivered,
+        deliveryTxt: i.delivered ? ' \u00b7 done' : (i.geo ? ' \u00b7 pinned' : ''),
+        dueText: due > 0.009 ? money(due) : '',
+        canEdit: canEd, moreOpen: ui.invMore === i.id };
+    }), pager: { total: total, page: st.page, pages: pages,
+      startText: (total ? (start + 1) + '\u2013' + Math.min(start + per, total) + ' of ' + total : 'Nothing to show'),
+      prevDisabled: st.page <= 1, nextDisabled: st.page >= pages } };
+  }
+
+  function mountReactInvoices() {
+    var el = document.getElementById('invTable');
+    if (!el) return false;
+    if (invState().tab === 'est') return false;
+    if (window.ReactInvoices && window.ReactInvoices.render(el, invoiceListData())) return true;
+    el.innerHTML = invoiceListHTML();
+    return false;
   }
 
   function invoiceListHTML() {
@@ -14212,7 +14257,7 @@
       var it2 = $('#invTable');
       var wasInv = rowMenuOpen('invMore', id);
       rowMenuCloseAll(); ui.invMore = wasInv ? '' : id;
-      if (it2) it2.innerHTML = invoiceListHTML();
+      if (it2) mountReactInvoices();
       else render();
       return;
     }
@@ -14772,7 +14817,7 @@
       var ipages = Math.max(1, Math.ceil(itotal / (ist.per || 12)));
       if (id === 'prev') ist.page = Math.max(1, ist.page - 1);
       else if (id === 'next') ist.page = Math.min(ipages, ist.page + 1);
-      var it = $('#invTable'); if (it) it.innerHTML = invoiceListHTML(); else render();
+      var it = $('#invTable'); if (it) mountReactInvoices(); else render();
       return;
     }
     if (action === 'lg-page') {
