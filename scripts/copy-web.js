@@ -16,6 +16,7 @@ const FILES = [
   'redesign.css',
   'store.js',
   'app.js',
+  'cloud-toast.js',
   'qrcode.min.js',
   'supabase.min.js',
   'jspdf.umd.min.js',

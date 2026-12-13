@@ -2,7 +2,7 @@
    Online it always asks the network first, so a new version of the app is picked up
    on the next reload. Offline it serves the saved copy.
    Bump VERSION whenever the app files change. */
-const VERSION = 'bill-app-v304';
+const VERSION = 'bill-app-v306';
 const CORE = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const CORE = [
   './redesign.css',
   './store.js',
   './app.js',
+  './cloud-toast.js',
   './qrcode.min.js',
   './supabase.min.js',
   './jspdf.umd.min.js',

@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v304';
+           var APP_VERSION = 'v306';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1745,6 +1745,9 @@
     catch (e) { cloudBusy = false; cloudSetStatus('error', String((e && e.message) || e)); return Promise.resolve(false); }
 
     var total = plan.reduce(function (n, p) { return n + p.changed.length + p.removed.length; }, 0);
+    /* cloud-toast.js: split this upload into created / updated / deleted
+       now, so the clean toast after the upload can name what really moved */
+    var ctSummary = window.CloudToast ? window.CloudToast.check(plan) : null;
     if (!total) {
       cloudBusy = false;
       cloudWait = false;
@@ -1849,7 +1852,11 @@
         var msg = firstErr;
         if (/Could not find the table|PGRST205/i.test(msg)) msg = 'Cloud tables are missing — run the SQL from this page in Supabase once.';
         cloudSetStatus('error', msg);
-        if (!silent || cloudErrShown !== msg) { cloudErrShown = msg; toast(msg); }
+        if (!silent || cloudErrShown !== msg) {
+          cloudErrShown = msg; toast(msg);
+          /* clean toast too: red border, and it never says "saved" */
+          if (window.CloudToast) window.CloudToast.failed(msg);
+        }
         /* a failed upload can mean the internet dropped without the browser
            noticing, so ask the watchdog to re-check, and try the rest again */
         setTimeout(function () { netCheck({ quiet: true }); }, 4000);
@@ -1862,8 +1869,12 @@
       clearTimeout(cloudRetryTimer); cloudRetryTimer = null;
       S.save();
       cloudSetStatus('ok', total + ' record' + (total === 1 ? '' : 's') + ' saved just now');
-      /* staff always learn that their changes reached the cloud */
-      toast(total + ' change' + (total === 1 ? '' : 's') + ' saved to the cloud');
+      /* staff always learn that their changes reached the cloud. The clean
+         toast (cloud-toast.js) names created / updated / deleted rows; it
+         runs only here, after every upload succeeded and any delete was
+         proven gone, so it can never claim unsaved data is saved. */
+      if (window.CloudToast && ctSummary) window.CloudToast.saved(ctSummary);
+      else toast(total + ' change' + (total === 1 ? '' : 's') + ' saved to the cloud');
       return true;
     }).catch(function (e) {
       var c = cloudConf();
@@ -1872,7 +1883,10 @@
       var msg = c.lastError;
       if (/Could not find the table|PGRST205/i.test(msg)) msg = 'Cloud tables are missing — run the SQL from this page in Supabase once.';
       cloudSetStatus('error', msg);
-      if (!silent || cloudErrShown !== msg) { cloudErrShown = msg; toast(msg); }
+      if (!silent || cloudErrShown !== msg) {
+        cloudErrShown = msg; toast(msg);
+        if (window.CloudToast) window.CloudToast.failed(msg);
+      }
       /* a failed upload can mean the internet dropped without the browser
          noticing, so ask the watchdog to re-check the real connection */
       setTimeout(function () { netCheck({ quiet: true }); }, 4000);

@@ -3419,3 +3419,33 @@ html.native-app .itm-stickybar{top:calc(56px + env(safe-area-inset-top,0px))}
 .page-back:hover{color:var(--brand)!important}
 .page-back:active{opacity:.65}
 .page-back:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+
+/* v305: cloud toast — one clean box, shown only after Supabase saves. */
+.ct-toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(12px);max-width:min(92vw,420px);background:var(--card,#fff);color:var(--text,#111827);border:1px solid var(--line,#e5e7eb);border-radius:12px;box-shadow:var(--shadow-md,0 8px 24px rgba(15,23,42,.18));padding:10px 14px;font-size:13.5px;font-weight:600;line-height:1.35;text-align:center;opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;z-index:80}
+.ct-toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.ct-toast.ct-ok{border-color:#16a34a}
+.ct-toast.ct-err{border-color:#dc2626;color:#b91c26}
+html[data-theme="dark"] .ct-toast.ct-err{color:#fca5a5}
+@media(min-width:1024px){.ct-toast{bottom:24px}}
+@media (prefers-reduced-motion:reduce){.ct-toast{transition:none}}
+
+/* v306: login page — flat, plain colours only. No shadow, no gradient.
+   Solid page, solid card, flat inputs and a flat button. */
+.login{background:var(--bg)!important}
+.login .login-card{background:var(--card,var(--surface))!important;border:1px solid var(--line)!important;border-radius:12px!important;box-shadow:none!important;padding:28px 24px}
+.login .login-brand{margin-bottom:22px}
+.login .login-mark{width:44px;height:44px;border-radius:12px;background:var(--brand-soft)!important;color:var(--brand)!important;font-size:20px;box-shadow:none!important}
+.login .login-card h2{font-size:21px;font-weight:700;color:var(--text)!important}
+.login .login-sub{font-size:13px;color:var(--muted)!important}
+.login .login-card .field label{font-size:12px;font-weight:600;color:var(--text)!important}
+.login .login-card .inp{height:46px;border-radius:8px!important;background:var(--surface)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+.login .login-card .inp:focus{border-color:var(--brand)!important;box-shadow:none!important;outline:2px solid color-mix(in srgb,var(--brand) 18%,transparent)!important;outline-offset:1px}
+.login .login-remember{color:var(--text)!important}
+.login .login-remember input{accent-color:var(--brand)!important;width:17px;height:17px}
+.login .login-submit{height:46px;border-radius:8px!important;background:var(--brand)!important;border:1px solid var(--brand)!important;box-shadow:none!important;font-size:15px;font-weight:600}
+.login .login-submit:hover:not(:disabled){background:var(--brand)!important;filter:none!important;opacity:.88}
+.login .login-submit:active{transform:none;opacity:.8}
+.login .login-submit:disabled{opacity:.55}
+.login .login-hint{color:var(--muted)!important}
+.login .login-hint b{color:var(--text)!important}
+@media(max-width:640px){.login{padding:16px}.login .login-card{width:100%;padding:24px 20px}}
