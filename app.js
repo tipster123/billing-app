@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v310';
+           var APP_VERSION = 'v311';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -2191,11 +2191,11 @@
     if (!db || !cloudReady()) return Promise.resolve(false);
     if (cloudStarterStripTried) return Promise.resolve(false);
     /* a new empty shop: do not strip, its own branches must go up */
-    if (cloudLocalIsFresh()) return Promise.resolve(false);
+    if (cloudLocalIsFresh()) { cloudStarterStripTried = true; return Promise.resolve(false); }
     return cloudReq('branches?select=id,name&limit=1000').then(function (rows) {
       var cloudRows = Array.isArray(rows) ? rows : [];
       /* no branches in the cloud: a new shop or an empty read — do nothing */
-      if (!cloudRows.length) return false;
+      if (!cloudRows.length) { cloudStarterStripTried = true; return false; }
       /* same name, different id: the cloud branch is the real one and the
          local starter copy is the duplicate */
       var starterIds = {};
@@ -2206,9 +2206,9 @@
       });
       var staffIds = {};
       var stripB = Object.keys(starterIds).length;
-      if (!stripB) return false;
+      if (!stripB) { cloudStarterStripTried = true; return false; }
       /* never strip the last branch */
-      if ((db.branches || []).filter(function (b) { return b && !starterIds[String(b.id)]; }).length === 0) return false;
+      if ((db.branches || []).filter(function (b) { return b && !starterIds[String(b.id)]; }).length === 0) { cloudStarterStripTried = true; return false; }
       cloudStarterStripTried = true;
       db.branches = db.branches.filter(function (b) { return !starterIds[String(b.id)]; });
       /* a branch switch that pointed at a stripped starter branch falls back */
@@ -2216,7 +2216,7 @@
       try { S.save(); } catch (e) {}
       if (stripB) toast('Removed the extra starter branch from this phone');
       return true;
-    }).catch(function () { return false; });
+    }).catch(function () { cloudStarterStripTried = true; return false; });
   }
 
   /* run once at startup: bring the shop back from Supabase when this browser
