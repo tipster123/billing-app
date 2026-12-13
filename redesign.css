@@ -3535,3 +3535,15 @@ html[data-theme="dark"] .bp-copy{color:var(--brand)}
   .qk-ic{transition:none}
   .qk:hover .qk-ic,.qk:active .qk-ic{transform:none}
 }
+
+/* v322: compact item detail prices - one clean block, easy to scan. */
+.itm-prices{margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface-2)}
+.itm-price-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;font-size:13px;color:var(--muted)}
+.itm-price-row+.itm-price-row{border-top:1px solid var(--line)}
+.itm-price-row b{font-size:14.5px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.itm-price-row.fake{background:color-mix(in srgb,var(--brand) 8%,transparent)}
+.itm-price-row.fake span{color:var(--text)}
+.itm-price-row.fake em{font-style:normal;font-size:11px;color:var(--muted)}
+.itm-price-row.fake b{color:var(--brand)}
+html[data-theme="dark"] .itm-prices{background:var(--card)}
+@media(max-width:380px){.itm-price-row{font-size:12.5px;padding:8px}.itm-price-row b{font-size:13.5px}}

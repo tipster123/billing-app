@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v321';
+           var APP_VERSION = 'v322';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -1499,7 +1499,8 @@
       if (k !== 'syncedAt' && k !== 'lastError' && k !== 'vapidPub' && k !== 'webPushOn' && k !== 'webPushAt') cloud[k] = s.cloud[k];
     });
     var settings = {};
-    Object.keys(s).forEach(function (k) { settings[k] = k === 'cloud' ? cloud : s[k]; });
+    /* appearance (light/dark + color) is device-only (v322): never upload it */
+    Object.keys(s).forEach(function (k) { if (k === 'cloud') settings[k] = cloud; else if (k === 'appearance') return; else settings[k] = s[k]; });
     return {
       id: 'main', business: s.business || '', gstin: s.gstin || '', prefix: s.prefix || '',
       tax_rate: Number(s.taxRate) || 0, currency: s.currency || '',
@@ -2104,6 +2105,9 @@
     }
     var useCloudSettings = !failed.app_settings && (!settingsPending || freshJoin) && !!payload.settings;
     next.settings = Object.assign({}, db.settings, useCloudSettings ? payload.settings : {});
+    /* device-only theme: a cloud copy must never change this phone's look */
+    next.settings.appearance = (db.settings && db.settings.appearance) || (payload.settings && payload.settings.appearance) || { mode: 'light', color: 'red' };
+    delete next.settings.appearance;
     ['counter', 'ecounter', 'tcounter', 'pcounter', 'rcounter', 'ccomp'].forEach(function (k) {
       var localV = Number(db[k]) || 0;
       var cloudV = useCloudSettings ? (Number(cnt[k]) || 0) : 0;
@@ -10051,9 +10055,8 @@
           ${it.discontinued ? '<div class="hint" style="margin-top:8px;color:#b45309">This item is discontinued. It is hidden from the stock list and cannot be added to new bills or purchases.</div>' : ''}
           <div class="sub" style="margin-top:12px">Price</div>
           <div class="itm-stat">${money(it.price)}</div>
-          ${showCost ? `<div class="sub" style="margin-top:10px">Real purchase price</div><div class="itm-stat" style="font-size:18px">${money(it.cost||0)}</div>` : ''}
-          ${showCost && Number(it.fakeCost) > 0 ? `<div class="sub" style="margin-top:6px">Fake purchase price (staff see): ${money(it.fakeCost||0)}</div>` : ''}
-          ${(!showCost && Number(it.fakeCost) > 0) ? `<div class="sub" style="margin-top:10px">Purchase price</div><div class="itm-stat" style="font-size:18px">${money(it.fakeCost||0)}</div>` : ''}
+          ${showCost ? `<div class="itm-prices">${Number(it.fakeCost) > 0 ? `<div class="itm-price-row"><span>Real purchase price</span><b>${money(it.cost||0)}</b></div><div class="itm-price-row fake"><span>Fake purchase price <em>(staff see)</em></span><b>${money(it.fakeCost||0)}</b></div>` : `<div class="itm-price-row"><span>Purchase price</span><b>${money(it.cost||0)}</b></div>`}</div>` : ''}
+          ${(!showCost && Number(it.fakeCost) > 0) ? `<div class="itm-prices"><div class="itm-price-row"><span>Purchase price</span><b>${money(it.fakeCost||0)}</b></div></div>` : ''}
         </div>
         <div class="card"><div class="sub">${scopeAll ? 'Stock · all branches' : 'Stock here · ' + esc(branchName(ui.branch))}</div>
           <div class="itm-stat ${out ? 'bad' : low ? 'warn' : ''}">${num(here)} ${out ? '<span class="cust-tag" style="margin-left:6px">Out</span>' : low ? '<span class="cust-tag" style="margin-left:6px;color:#b45309">Low</span>' : ''}</div>
@@ -11657,17 +11660,17 @@
 
       <div class="sett-cat" id="setcat-look"><span class="sett-cat-no">3</span><div class="sett-cat-main"><div class="sett-cat-t">Look &amp; home screen</div><div class="sub">How the app looks, and what you see first.</div></div></div>
       <div class="card"><h3>Appearance</h3>
-        <div class="sub" style="margin-bottom:10px">Choose how the app looks on this device.</div>
+        <div class="sub" style="margin-bottom:10px">Light and dark mode save on <b>this device only</b>. They do not save in the database and do not change other phones.</div>
         <div class="field"><label>Mode</label>
           <div class="row-actions" style="margin-top:4px">
-            <button class="btn sm${(s.appearance&&s.appearance.mode)!=='dark'?' primary':''}" type="button" data-act="set-mode" data-id="light">Light</button>
-            <button class="btn sm${(s.appearance&&s.appearance.mode)==='dark'?' primary':''}" type="button" data-act="set-mode" data-id="dark">Dark</button>
+            <button class="btn sm${document.documentElement.getAttribute('data-theme')!=='dark'?' primary':''}" type="button" data-act="set-mode" data-id="light">Light</button>
+            <button class="btn sm${document.documentElement.getAttribute('data-theme')==='dark'?' primary':''}" type="button" data-act="set-mode" data-id="dark">Dark</button>
           </div>
         </div>
         <div class="field" style="margin-top:10px"><label>Color theme</label>
           <div class="row-actions" style="margin-top:4px;flex-wrap:wrap;gap:8px">
             ${(function(){
-              var cur=(s.appearance&&s.appearance.color)||'red';
+              var cur=document.documentElement.getAttribute('data-color')||'red';
               var opts=[{id:'red',label:'Indigo'},{id:'blue',label:'Blue'},{id:'green',label:'Green'},{id:'purple',label:'Purple'},{id:'orange',label:'Orange'},{id:'teal',label:'Teal'}];
               return opts.map(function(o){ return '<button class="btn sm'+(cur===o.id?' primary':'')+'" type="button" data-act="set-color" data-id="'+o.id+'">'+o.label+'</button>'; }).join('');
             })()}
@@ -15037,25 +15040,26 @@
       return render();
     }
     if (action === 'set-mode') {
-      if (!db.settings.appearance) db.settings.appearance = { mode:'light', color:'red' };
-      db.settings.appearance.mode = (id === 'dark') ? 'dark' : 'light';
-      save();
-      try { S.setTheme(db.settings.appearance.mode); } catch(e){}
-      document.documentElement.setAttribute('data-theme', db.settings.appearance.mode);
-      document.documentElement.setAttribute('data-color', db.settings.appearance.color || 'red');
-      var tb = document.getElementById('themeBtn'); if (tb) tb.textContent = db.settings.appearance.mode === 'dark' ? 'Light mode' : 'Dark mode';
+      /* device-only (v322): no save(), no upload, no database write */
+      var nm2 = (id === 'dark') ? 'dark' : 'light';
+      var cc2 = document.documentElement.getAttribute('data-color') || 'red';
+      saveDeviceTheme(nm2, cc2);
+      document.documentElement.setAttribute('data-theme', nm2);
+      document.documentElement.setAttribute('data-color', cc2);
+      var tb = document.getElementById('themeBtn'); if (tb) tb.textContent = nm2 === 'dark' ? 'Light mode' : 'Dark mode';
+      nativeStatusBar();
       render();
-      return toast('Saved');
+      return toast(nm2 === 'dark' ? 'Dark mode on this device' : 'Light mode on this device');
     }
     if (action === 'set-color') {
       var colors = ['red','blue','green','purple','orange','teal'];
-      if (!db.settings.appearance) db.settings.appearance = { mode:'light', color:'red' };
-      db.settings.appearance.color = colors.indexOf(id) > -1 ? id : 'red';
-      save();
-      document.documentElement.setAttribute('data-theme', db.settings.appearance.mode || 'light');
-      document.documentElement.setAttribute('data-color', db.settings.appearance.color);
+      var nc = colors.indexOf(id) > -1 ? id : 'red';
+      var nmd = document.documentElement.getAttribute('data-theme') || 'light';
+      saveDeviceTheme(nmd, nc);
+      document.documentElement.setAttribute('data-theme', nmd);
+      document.documentElement.setAttribute('data-color', nc);
       render();
-      return toast('Saved');
+      return toast('Color saved on this device');
     }
     if (action === 'sc-charge-add') {
       var dc = settingsDrafts();
@@ -18019,14 +18023,36 @@
   document.addEventListener('focusin', function () { setTimeout(syncViewportHeight, 50); setTimeout(syncViewportHeight, 300); });
   document.addEventListener('focusout', function () { setTimeout(syncViewportHeight, 50); });
 
+  /* v322: Light/Dark is a device choice, not shop data. It lives only in
+     localStorage (billing.theme.v2); it is never written to db.settings,
+     never uploaded, and never taken from the cloud. */
+  var DEVICE_THEME_KEY = 'billing.theme.v2';
+  function deviceTheme() {
+    try {
+      var raw = localStorage.getItem(DEVICE_THEME_KEY);
+      if (raw) {
+        var t = JSON.parse(raw);
+        if (t && (t.mode === 'dark' || t.mode === 'light')) return { mode: t.mode, color: t.color || 'red' };
+      }
+    } catch (e) {}
+    return null;
+  }
+  function saveDeviceTheme(mode, color) {
+    try { localStorage.setItem(DEVICE_THEME_KEY, JSON.stringify({ mode: mode === 'dark' ? 'dark' : 'light', color: color || 'red' })); } catch (e) {}
+    try { S.setTheme(mode === 'dark' ? 'dark' : 'light'); } catch (e) {}
+  }
   function applyTheme(mode, color) {
-    var m = mode || (db && db.settings && db.settings.appearance && db.settings.appearance.mode) || S.getTheme() || 'light';
-    var c = color || (db && db.settings && db.settings.appearance && db.settings.appearance.color) || 'red';
+    var dev = deviceTheme();
+    var m = mode || (dev && dev.mode) || S.getTheme() || 'light';
+    var c = color || (dev && dev.color) || 'red';
+    m = m === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', m);
     document.documentElement.setAttribute('data-color', c);
     var btn = $('#themeBtn');
     if (btn) btn.textContent = m === 'dark' ? 'Light mode' : 'Dark mode';
-    S.setTheme(m);
+    saveDeviceTheme(m, c);
+    /* keep the old db copy only as a one-time fallback for very old devices;
+       cloudSettingRow() must strip it, so it never leaves this device */
     if (db && db.settings) {
       if (!db.settings.appearance) db.settings.appearance = { mode: m, color: c };
       db.settings.appearance.mode = m;
@@ -18080,9 +18106,11 @@
       if (fixedNos.length) { try { S.save(); } catch (e) {} }
     }
     if (db && db.settings) { try { snapDayDone = captureDailySnapshot() ? today() : today(); } catch (e) {} }
+    var devTheme = deviceTheme();
     var ap = (db.settings && db.settings.appearance) || {};
-    var mode = ap.mode || S.getTheme() || 'light';
-    var color = ap.color || 'red';
+    /* device choice wins; the old db copy is only a fallback for an old device */
+    var mode = (devTheme && devTheme.mode) || S.getTheme() || ap.mode || 'light';
+    var color = (devTheme && devTheme.color) || ap.color || 'red';
     applyTheme(mode, color);
     logoIconSync();
     ui.rep.from = today();
@@ -18175,7 +18203,7 @@
       if (t.closest('#scrim')) return closeSidebar();
       if (t.closest('#newBillBtn') || t.closest('#fabBill')) { newBill(); return go('bill'); }
       if (t.closest('#logoutBtn')) return doLogout();
-      if (t.closest('#themeBtn')) { var nm = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; applyTheme(nm, (db.settings.appearance && db.settings.appearance.color) || 'red'); save(); toast('Saved'); return; }
+      if (t.closest('#themeBtn')) { var nm = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; applyTheme(nm, document.documentElement.getAttribute('data-color') || 'red'); toast(nm === 'dark' ? 'Dark mode on this device' : 'Light mode on this device'); return; }
     });
 
     document.addEventListener('focusin', function (e) {
@@ -18319,7 +18347,8 @@
     cloudAutoSync().then(function (restored) {
       if (!restored) return;
       var ap2 = (db.settings && db.settings.appearance) || {};
-      applyTheme(ap2.mode, ap2.color);
+      var dev2 = deviceTheme();
+      applyTheme((dev2 && dev2.mode) || ap2.mode, (dev2 && dev2.color) || ap2.color);
       ui.rep.from = today();
       ui.rep.to = today();
       ui.branch = startBranchId();
