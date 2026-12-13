@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v302';
+           var APP_VERSION = 'v303';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -1492,7 +1492,7 @@
         if (prev[r.id] !== cloudHash(JSON.stringify(r))) changed.push(r);
       });
       var removed = Object.keys(prev).filter(function (id) { return ids.indexOf(id) < 0; });
-      return { t: t, rows: rows, changed: changed, removed: removed };
+      return { t: t, rows: rows, changed: changed, removed: removed, prev: prev };
     });
   }
 
@@ -1507,7 +1507,13 @@
       chain = chain.then(function () {
         return cloudReq(t.table + '?select=id').then(function (rows) {
           var local = t.single ? 1 : (db[t.key] || []).length;
-          out.push({ table: t.table, local: local, cloud: (rows || []).length, ok: true });
+          var extra = 0;
+          if (!t.single) {
+            var localIds = {};
+            (db[t.key] || []).forEach(function (r) { if (r && r.id != null) localIds[String(r.id)] = true; });
+            (rows || []).forEach(function (r) { if (r && r.id != null && !localIds[String(r.id)]) extra += 1; });
+          }
+          out.push({ table: t.table, local: local, cloud: (rows || []).length, extra: extra, ok: true });
         }).catch(function (e) {
           out.push({ table: t.table, ok: false, err: String((e && e.message) || e) });
         });
@@ -1516,16 +1522,20 @@
     return chain.then(function () {
       var missing = out.filter(function (x) { return !x.ok; });
       var behind = out.filter(function (x) { return x.ok && x.cloud < x.local; });
+      var extras = out.filter(function (x) { return x.ok && x.extra > 0; });
       var rows = out.map(function (x) {
-        var state = !x.ok ? 'Missing' : (x.cloud >= x.local ? 'Saved' : 'Pending');
-        var cls = !x.ok ? 'bad' : (x.cloud >= x.local ? 'ok' : 'bad');
+        var state = !x.ok ? 'Missing' : (x.cloud >= x.local ? (x.extra > 0 ? 'Extra in cloud' : 'Saved') : 'Pending');
+        var cls = !x.ok ? 'bad' : (x.cloud < x.local ? 'bad' : (x.extra > 0 ? 'warn' : 'ok'));
+        var note = '';
+        if (x.ok && x.extra > 0) note = ' · ' + x.extra + ' deleted here but still in cloud';
         return '<div class="dash-row rep-row"><span class="grow"><b>' + esc(x.table) + '</b><span class="sub">' +
-          (x.ok ? (x.local + ' here · ' + x.cloud + ' in cloud') : esc(x.err)) +
+          (x.ok ? (x.local + ' here · ' + x.cloud + ' in cloud' + note) : esc(x.err)) +
           '</span></span><span class="val ' + cls + '">' + state + '</span></div>';
       }).join('');
       if (el) el.innerHTML = '<div class="dash-list">' + rows + '</div>';
       if (missing.length) toast('Run the setup SQL — ' + missing.length + ' table(s) missing');
       else if (behind.length) toast(behind.length + ' table(s) have newer data on this device — press Upload now');
+      else if (extras.length) toast(extras.length + ' table(s) still have rows in the cloud that you deleted here — press Retry upload');
       else toast('All data is saved in the cloud');
       return !missing.length;
     });
@@ -1758,27 +1768,61 @@
             });
           });
         }
+        var stillThere = {};
         if (p.removed.length) {
           step = step.then(function () {
+            /* v303: a branch deleted on this phone showed on the Pending
+               upload page, then came back on the branch list. The DELETE
+               looked successful but the cloud row stayed, and the next
+               download brought the branch back. So: ask Supabase to show
+               the deleted rows, and only trust the delete if every id is
+               really gone. A row that is still there keeps its sync-map
+               entry below, so the delete is retried next time and the
+               Pending upload page keeps showing it. */
             var chunks = [], i;
             for (i = 0; i < p.removed.length; i += 40) chunks.push(p.removed.slice(i, i + 40));
             return chunks.reduce(function (c, chunk) {
               return c.then(function () {
                 var list = chunk.map(function (id) { return '"' + String(id).replace(/"/g, '') + '"'; }).join(',');
                 return cloudReq(p.t.table + '?id=in.(' + encodeURIComponent(list) + ')', {
-                  method: 'DELETE', headers: { 'Prefer': 'return=minimal' }
+                  method: 'DELETE', headers: { 'Prefer': 'return=representation', 'Accept': 'application/json' }
+                }).then(function (goneRows) {
+                  var got = {};
+                  (Array.isArray(goneRows) ? goneRows : []).forEach(function (gr) {
+                    if (gr && gr.id != null) got[String(gr.id)] = true;
+                  });
+                  chunk.forEach(function (id) { if (!got[String(id)]) stillThere[String(id)] = true; });
                 });
               });
-            }, Promise.resolve());
+            }, Promise.resolve()).then(function () {
+              var ids = Object.keys(stillThere);
+              if (!ids.length) return null;
+              /* the cloud says these rows are still there. Read them back
+                 once — if a row is in fact gone, the read is the proof. */
+              var list = ids.map(function (id) { return '"' + String(id).replace(/"/g, '') + '"'; }).join(',');
+              return cloudReq(p.t.table + '?select=id&id=in.(' + encodeURIComponent(list) + ')').then(function (rows) {
+                var there = {};
+                (Array.isArray(rows) ? rows : []).forEach(function (r) { if (r && r.id != null) there[String(r.id)] = true; });
+                ids.forEach(function (id) { if (!there[id]) delete stillThere[id]; });
+              });
+            });
           });
         }
         return step.then(function () {
           /* remember each table the moment it lands, so the sync map always
-             matches what Supabase really holds */
+             matches what Supabase really holds — except a row the cloud
+             still holds after a delete above: its entry stays, so the
+             delete stays pending and is retried */
           var map = {};
           p.rows.forEach(function (r) { map[r.id] = cloudHash(JSON.stringify(r)); });
+          Object.keys(stillThere).forEach(function (id) {
+            if (p.prev && p.prev[id] != null) map[id] = p.prev[id];
+            else map[id] = 'pending-delete';
+          });
           sync[p.t.table] = map;
           cloudSaveSync(sync);
+          var left = Object.keys(stillThere).length;
+          if (left) throw new Error('The cloud still holds ' + left + ' deleted ' + (p.t.key || p.t.table) + ' row' + (left === 1 ? '' : 's') + ' — the delete is kept on this phone and will be retried. If this does not clear, run the setup SQL in Supabase once (Settings → Cloud), then tap Retry upload.');
         }).catch(function (e) {
           /* One broken table must not hold the others back: a missing table
              used to stop every table after it, so bills never reached the
@@ -1948,6 +1992,12 @@
         var id = String(row && row.id != null ? row.id : '');
         if (!id) return;
         seen[id] = true;
+        /* v303: a branch deleted on this phone and archived on purpose is
+           never taken back from the cloud copy, so it cannot reappear in
+           the list while its delete is still in the sync queue */
+        if (t.key === 'branches' && db.branchArchive && db.branchArchive[id]) {
+          held[id] = true; unsent += 1; return;
+        }
         var local = localById[id];
         if (local) {
           var h = cloudRowHash(t, local);
