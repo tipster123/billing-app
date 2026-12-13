@@ -51,7 +51,7 @@
         ? h('div', { className: 'cust-menu cust-rowmenu' },
             h('button', { type: 'button', className: 'cust-rowmenu-backdrop', 'data-act': 'rowmenu-close', 'aria-label': 'Close menu' }),
             it.canEdit ? menuBtn('item-edit', 'Edit') : null,
-            menuBtn('item-adjust', 'Adjust stock'),
+            it.canAdjust ? menuBtn('item-adjust', 'Adjust stock') : null,
             menuBtn('item-toggle-disc', it.discontinued ? 'Bring back' : 'Discontinue'),
             menuBtn('item-del', 'Delete', 'danger'))
         : null);

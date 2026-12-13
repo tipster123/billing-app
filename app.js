@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v320';
+           var APP_VERSION = 'v321';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -9775,6 +9775,7 @@
         stTxt: (Number(here) || 0) < 0 ? 'Minus stock' : out ? 'Out of stock' : low ? 'Low stock' : 'In stock',
         unitsLabel: scopeAll ? 'total units' : 'units',
         canEdit: canEditItem(),
+        canAdjust: !!(can('stock.edit') || can('damage')),
         moreOpen: ui.itemMore === it.id };
     }) };
   }
@@ -9830,7 +9831,7 @@
         </span>
         ${ui.itemMore === it.id ? `<div class="cust-menu cust-rowmenu"><button type="button" class="cust-rowmenu-backdrop" data-act="rowmenu-close" aria-label="Close menu"></button>
           ${canEditItem() ? `<button type="button" data-act="item-edit" data-id="${it.id}">Edit</button>` : ''}
-          <button type="button" data-act="item-adjust" data-id="${it.id}">Adjust stock</button>
+          ${(can('stock.edit') || can('damage')) ? `<button type="button" data-act="item-adjust" data-id="${it.id}">Adjust stock</button>` : ''}
           <button type="button" data-act="item-toggle-disc" data-id="${it.id}">${it.discontinued ? 'Bring back' : 'Discontinue'}</button>
           <button type="button" class="danger" data-act="item-del" data-id="${it.id}">Delete</button>
         </div>` : ''}
@@ -9983,10 +9984,7 @@
 
   function itemDetailGalleryHTML(it) {
     var imgs = itemImagesOf(it);
-    if (!imgs.length) {
-      var initial = String(it.name || '?').trim().charAt(0).toUpperCase() || '?';
-      return '<div class="itm-gallery itm-gallery-empty" aria-hidden="true"><span class="itm-gallery-initial">' + esc(initial) + '</span></div>';
-    }
+    if (!imgs.length) return '';
     var slides = imgs.map(function (src, i) {
       return '<div class="itm-slide"><img class="itm-slide-img" src="' + esc(src) + '" alt="' + esc(it.name || 'Item') + ' photo ' + (i + 1) + '" loading="' + (i ? 'lazy' : 'eager') + '" onerror="this.parentNode.classList.add(\'itm-slide-failed\');this.remove()"></div>';
     }).join('');
@@ -10039,9 +10037,9 @@
           ${canEditItem() ? `<button type="button" class="itm-head-btn itm-edit-btn" data-act="item-edit" data-id="${it.id}">
             <span class="itm-head-ic" aria-hidden="true">✎</span><span>Edit</span>
           </button>` : ''}
-          <button type="button" class="itm-head-btn itm-adjust-btn" data-act="item-adjust" data-id="${it.id}">
+          ${(can('stock.edit') || can('damage')) ? `<button type="button" class="itm-head-btn itm-adjust-btn" data-act="item-adjust" data-id="${it.id}">
             <span class="itm-head-ic" aria-hidden="true">±</span><span>Adjust</span>
-          </button>
+          </button>` : ''}
         </div>
       </div>
       ${itemDetailGalleryHTML(it)}
@@ -10053,7 +10051,9 @@
           ${it.discontinued ? '<div class="hint" style="margin-top:8px;color:#b45309">This item is discontinued. It is hidden from the stock list and cannot be added to new bills or purchases.</div>' : ''}
           <div class="sub" style="margin-top:12px">Price</div>
           <div class="itm-stat">${money(it.price)}</div>
-          ${showCost ? `<div class="sub" style="margin-top:6px">Cost ${money(it.cost||0)}</div>` : ''}
+          ${showCost ? `<div class="sub" style="margin-top:10px">Real purchase price</div><div class="itm-stat" style="font-size:18px">${money(it.cost||0)}</div>` : ''}
+          ${showCost && Number(it.fakeCost) > 0 ? `<div class="sub" style="margin-top:6px">Fake purchase price (staff see): ${money(it.fakeCost||0)}</div>` : ''}
+          ${(!showCost && Number(it.fakeCost) > 0) ? `<div class="sub" style="margin-top:10px">Purchase price</div><div class="itm-stat" style="font-size:18px">${money(it.fakeCost||0)}</div>` : ''}
         </div>
         <div class="card"><div class="sub">${scopeAll ? 'Stock · all branches' : 'Stock here · ' + esc(branchName(ui.branch))}</div>
           <div class="itm-stat ${out ? 'bad' : low ? 'warn' : ''}">${num(here)} ${out ? '<span class="cust-tag" style="margin-left:6px">Out</span>' : low ? '<span class="cust-tag" style="margin-left:6px;color:#b45309">Low</span>' : ''}</div>
@@ -12439,7 +12439,10 @@
     var priceLock = !can('price.edit');
     var stockLock = !can('stock.edit');
     var costField = can('profit.view')
-      ? `<div class="field"><label>Cost price</label><input class="inp" type="text" inputmode="decimal" min="0" step="0.01" name="cost" value="${it ? it.cost : ''}"${priceLock ? ' disabled' : ''}></div>`
+      ? `<div class="field"><label>Real purchase price</label><input class="inp" type="text" inputmode="decimal" min="0" step="0.01" name="cost" value="${it ? (Number(it.cost) || '') : ''}"${priceLock ? ' disabled' : ''}><div class="hint" style="margin-top:4px">Used for profit and stock value.</div></div>`
+      : '';
+    var fakeCostField = (S.isOwner() && can('profit.view'))
+      ? `<div class="field"><label>Fake purchase price</label><input class="inp" type="text" inputmode="decimal" min="0" step="0.01" name="fakeCost" value="${(it && Number(it.fakeCost) > 0) ? it.fakeCost : ''}" placeholder="Staff will see this"><div class="hint" style="margin-top:4px">Staff can see this price. Real price stays hidden from staff.</div></div>`
       : '';
     openModal(it ? 'Edit item' : 'Add item', `<form data-form="item">
       <input type="hidden" name="id" value="${it ? it.id : ''}">
@@ -12464,6 +12467,7 @@
       <div class="grid3">
         <div class="field"><label>Selling price</label><input class="inp" type="text" inputmode="decimal" min="0" step="0.01" name="price" required value="${it ? it.price : ''}"${priceLock ? ' disabled' : ''}></div>
         ${costField}
+        ${fakeCostField}
         <div class="field"><label>Reorder level</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="reorder" value="${it ? it.reorder : 0}"${stockLock ? ' disabled' : ''}></div>
       </div>
       <div class="section-title" style="margin-top:0">Stock per branch</div>
@@ -16605,6 +16609,8 @@
       payload.image = payload.images.length ? payload.images[0] : '';
       if (!can('price.edit') && existing) { payload.price = r2(Number(existing.price) || 0); payload.cost = r2(Number(existing.cost) || 0); }
       if (can('price.edit')) { payload.price = r2(Number(data.price) || 0); payload.cost = r2(Number(data.cost) || 0); }
+      if (S.isOwner()) payload.fakeCost = Math.max(0, r2(Number(data.fakeCost) || 0));
+      else if (existing && Number(existing.fakeCost) > 0) payload.fakeCost = r2(Number(existing.fakeCost) || 0);
       if (can('stock.edit')) payload.reorder = Number(data.reorder) || 0;
       if (existing) {
         Object.keys(payload).forEach(function (k) { existing[k] = payload[k]; });
@@ -16619,6 +16625,7 @@
           id: uid(), name: name, sku: payload.sku, category: payload.category,
           price: can('price.edit') ? r2(Number(data.price) || 0) : 0,
           cost: can('price.edit') ? r2(Number(data.cost) || 0) : 0,
+          fakeCost: S.isOwner() ? Math.max(0, r2(Number(data.fakeCost) || 0)) : 0,
           reorder: Number(data.reorder) || 0, stock: {},
           images: payload.images, image: payload.image,
           discontinued: !!data.discontinued
