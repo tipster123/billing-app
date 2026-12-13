@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v319';
+           var APP_VERSION = 'v320';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -144,6 +144,8 @@
     if (db.activity.length > 150) db.activity.length = 150;
   }
   function can(p) { return S.can(p); }
+  function canEditItem() { return can('item.edit'); }
+  function itemDenied() { toast('Only the owner can edit items. Ask the owner for permission.'); }
   function itemById(id) { return db.items.filter(function (i) { return i.id === id; })[0] || null; }
   function findCust(id) { return db.customers.filter(function (c) { return c.id === id; })[0] || null; }
   function staffById(id) { return db.staff.filter(function (s) { return s.id === id; })[0] || null; }
@@ -2732,7 +2734,7 @@
       complaints: { label: 'New complaint', act: 'cmp-new' },
       damage: can('damage.entry') ? { label: 'New damage entry', act: 'dmg-new' } : null,
       expenses: { label: 'New expense', act: 'exp-new' },
-      items: (ui.scOpen && ui.itmCount) ? null : { label: 'New item', act: 'item-new' },
+      items: (ui.scOpen && ui.itmCount) ? null : (canEditItem() ? { label: 'New item', act: 'item-new' } : null),
       purchases: canSubmitPurchase() ? { label: 'New purchase', act: 'purchase-new' } : null,
       transfers: { label: 'New transfer', act: 'tr-new' },
       direct: S.isOwner() ? { label: 'New direct sale', act: 'ds-new' } : null,
@@ -3926,7 +3928,7 @@
     { id:'estimate',   label:'Estimate',      sub:'Quote a customer',    act:'new-estimate',  icon:'doc',       tone:'blue',   tab:'bill' },
     { id:'purchase',   label:'Purchase',      sub:'Stock from supplier', act:'purchase-new',  icon:'box',       tone:'teal',   tab:'purchases',  need:function(){ return canSubmitPurchase(); } },
     { id:'expense',    label:'Expense',       sub:'Money paid out',      act:'exp-new',       icon:'wallet',    tone:'rose',   tab:'expenses',   need:function(){ return can('expense.edit') || S.isOwner(); } },
-    { id:'item',       label:'New item',      sub:'Add to catalogue',    act:'item-new',      icon:'tag',       tone:'amber',  tab:'items',      need:function(){ return can('stock.edit'); } },
+    { id:'item',       label:'New item',      sub:'Add to catalogue',    act:'item-new',      icon:'tag',       tone:'amber',  tab:'items',      need:function(){ return canEditItem(); } },
     { id:'customer',   label:'Customer',      sub:'Add a party',         act:'cust-new',      icon:'user',      tone:'sky',    tab:'customers' },
     { id:'supplier',   label:'Supplier',      sub:'Add a supplier',      act:'supplier-new',  icon:'truck',     tone:'indigo', tab:'customers' },
     { id:'invoices',   label:'Invoices',      sub:'Find a bill',         act:'tab',           arg:'invoices',   icon:'list',      tone:'slate',  tab:'invoices' },
@@ -5453,7 +5455,7 @@
         <div class="sheet-search searchbox">${ico('search')}<input class="inp" data-input="item-sheet-q" placeholder="Search items…" value="${esc(q)}" autocomplete="off"></div>
         <div class="sheet-list">${rows}</div>
         <div class="sheet-foot">
-          <button class="btn sheet-btn-light" type="button" data-act="item-new">+ New item</button>
+          ${canEditItem() ? '<button class="btn sheet-btn-light" type="button" data-act="item-new">+ New item</button>' : ''}
           <span class="sheet-foot-spacer"></span>
           <button class="btn sheet-btn-light" type="button" data-act="close-item-sheet">Cancel</button>
           <button class="btn sheet-btn-light sheet-btn-add" type="button" data-act="item-sheet-add"${selCount ? '' : ' disabled'}>Add ${selCount ? selCount + ' item' + (selCount > 1 ? 's' : '') : 'items'}</button>
@@ -7896,7 +7898,7 @@
         <div class="sheet-search searchbox">${ico('search')}<input class="inp" data-input="p-item-sheet-q" placeholder="Search items…" value="${esc(q)}" autocomplete="off"></div>
         <div class="sheet-list">${rows}</div>
         <div class="sheet-foot">
-          <button class="btn sheet-btn-light" type="button" data-act="item-new" data-ctx="purchase">+ New item</button>
+          ${canEditItem() ? '<button class="btn sheet-btn-light" type="button" data-act="item-new" data-ctx="purchase">+ New item</button>' : ''}
           <span class="sheet-foot-spacer"></span>
           <button class="btn sheet-btn-light" type="button" data-act="close-p-item-sheet">Cancel</button>
           <button class="btn primary" type="button" data-act="p-item-sheet-add"${selCount ? '' : ' disabled'}>Add ${selCount ? selCount + ' item' + (selCount > 1 ? 's' : '') : 'items'}</button>
@@ -9718,7 +9720,7 @@
         <h2 class="cust-title">${discView ? 'Discontinued items' : 'Items'} <span class="cust-count">${discView ? db.items.length - activeItemCount : activeItemCount}</span></h2>
         <div class="sc-top-actions">
           ${(can('stock.count') || can('stock.edit')) ? `<button type="button" class="cust-chip sc-count-open" data-act="stock-count">Stock count</button>` : ''}
-          <button type="button" class="cust-add" data-act="item-new">+ Add item</button>
+          ${canEditItem() ? '<button type="button" class="cust-add" data-act="item-new">+ Add item</button>' : ''}
         </div>
       </div>
       ${scDraft ? `<div class="sc-resume">
@@ -9772,6 +9774,7 @@
         stCls: out ? 'out' : low ? 'low' : 'ok',
         stTxt: (Number(here) || 0) < 0 ? 'Minus stock' : out ? 'Out of stock' : low ? 'Low stock' : 'In stock',
         unitsLabel: scopeAll ? 'total units' : 'units',
+        canEdit: canEditItem(),
         moreOpen: ui.itemMore === it.id };
     }) };
   }
@@ -9826,7 +9829,7 @@
           <span class="itm-badge ${stCls}">${stTxt}</span>
         </span>
         ${ui.itemMore === it.id ? `<div class="cust-menu cust-rowmenu"><button type="button" class="cust-rowmenu-backdrop" data-act="rowmenu-close" aria-label="Close menu"></button>
-          <button type="button" data-act="item-edit" data-id="${it.id}">Edit</button>
+          ${canEditItem() ? `<button type="button" data-act="item-edit" data-id="${it.id}">Edit</button>` : ''}
           <button type="button" data-act="item-adjust" data-id="${it.id}">Adjust stock</button>
           <button type="button" data-act="item-toggle-disc" data-id="${it.id}">${it.discontinued ? 'Bring back' : 'Discontinue'}</button>
           <button type="button" class="danger" data-act="item-del" data-id="${it.id}">Delete</button>
@@ -10033,9 +10036,9 @@
         <button type="button" class="page-back itm-back-btn" data-act="item-back" aria-label="Back to items">← Back</button>
         <div class="grow"></div>
         <div class="itm-head-actions">
-          <button type="button" class="itm-head-btn itm-edit-btn" data-act="item-edit" data-id="${it.id}">
+          ${canEditItem() ? `<button type="button" class="itm-head-btn itm-edit-btn" data-act="item-edit" data-id="${it.id}">
             <span class="itm-head-ic" aria-hidden="true">✎</span><span>Edit</span>
-          </button>
+          </button>` : ''}
           <button type="button" class="itm-head-btn itm-adjust-btn" data-act="item-adjust" data-id="${it.id}">
             <span class="itm-head-ic" aria-hidden="true">±</span><span>Adjust</span>
           </button>
@@ -12430,6 +12433,7 @@
   }
 
   function itemModal(id) {
+    if (!canEditItem()) return itemDenied();
     var it = id ? itemById(id) : null;
     ui.itemImages = it ? itemImagesOf(it).slice() : [];
     var priceLock = !can('price.edit');
@@ -15714,7 +15718,7 @@
     if (action === 'sc-req-apply-one') return scReqApplyOne(id, el && el.getAttribute('data-item'));
     if (action === 'sc-req-apply-all') return scReqApplyAll(id);
     if (action === 'sc-req-dismiss') return scReqDismiss(id);
-    if (action === 'item-new') { ui.resumePurchaseAfterItem = (el && el.getAttribute('data-ctx') === 'purchase') || !!(typeof pDraft !== 'undefined' && pDraft && typeof purchaseModal === 'function' && document.querySelector('.p-form')); return itemModal(null); }
+    if (action === 'item-new') { if (!canEditItem()) return itemDenied(); ui.resumePurchaseAfterItem = (el && el.getAttribute('data-ctx') === 'purchase') || !!(typeof pDraft !== 'undefined' && pDraft && typeof purchaseModal === 'function' && document.querySelector('.p-form')); return itemModal(null); }
     if (action === 'item-cat-pick' || action === 'item-cat-add') {
       var catName = String((el && el.getAttribute('data-name')) || '').trim();
       if (!catName) return;
@@ -15778,10 +15782,10 @@
       return;
     }
     if (action === 'global-search') { return openGlobalSearch(); }
-    if (action === 'item-name-open') { ui.itemMore = ''; return itemModal(id); }
+    if (action === 'item-name-open') { if (!canEditItem()) return itemDenied(); ui.itemMore = ''; return itemModal(id); }
     if (action === 'supplier-name-open') { return supplierModal(id); }
     if (action === 'gsearch-bill') { closeModal(); return openBillPreview(invById(id)); }
-    if (action === 'gsearch-item') { closeModal(); return itemModal(id); }
+    if (action === 'gsearch-item') { if (!canEditItem()) return itemDenied(); closeModal(); return itemModal(id); }
     if (action === 'gsearch-customer') {
       closeModal();
       ui.custMore = id || '';
@@ -15790,7 +15794,7 @@
       return;
     }
 
-    if (action === 'item-edit') { ui.itemMore = ''; return itemModal(id); }
+    if (action === 'item-edit') { if (!canEditItem()) { ui.itemMore = ''; render(); return itemDenied(); } ui.itemMore = ''; return itemModal(id); }
     if (action === 'item-toggle-disc') {
       var tgIt = itemById(id);
       if (!tgIt) return;
@@ -16582,6 +16586,7 @@
 
   function submit(kind, data) {
     if (kind === 'item') {
+      if (!canEditItem()) { closeModal(); return itemDenied(); }
       var name = String(data.name || '').trim();
       if (!name) return toast('Item name is required');
       var existing = data.id ? itemById(data.id) : null;

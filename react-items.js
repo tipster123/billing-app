@@ -50,7 +50,7 @@
       it.moreOpen
         ? h('div', { className: 'cust-menu cust-rowmenu' },
             h('button', { type: 'button', className: 'cust-rowmenu-backdrop', 'data-act': 'rowmenu-close', 'aria-label': 'Close menu' }),
-            menuBtn('item-edit', 'Edit'),
+            it.canEdit ? menuBtn('item-edit', 'Edit') : null,
             menuBtn('item-adjust', 'Adjust stock'),
             menuBtn('item-toggle-disc', it.discontinued ? 'Bring back' : 'Discontinue'),
             menuBtn('item-del', 'Delete', 'danger'))

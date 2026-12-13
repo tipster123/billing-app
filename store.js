@@ -54,7 +54,7 @@ window.Store = (function () {
   var ALL_PERMS = [
     'dashboard', 'bill', 'invoices', 'returns', 'purchases', 'damage', 'complaints', 'transfer', 'items', 'customers',
     'ledgers', 'expenses', 'reports', 'staff', 'settings',
-    'price.edit', 'discount', 'invoice.delete', 'stock.edit', 'stock.count', 'expense.edit', 'purchase.edit', 'profit.view',
+    'price.edit', 'discount', 'invoice.delete', 'stock.edit', 'stock.count', 'expense.edit', 'purchase.edit', 'profit.view', 'item.edit',
     'damage.settle', 'damage.entry', 'damage.delete',
     'purchase.entry', 'purchase.pay'
   ];
@@ -80,6 +80,7 @@ window.Store = (function () {
     'invoice.delete': 'Edit or delete bills',
     'stock.edit': 'Edit stock levels',
     'stock.count': 'Take physical stock count',
+    'item.edit': 'Add / edit items',
     'expense.edit': 'Add / edit expenses',
     'purchase.edit': 'Edit purchases',
     'profit.view': 'See cost, profit & purchase prices',
@@ -98,7 +99,7 @@ window.Store = (function () {
     { title: 'Damage / loss', keys: ['damage', 'damage.entry', 'damage.settle', 'damage.delete'] },
     { title: 'Complaints', keys: ['complaints'] },
     { title: 'Stock transfers', keys: ['transfer'] },
-    { title: 'Items & stock', keys: ['items', 'stock.edit', 'stock.count'] },
+    { title: 'Items & stock', keys: ['items', 'item.edit', 'stock.edit', 'stock.count'] },
     { title: 'Customers', keys: ['customers'] },
     { title: 'Ledgers', keys: ['ledgers'] },
     { title: 'Expenses', keys: ['expenses', 'expense.edit'] },
@@ -591,6 +592,8 @@ window.Store = (function () {
       /* an owner always has everything, so keep the saved list in step */
       if (st.role === 'owner') { st.perms = ALL_PERMS.slice(); st.permsSplit = true; return; }
       if (st.perms && !st.permsSplit) { st.perms = migratePerms(st.perms); st.permsSplit = true; }
+      /* item.edit (v320) is in no preset except owner, so old lists never carry it;
+         only the owner ticking it in Staff & access can add it. No migration needed. */
       /* multi-branch access: normalise branchIds from legacy single branchId */
       if (!Array.isArray(st.branchIds)) {
         st.branchIds = st.branchId ? [st.branchId] : [];
