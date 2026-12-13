@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v315';
+           var APP_VERSION = 'v316';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -812,6 +812,7 @@
   ].join('\n');
 
   var cloudBusy = false, cloudTimer = null, cloudWait = false;
+  var cloudPullBusy = false, lastCloudCatchUp = 0;
   var cloudRetryTimer = null, cloudRetryN = 0;
   /* A save goes up almost at once instead of after the old 2.5 s wait: staff
      close the app (or the phone kills it) seconds after a bill, and anything
@@ -1331,7 +1332,7 @@
     netOffToasted = false;
     /* the live socket usually dies with the connection: open it again and
        read whatever changed on the other devices while this one was offline */
-    if (!first && !before) { rtStart(); rtResyncSoon(2500); }
+    if (!first && !before) { lastCloudCatchUp = 0; rtStart(); rtResyncSoon(2500); }
     if (!first && before) {
       if (opts.manual) {
         var waiting = netPendingCount();
@@ -1374,16 +1375,23 @@
     });
   }
 
-  /* one poll: confirm the connection, then send anything still waiting */
+  /* one poll: confirm the connection, send anything still waiting, then
+     download what the other devices saved. The download matters as much as
+     the upload: a phone that was offline (or whose live socket missed the
+     change) used to never catch up while the app stayed open, because the
+     poll only ever sent data up. cloudCatchUp is throttled so this does not
+     re-read the whole cloud every 20 seconds when nothing happened, and a
+     manual tap of the Live/Offline pill forces it at once. */
   function netTick(opts) {
     opts = opts || {};
     return netCheck(opts).then(function (ok) {
       if (!ok) return false;
       var c = cloudConf();
-      if (c.auto && cloudReady() && !cloudBusy && netPendingCount() > 0) {
-        cloudPush(true).then(function () { netPaint(); });
+      if (!c.auto || !cloudReady()) return true;
+      if (!cloudBusy && netPendingCount() > 0) {
+        return cloudPush(true).then(function () { netPaint(); return cloudCatchUp(!!opts.manual); });
       }
-      return true;
+      return cloudCatchUp(!!opts.manual);
     });
   }
 
@@ -2126,7 +2134,8 @@
        an empty list as if the bills had been deleted */
     return cloudFetchCopy({ strict: true }).then(function (fetched) {
       var res = cloudApplyCopy(fetched);
-      /* stay on the branch this person is looking at, as long as it exists */
+      lastCloudCatchUp = Date.now();
+      try { applyTheme(); } catch (e) {}
       if (!ui.branch || !S.branchById(ui.branch)) ui.branch = startBranchId();
       /* do not wipe a bill the staff is still typing into */
       if (!ui.bill || !(ui.bill.lines || []).length) newBill();
@@ -2141,6 +2150,39 @@
       var msg = String((e && e.message) || e);
       cloudSetStatus('error', msg);
       if (!silent) toast(msg || 'Could not reach the cloud');
+      return false;
+    });
+  }
+
+  /* Silent catch-up pull for the periodic check and for coming back to the
+     app. Unlike cloudPull it is not strict: one unreadable table is left as
+     it is (cloudApplyCopy skips failed tables) instead of blocking every
+     other table, which is how a phone with an almost-complete setup stayed
+     stale forever. Local unsent rows still win inside the merge, and the
+     redraw waits while a sheet is open (rtQueueRender). */
+  function cloudCatchUp(force) {
+    if (!cloudReady() || cloudConf().auto === false) return Promise.resolve(false);
+    if (netState().online === false) return Promise.resolve(false);
+    if (cloudBusy || cloudPullBusy) return Promise.resolve(false);
+    if (!S.currentStaff || !S.currentStaff()) return Promise.resolve(false);
+    var now = Date.now();
+    if (!force && now - lastCloudCatchUp < 45000) return Promise.resolve(false);
+    lastCloudCatchUp = now;
+    cloudPullBusy = true;
+    var setChanged = false;
+    try {
+      var sb = cloudLoadSync();
+      setChanged = !sb.app_settings || sb.app_settings.main !== cloudHash(JSON.stringify(cloudSettingRow()));
+    } catch (e) {}
+    return cloudFetchCopy({}).then(function (fetched) {
+      var res = cloudApplyCopy(fetched);
+      if (!ui.branch || !S.branchById(ui.branch)) ui.branch = startBranchId();
+      try { applyTheme(); } catch (e) {}
+      cloudPullBusy = false;
+      if (res.added || res.updated || setChanged) rtQueueRender(1);
+      return true;
+    }).catch(function (e) {
+      cloudPullBusy = false;
       return false;
     });
   }
@@ -2607,8 +2649,10 @@
       return cloudPush(true).then(function (ok) { return ok ? rtResync() : false; });
     }
     cloudSetStatus('busy', 'Catching up with the cloud…');
-    return cloudFetchCopy({ strict: true }).then(function (fetched) {
+    return cloudFetchCopy({}).then(function (fetched) {
       cloudApplyCopy(fetched);
+      lastCloudCatchUp = Date.now();
+      try { applyTheme(); } catch (e) {}
       if (!ui.branch || !S.branchById(ui.branch)) ui.branch = startBranchId();
       cloudSetStatus('ok', 'Caught up with the cloud');
       rtQueueRender(1);
@@ -17609,7 +17653,7 @@
       }
       netTick({ quiet: true });
       if (cloudReady() && S.currentStaff() && !cloudBusy) {
-        cloudPull(true).then(function () { rtRefresh(); }).catch(function () {});
+        cloudCatchUp(true).then(function () { rtRefresh(); }).catch(function () {});
       } else {
         rtRefresh();
       }
