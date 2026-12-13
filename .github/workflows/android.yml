@@ -5,9 +5,13 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [newfix1]
+    branches: [newfix1, react1]
     paths:
       - 'app.js'
+      - 'cloud-toast.js'
+      - 'react.production.min.js'
+      - 'react-dom.production.min.js'
+      - 'react-items.js'
       - 'store.js'
       - 'index.html'
       - 'styles.css'

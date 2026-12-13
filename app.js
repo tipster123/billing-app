@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v307';
+           var APP_VERSION = 'v308';
   var APP_BRANCH = 'newfix1';
 
   var db = null;
@@ -3165,6 +3165,8 @@
     }
 
     var v = $('#view');
+    var prevItemsList = document.getElementById('itemsList');
+    if (prevItemsList && window.ReactItems) window.ReactItems.unmount(prevItemsList);
     var focusSnap = focusSnapshot();
     try {
       if (ui.tab === 'dashboard') v.innerHTML = viewDashboard();
@@ -3175,7 +3177,7 @@
       else if (ui.tab === 'damage') v.innerHTML = viewDamage();
       else if (ui.tab === 'complaints') v.innerHTML = viewComplaints();
       else if (ui.tab === 'transfers') v.innerHTML = viewTransfers();
-      else if (ui.tab === 'items') v.innerHTML = viewItems();
+      else if (ui.tab === 'items') { v.innerHTML = viewItems(); mountReactItems(); }
       else if (ui.tab === 'customers') v.innerHTML = viewCustomers();
       else if (ui.tab === 'ledgers') v.innerHTML = viewLedgers();
       else if (ui.tab === 'expenses') v.innerHTML = viewExpenses();
@@ -9429,8 +9431,50 @@
       ${fChipsHTML('items')}
       ${itmScopeHTML()}
       ${itmTotalsHTML()}
-      <div id="itemsList">${itemListHTML()}</div>
+      <div id="itemsList"></div>
     </div>`;
+  }
+
+  /* v308 (react1): the item rows are drawn by React (react-items.js).
+     This builds the same data itemListHTML builds, React draws it with
+     the same classes, so the page looks the same. Falls back to
+     itemListHTML when React is not loaded. */
+  function itemListData() {
+    var st = fState('items');
+    var showDisc = st.status === 'discontinued';
+    var scopeAll = itmAllOn();
+    var list = fApply('items', db.items).filter(function (it) {
+      return showDisc ? !!it.discontinued : !it.discontinued;
+    });
+    list = list.slice().sort(function (a, b) {
+      var aHere = scopeAll ? S.totalStock(a) : stockOf(a);
+      var bHere = scopeAll ? S.totalStock(b) : stockOf(b);
+      return (aHere > 0 ? 0 : 1) - (bHere > 0 ? 0 : 1);
+    });
+    var activeCount = db.items.filter(function (it) { return !it.discontinued; }).length;
+    if (!db.items.length) return { emptyTitle: 'No items yet', emptyText: 'Add your first item to start billing.' };
+    if (!activeCount && !showDisc) return { emptyTitle: 'Every item is discontinued', emptyText: 'Discontinued items are hidden from the list and from new bills. Open Filters \u2192 Stock here \u2192 Discontinued to see them and bring one back.' };
+    if (!list.length) return { emptyTitle: showDisc ? 'No discontinued items' : 'No items match', emptyText: showDisc ? 'Items you discontinue will appear here.' : 'Try another search or clear a filter.' };
+    return { rows: list.map(function (it) {
+      var here = scopeAll ? S.totalStock(it) : stockOf(it), re = Number(it.reorder) || 0;
+      var low = here <= re, out = here <= 0;
+      return { id: it.id, name: it.name || '', discontinued: !!it.discontinued,
+        firstImg: itemImageOf(it) || '',
+        initial: String(it.name || '?').trim().charAt(0).toUpperCase() || '?',
+        priceText: money(it.price), hereText: num(here), out: out, low: low,
+        stCls: out ? 'out' : low ? 'low' : 'ok',
+        stTxt: (Number(here) || 0) < 0 ? 'Minus stock' : out ? 'Out of stock' : low ? 'Low stock' : 'In stock',
+        unitsLabel: scopeAll ? 'total units' : 'units',
+        moreOpen: ui.itemMore === it.id };
+    }) };
+  }
+
+  function mountReactItems() {
+    var el = document.getElementById('itemsList');
+    if (!el) return false;
+    if (window.ReactItems && window.ReactItems.render(el, itemListData())) return true;
+    el.innerHTML = itemListHTML();
+    return false;
   }
 
   function itemListHTML() {
