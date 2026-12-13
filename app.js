@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v316';
+           var APP_VERSION = 'v317';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -3229,9 +3229,11 @@
     if (prevItemsList && window.ReactItems) window.ReactItems.unmount(prevItemsList);
     var prevInvTable = document.getElementById('invTable');
     if (prevInvTable && window.ReactInvoices) window.ReactInvoices.unmount(prevInvTable);
+    var prevDash = document.getElementById('dashReact');
+    if (prevDash && window.ReactDashboard) window.ReactDashboard.unmount(prevDash);
     var focusSnap = focusSnapshot();
     try {
-      if (ui.tab === 'dashboard') v.innerHTML = viewDashboard();
+      if (ui.tab === 'dashboard') { v.innerHTML = '<div id="dashReact"></div>'; mountReactDashboard(); }
       else if (ui.tab === 'bill') v.innerHTML = viewBill();
       else if (ui.tab === 'invoices') { v.innerHTML = viewInvoices(); mountReactInvoices(); }
       else if (ui.tab === 'returns') v.innerHTML = viewReturns();
@@ -4582,6 +4584,320 @@
       </div>
       ${body}
     `;
+  }
+
+  /* ------------------------------------------------- dashboard in React (react1, v317)
+     viewDashboard() still does every number; dashboardData() packs them as
+     plain props for react-dashboard.js. The old HTML is kept as a fallback. */
+  function dashboardData() {
+    var shopDash = dashShop();
+    var dc = {
+      view: shopDash.view || 'compact',
+      cards: shopDash.cards || { salesToday:true, salesMonth:true, expensesMonth:true, unpaid:true, myTarget:true, purchases:true },
+      sections: shopDash.sections || [{id:'eod',on:true},{id:'kpis',on:true},{id:'target',on:true},{id:'attention',on:true},{id:'complaints',on:true},{id:'collect',on:true},{id:'recent',on:true},{id:'low',on:true}],
+      limits: shopDash.limits || { recent:40, low:4, collect:3 }
+    };
+    var lim = dc.limits || {recent:4,low:4,collect:3};
+    var cards = {}, _ck;
+    for (_ck in dc.cards) if (dc.cards.hasOwnProperty(_ck)) cards[_ck] = dc.cards[_ck];
+    var _myCards = dashMine(S.currentStaff()).cards;
+    for (_ck in _myCards) if (_myCards.hasOwnProperty(_ck)) cards[_ck] = _myCards[_ck];
+
+    var inv = branchInvoices();
+    var todays = inv.filter(function (i) { return i.date === today(); });
+    var month = inv.filter(function (i) { return i.date >= S.monthStart() && i.date <= today(); });
+    var salesToday = todays.reduce(function (s, i) { return s + i.total; }, 0);
+    var salesMonth = month.reduce(function (s, i) { return s + i.total; }, 0);
+    var expMonth = branchExpenses().filter(function (x) { return x.date >= S.monthStart(); })
+      .reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
+    var unpaid = inv.reduce(function (s, i) { return s + Math.max(0, i.total - i.paid); }, 0);
+    var low = db.items.filter(function (it) { return !it.discontinued && stockOf(it) <= Number(it.reorder); });
+    var pend = S.pendingTransfersFor(ui.branch);
+    var dmgPend = pendingDamages(ui.branch);
+    var purchPend = pendingPurchaseApprovals();
+    var purchNotices = myPurchaseApprovalNotices();
+    var scPend = (db.stockcounts || []).filter(function (r) {
+      return r && r.status === 'pending' && r.branchId === ui.branch;
+    });
+    var purchApproved = (typeof visiblePurchases === 'function' ? visiblePurchases() : [])
+      .filter(function (p) { return purchaseStatus(p) === 'approved'; });
+    var purchPaid = r2(purchApproved.reduce(function (s, p) {
+      var pd = typeof p.paid === 'number' ? p.paid : (p.paid ? Number(p.total || 0) : 0);
+      return s + Math.max(0, Number(pd) || 0);
+    }, 0));
+    var purchDue = r2(purchApproved.reduce(function (s, p) {
+      var pd = typeof p.paid === 'number' ? p.paid : (p.paid ? Number(p.total || 0) : 0);
+      return s + Math.max(0, Number(p.total || 0) - Number(pd || 0));
+    }, 0));
+    var dashMore = ui.dashMore || (ui.dashMore = { complaints: 0, recent: 0 });
+    var recentAll = inv.slice().sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
+    var recent = recentAll.slice(0, 40 + Math.max(0, Number(dashMore.recent) || 0));
+    var openComplaints = (db.complaints || []).filter(function (c) {
+      return (c.status || 'open') === 'open' && c.branchId === ui.branch;
+    }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)) || (a.created || 0) - (b.created || 0); });
+    var me = S.currentStaff();
+    var myTarget = me ? Number(me.target) || 0 : 0;
+    var mySales = me ? staffSales(me.id) : 0;
+    var myPct = myTarget > 0 ? Math.min(100, Math.round(mySales / myTarget * 100)) : 0;
+
+    var eodRemind = new Date().getHours() >= 20;
+    try {
+      var _ek = 'eod_notif_' + today() + '_' + (ui.branch || '');
+      if (eodRemind && typeof Notification !== 'undefined' && Notification.permission === 'granted' && !localStorage.getItem(_ek)) {
+        localStorage.setItem(_ek, '1');
+        new Notification("Share today's store report", { body: 'End of day report is ready to share before closing.' });
+      }
+    } catch (e) {}
+
+    var alertOf = function(kind, title, sub, count, tabId){
+      return { kind: kind, act: 'tab', id: null, tabId: tabId, title: title, sub: sub, count: count || 0 };
+    };
+
+    function monthAgg(offset, metric) {
+      var now = new Date();
+      var d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      var y = d.getFullYear(), m = d.getMonth();
+      var prefix = y + '-' + (m + 1 < 10 ? '0' : '') + (m + 1) + '-';
+      var daysIn = new Date(y, m + 1, 0).getDate();
+      var upto = Math.min(daysIn, now.getDate());
+      var daily = [], i;
+      for (i = 0; i < upto; i++) daily.push(0);
+      inv.forEach(function (b) {
+        if (String(b.date || '').slice(0, 7) !== prefix.slice(0, 7)) return;
+        var day = Number(String(b.date).slice(8, 10));
+        if (!day || day > upto) return;
+        daily[day - 1] += metric === 'profit' ? billProfit(b) : (Number(b.total) || 0);
+      });
+      var cum = [], run = 0;
+      daily.forEach(function (v) { run += v; cum.push(r2(run)); });
+      return { y: y, m: m, days: upto, total: r2(run), points: cum };
+    }
+    var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    var goalOf = function(label, got, target, prev){
+      var pc = targetPct(got, target);
+      var cmp = null;
+      if (typeof prev === 'number' && prev > 0.009) {
+        var ch = Math.round((got - prev) / prev * 100);
+        cmp = { cls: ch > 0 ? 'up' : (ch < 0 ? 'down' : ''),
+          text: (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs last month' };
+      }
+      return { label: String(label), gotText: money(got), targetText: money(target),
+        pct: pc, pctWidth: Math.min(100, pc), cmp: cmp };
+    };
+
+    var sec = {};
+
+    sec.eod = function(){
+      if (!eodRemind) return null;
+      return {};
+    };
+
+    sec.kpis = function(){
+      var showToday = cards.salesToday !== false;
+      var strip = [];
+      if (cards.salesMonth !== false) strip.push({ k:'This month', v:money(salesMonth) });
+      if (cards.expensesMonth !== false) strip.push({ k:'Expenses', v:money(expMonth), bad: expMonth > 0 });
+      if (cards.unpaid !== false) strip.push({ k:'Unpaid', v:money(unpaid), bad: unpaid > 0 });
+      if (cards.myTarget !== false && myTarget > 0) strip.push({ k:'Target', v:myPct + '%' });
+      if (!showToday && !strip.length) return null;
+      return {
+        showToday: showToday,
+        todayText: money(salesToday),
+        todayMeta: todays.length + ' bill' + (todays.length === 1 ? '' : 's') + ' today',
+        strip: strip,
+        showPurchases: cards.purchases !== false,
+        purchPaidText: money(purchPaid),
+        purchDueText: purchDue > 0.009 ? money(purchDue) : ''
+      };
+    };
+
+    sec.chart = function () {
+      var metric = ui.dashMetric === 'profit' && can('profit.view') ? 'profit' : 'sales';
+      var cur = monthAgg(0, metric), prev = monthAgg(-1, metric);
+      var curName = MONTHS[cur.m] + ' ' + cur.y;
+      var prevName = MONTHS[prev.m] + ' ' + prev.y;
+      var flat = !cur.total && !prev.total;
+      var all = cur.points.concat(prev.points);
+      var range = {
+        hi: Math.max.apply(null, all.concat([1])),
+        lo: Math.min.apply(null, all.concat([0]))
+      };
+      return {
+        title: metric === 'profit' ? 'Profit trend' : 'Sales trend',
+        sub: curName + ' vs ' + prevName,
+        curName: curName, prevName: prevName,
+        loText: money(range.lo), hiText: money(range.hi),
+        cur: cur, prev: prev, days: cur.days,
+        metric: metric, canProfit: !!can('profit.view'),
+        flatText: flat ? 'No ' + (metric === 'profit' ? 'profit' : 'sales') + ' recorded in these months yet.' : '',
+        curTotalText: money(cur.total), prevTotalText: money(prev.total)
+      };
+    };
+
+    sec.shortcuts = function(){
+      var ids = qkShown();
+      if (!ids.length) return null;
+      var tiles = [];
+      ids.forEach(function (id) {
+        var it = qkById(id);
+        if (!it) return;
+        tiles.push({ id: it.id, act: it.act, arg: it.arg || '', label: it.label,
+          tone: it.tone, iconPaths: QK_ICONS[it.icon] || '' });
+      });
+      if (!tiles.length) return null;
+      return { tiles: tiles };
+    };
+
+    sec.attention = function(){
+      var rows = [];
+      if (S.isOwner()) {
+        if (purchPend.length) rows.push(alertOf('warn', 'Purchases waiting for approval',
+          purchPend.length + ' request' + (purchPend.length === 1 ? '' : 's') + ' to review', purchPend.length, 'purchases'));
+      } else if (purchNotices.length) {
+        rows.push(alertOf('ok', 'Purchases approved',
+          purchNotices.length + ' approved \u2014 tap to view', purchNotices.length, 'purchases'));
+      }
+      if ((S.isOwner() || can('stock.edit')) && scPend.length) {
+        var scNames = scPend.map(function (r) { return r.byName || 'Staff'; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+        rows.push({ kind: 'warn', act: 'sc-req-open', id: scPend[0].id, title: 'Stock count to review',
+          sub: scPend.length + ' count' + (scPend.length === 1 ? '' : 's') + ' from ' + scNames.join(', ') +
+            ' \u2014 mismatches need your approval', count: scPend.length });
+      }
+      if (pend.length) rows.push(alertOf('warn', 'Stock transfers to accept',
+        'Waiting for ' + branchName(ui.branch), pend.length, 'transfers'));
+      if (dmgPend.length) rows.push(alertOf('bad', 'Damage not settled',
+        can('damage.settle') ? 'Tap to settle the loss' : 'Waiting for the owner to settle', dmgPend.length, 'damage'));
+      if (low.length) rows.push(alertOf('bad', 'Low stock items',
+        'At or below reorder level', low.length, 'items'));
+      if (!rows.length) return null;
+      return { rows: rows };
+    };
+
+    sec.collect = function(){
+      var dues = custDues();
+      if (!dues.length) return null;
+      var n = Math.max(1, Number(lim.collect) || 3);
+      var total = r2(dues.reduce(function (a, r) { return a + r.due; }, 0));
+      var rows = dues.slice(0, n).map(function (r) {
+        return { id: r.id, name: r.name,
+          sub: r.oldest ? 'Since ' + fmtDate(r.oldest) + ' \u00b7 ' + daysSince(r.oldest) + ' days' : 'Open balance',
+          dueText: money(r.due) };
+      });
+      return {
+        totalText: money(total),
+        countLabel: dues.length + ' part' + (dues.length === 1 ? 'y' : 'ies'),
+        rows: rows,
+        showAll: dues.length > n
+      };
+    };
+
+    sec.complaints = function(){
+      if (!openComplaints.length || !can('complaints')) return null;
+      var n = 5 + Math.max(0, Number(dashMore.complaints) || 0);
+      var rows = openComplaints.slice(0, n).map(function (c) {
+        return { id: c.id, title: c.itemName || 'Product',
+          sub: (c.customerName || 'Walk-in') + (c.invoiceNo ? ' \u00b7 ' + c.invoiceNo : '') +
+            ' \u00b7 raised ' + fmtDate(c.date),
+          daysText: cmpDays(c) + 'd' };
+      });
+      return {
+        rows: rows,
+        moreCount: openComplaints.length - n,
+        openCount: openComplaints.length,
+        showMore: openComplaints.length > n
+      };
+    };
+
+    sec.recent = function(){
+      var list = recent;
+      var rows = list.map(function (i) {
+        var c = findCust(i.customerId);
+        var due = i.total - i.paid;
+        var st = due < 0.01 ? { cls: 'ok', txt: 'Paid' }
+          : (i.paid > 0 ? { cls: 'warn', txt: 'Partial' } : { cls: 'bad', txt: 'Unpaid' });
+        return { id: i.id, name: c ? c.name : 'Walk-in', no: i.no,
+          dateText: fmtDate(i.date), stCls: st.cls, stTxt: st.txt,
+          totalText: money(i.total) };
+      });
+      return {
+        rows: rows,
+        shown: list.length, total: inv.length,
+        showAll: inv.length > 40,
+        showMore: inv.length > list.length,
+        empty: !rows.length
+      };
+    };
+
+    sec.low = function(){
+      var n = Math.max(1, Number(lim.low) || 4);
+      if (!low.length) return null;
+      var rows = low.slice(0, n).map(function (it) {
+        return { name: it.name,
+          sub: (it.sku || 'No code') + ' \u00b7 reorder at ' + num(it.reorder),
+          leftText: num(stockOf(it)) + ' left' };
+      });
+      return { rows: rows, showAll: low.length > n };
+    };
+
+    sec.btargets = function(){
+      var showProfit = can('profit.view');
+      var cur = ymRange();
+      var prev = ymRange(ymShift(cur.key, -1), Number(cur.to.slice(8, 10)));
+      var goals = [];
+      if (myTarget > 0) {
+        goals.push(goalOf('My target', me ? staffSales(me.id, cur.from, cur.to) : 0, myTarget,
+          me ? staffSales(me.id, prev.from, prev.to) : 0));
+      }
+      S.visibleBranches().forEach(function (b) {
+        var tg = branchTarget(b.id);
+        if (!tg.sales && !(tg.profit && showProfit)) return;
+        var st = branchMonthStats(b.id, cur.key);
+        var was = branchMonthStats(b.id, prev.key);
+        if (tg.sales) goals.push(goalOf(b.name, st.sales, tg.sales, was.sales));
+        if (tg.profit && showProfit) goals.push(goalOf(b.name + ' \u00b7 profit', st.profit, tg.profit, was.profit));
+      });
+      if (!goals.length) return null;
+      return { goals: goals };
+    };
+
+    var sections = [];
+    dashOrder().forEach(function (id) {
+      if (!dashOn(id) || !sec[id]) return;
+      var d = sec[id]();
+      if (d) sections.push({ id: id, data: d });
+    });
+
+    var incBanner = [];
+    (function () {
+      var only = ui.branch;
+      incAchievedBranches().forEach(function (r) {
+        if (only && only !== 'all' && r.branch.id !== only) return;
+        incBanner.push({
+          id: r.branch.id,
+          title: 'Congratulations, you achieved your this month target.',
+          sub: r.branch.name + ' \u00b7 ' + incMonthName(ymNow()) + ' \u00b7 ' + money(r.sales) + ' of ' + money(r.target) + ' (' + r.pct + '%)'
+        });
+      });
+    })();
+
+    return {
+      top: {
+        title: 'Dashboard',
+        sub: branchName(ui.branch) + ' \u00b7 ' + fmtDate(today()) + ' \u00b7 ' + db.items.length + ' items',
+        canReports: !!can('reports')
+      },
+      incBanner: incBanner,
+      sections: sections
+    };
+  }
+
+  function mountReactDashboard() {
+    var el = document.getElementById('dashReact');
+    if (!el) return false;
+    if (window.ReactDashboard && window.ReactDashboard.render(el, dashboardData())) return true;
+    el.innerHTML = viewDashboard();
+    return false;
   }
 
   /* the highest number already used on any saved bill, so a bill can never

@@ -22,6 +22,7 @@ const FILES = [
   'react-dom.production.min.js',
   'react-items.js',
   'react-invoices.js',
+  'react-dashboard.js',
   'qrcode.min.js',
   'supabase.min.js',
   'jspdf.umd.min.js',
