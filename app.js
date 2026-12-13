@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v322';
+           var APP_VERSION = 'v323';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10053,10 +10053,12 @@
           <div class="itm-name">${esc(it.name)}${it.discontinued ? ' <span class="itm-disc-tag">Discontinued</span>' : ''}</div>
           <div class="sub" style="margin-top:2px">${esc([it.sku, it.category].filter(Boolean).join(' · ') || 'No SKU or category')}</div>
           ${it.discontinued ? '<div class="hint" style="margin-top:8px;color:#b45309">This item is discontinued. It is hidden from the stock list and cannot be added to new bills or purchases.</div>' : ''}
-          <div class="sub" style="margin-top:12px">Price</div>
-          <div class="itm-stat">${money(it.price)}</div>
-          ${showCost ? `<div class="itm-prices">${Number(it.fakeCost) > 0 ? `<div class="itm-price-row"><span>Real purchase price</span><b>${money(it.cost||0)}</b></div><div class="itm-price-row fake"><span>Fake purchase price <em>(staff see)</em></span><b>${money(it.fakeCost||0)}</b></div>` : `<div class="itm-price-row"><span>Purchase price</span><b>${money(it.cost||0)}</b></div>`}</div>` : ''}
-          ${(!showCost && Number(it.fakeCost) > 0) ? `<div class="itm-prices"><div class="itm-price-row"><span>Purchase price</span><b>${money(it.fakeCost||0)}</b></div></div>` : ''}
+          <div class="itm-prices-row">
+            <div class="itm-price-col"><div class="sub">Price</div><div class="itm-price-val">${money(it.price)}</div></div>
+            ${showCost ? `<div class="itm-price-col"><div class="sub">Purchase price</div><div class="itm-price-val">${money(it.cost||0)}</div></div>` : ''}
+            ${(!showCost && Number(it.fakeCost) > 0) ? `<div class="itm-price-col"><div class="sub">Purchase price</div><div class="itm-price-val">${money(it.fakeCost||0)}</div></div>` : ''}
+          </div>
+          ${showCost && Number(it.fakeCost) > 0 ? `<div class="itm-fake-line">Fake purchase price <em>(staff see)</em> <b>${money(it.fakeCost||0)}</b></div>` : ''}
         </div>
         <div class="card"><div class="sub">${scopeAll ? 'Stock · all branches' : 'Stock here · ' + esc(branchName(ui.branch))}</div>
           <div class="itm-stat ${out ? 'bad' : low ? 'warn' : ''}">${num(here)} ${out ? '<span class="cust-tag" style="margin-left:6px">Out</span>' : low ? '<span class="cust-tag" style="margin-left:6px;color:#b45309">Low</span>' : ''}</div>
