@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v338';
+           var APP_VERSION = 'v339';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10774,8 +10774,15 @@
     var prev = ymRange(ymShift(cur.key, -1), Number(cur.to.slice(8, 10)));
     var showProfit = can('profit.view');
     var all = S.visibleBranches();
-    if (ui.targetBranch && ui.targetBranch !== 'all' && !all.some(function (b) { return b.id === ui.targetBranch; })) ui.targetBranch = 'all';
-    var pick = ui.targetBranch || 'all';
+    var isOwner = S.isOwner();
+    if (!isOwner) {
+      if (ui.targetBranch === 'all' || !ui.targetBranch || !all.some(function (b) { return b.id === ui.targetBranch; })) {
+        ui.targetBranch = all.length ? (S.myBranchId() || all[0].id) : 'all';
+      }
+    } else {
+      if (ui.targetBranch && ui.targetBranch !== 'all' && !all.some(function (b) { return b.id === ui.targetBranch; })) ui.targetBranch = 'all';
+    }
+    var pick = ui.targetBranch || (isOwner ? 'all' : (all.length ? all[0].id : 'all'));
     if (!ui.targetFilter) ui.targetFilter = 'all';
     var list = pick === 'all' ? all : all.filter(function (b) { return b.id === pick; });
     var filter = ui.targetFilter || 'all';
@@ -10798,13 +10805,13 @@
         '<button type="button" class="tgt-step" data-act="tgt-month" data-id="1" aria-label="Next month" title="Next month">\u203a</button>' +
       '</div>' +
       '<div class="tg-top-actions">' +
-        '<button type="button" class="tgt-cmp" data-act="tgt-compare">Compare</button>' +
+        (S.isOwner() ? '<button type="button" class="tgt-cmp" data-act="tgt-compare">Compare</button>' : '') +
         (S.isOwner() ? '<button type="button" class="tgt-cmp tg-set" data-act="inc-set-target">Set target</button>' : '') +
       '</div>' +
     '</div>';
 
     var tabs = '<div class="tg-tabs" role="tablist" aria-label="Branch filter">' +
-      '<button type="button" role="tab" class="itm-chip' + (pick === 'all' ? ' on' : '') + '" data-act="target-branch" data-id="all" aria-selected="' + (pick === 'all' ? 'true' : 'false') + '">All branches</button>' +
+      (isOwner ? '<button type="button" role="tab" class="itm-chip' + (pick === 'all' ? ' on' : '') + '" data-act="target-branch" data-id="all" aria-selected="' + (pick === 'all' ? 'true' : 'false') + '">All branches</button>' : '') +
       all.map(function (b) {
         return '<button type="button" role="tab" class="itm-chip' + (pick === b.id ? ' on' : '') + '" data-act="target-branch" data-id="' + esc(b.id) + '" aria-selected="' + (pick === b.id ? 'true' : 'false') + '">' + esc(b.name) + '</button>';
       }).join('') + '</div>';
@@ -10885,7 +10892,7 @@
       '</div>' +
       '<div class="card tg-card">' +
         nav +
-        tabs +
+        (isOwner || all.length > 1 ? tabs : '') +
         filterTabs +
         '<div class="tg-list-head"><span>Branch</span><span>Sales / Target</span><span>Reached</span></div>' +
         '<div class="tg-list">' + rows + '</div>' +
@@ -15104,7 +15111,7 @@
       return render();
     }
     /* Targets card: the Compare button opens the whole compare page */
-    if (action === 'tgt-compare') return go('compare');
+    if (action === 'tgt-compare') { if (!S.isOwner()) return toast('Only the owner can compare'); return go('compare'); }
     if (action === 'tgt-cmp-mode') {
       tgtCmpState().mode = id === 'people' ? 'people' : id === 'branches' ? 'branches' : 'months';
       return tgtCmpRepaint();
@@ -15138,6 +15145,12 @@
       return render();
     }
     if (action === 'target-branch') {
+      if (!S.isOwner()) {
+        var vis = S.visibleBranches();
+        if (id === 'all' || !vis.some(function (b) { return b.id === id; })) {
+          id = vis.length ? (S.myBranchId() || vis[0].id) : 'all';
+        }
+      }
       ui.targetBranch = id || 'all';
       return render();
     }
