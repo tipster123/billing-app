@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v346';
+           var APP_VERSION = 'v347';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -13885,7 +13885,7 @@
     var small = a5 ? 7.2 : 8.2;
     var body = a5 ? 8.4 : 9.4;
     var head = a5 ? 12 : 15;
-    var ink = function (r, g, b) { doc.setTextColor(r, g, b); };
+    var ink = function () { doc.setTextColor(0, 0, 0); };
     var rule = function (yy, faint) {
       doc.setDrawColor(faint ? 226 : 205, faint ? 230 : 210, faint ? 236 : 216);
       doc.setLineWidth(faint ? 0.15 : 0.25);
@@ -14101,9 +14101,9 @@
       ty += step;
     });
     ty += 1;
-    doc.setFillColor(17, 24, 39);
+    doc.setFillColor(255, 255, 255);
     doc.rect(boxX - 3, ty - 4.2, boxW + 3, 8.6, 'F');
-    doc.setTextColor(255, 255, 255);
+    doc.setTextColor(0, 0, 0);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(body + 1);
     doc.text('TOTAL', boxX, ty + 1.6);
