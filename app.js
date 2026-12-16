@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v347';
+           var APP_VERSION = 'v348';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10421,6 +10421,7 @@
         <div class="row-actions">
           ${due > 0.009 ? `<button class="btn sm primary" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
           ${due > 0.009 && c.phone ? `<a class="btn sm" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
+          ${c.image ? '<button class="btn sm" data-act="cust-view-image" data-id="${c.id}">View image</button>' : ''}
           <button class="btn sm" data-act="cust-edit" data-id="${c.id}">Edit</button>
           <button class="btn sm danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
         </div></div>
@@ -16245,6 +16246,11 @@
     if (action === 'cust-back') { ui.custOpen = ''; ui.custMore = ''; return render(); }
     if (action === 'cust-new') return customerModal(null);
     if (action === 'cust-edit') return customerModal(id);
+    if (action === 'cust-view-image') {
+      var cv = findCust(id);
+      if (cv && cv.image) openModal('Customer image', `<div style="text-align:center"><img src="${esc(cv.image)}" alt="${esc(cv.name)}" style="max-width:100%;max-height:70vh;object-fit:contain"></div>`);
+      return;
+    }
     if (action === 'cust-del') {
       var dc = findCust(id);
       if (!dc) return;
