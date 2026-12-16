@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v360';
+           var APP_VERSION = 'v361';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10429,13 +10429,13 @@
             </div>
             <div style="position:relative;flex:none">
               <button type="button" class="btn sm" data-act="cust-detail-menu" data-id="${c.id}" aria-label="More" style="padding:4px 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
-              ${menuOpen ? `<div class="cust-menu cust-rowmenu" style="display:block;right:0;left:auto;top:36px;min-width:170px">
+              ${menuOpen ? `<div class="cust-menu cust-rowmenu" style="display:block;right:0;left:auto;top:40px;min-width:180px;padding:6px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:50">
                 <button type="button" class="cust-rowmenu-backdrop" data-act="cust-detail-menu-close" aria-label="Close menu"></button>
-                ${c.image ? `<button type="button" data-act="cust-view-image" data-id="${c.id}">View image</button>` : ''}
-                ${due > 0.009 ? `<button type="button" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
-                ${due > 0.009 && c.phone ? `<a href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
-                <button type="button" data-act="cust-edit" data-id="${c.id}">Edit</button>
-                <button type="button" class="danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
+                ${c.image ? `<button type="button" style="border-radius:8px" data-act="cust-view-image" data-id="${c.id}">View image</button>` : ''}
+                ${due > 0.009 ? `<button type="button" style="border-radius:8px" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
+                ${due > 0.009 && c.phone ? `<a style="border-radius:8px;display:flex;align-items:center;padding:8px 10px;font-size:13px" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
+                <button type="button" style="border-radius:8px" data-act="cust-edit" data-id="${c.id}">Edit</button>
+                <button type="button" style="border-radius:8px" class="danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
               </div>` : ''}
             </div>
           </div>
