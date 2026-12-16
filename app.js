@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v351';
+           var APP_VERSION = 'v352';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10417,13 +10417,17 @@
       <div class="page-head"><div style="flex:1;min-width:0">
         <div style="min-width:0">
         <button class="page-back" type="button" data-act="cust-back">← All customers</button>
-        <h2 style="margin-top:6px;margin-bottom:2px">${esc(c.name)}</h2>
-        <div class="sub" style="white-space:normal">${esc(c.phone || 'no phone')}${c.email ? ' · ' + esc(c.email) : ''}${c.address ? ' · ' + esc(c.address) : ''}</div>
+        <h2 style="margin-top:6px;margin-bottom:4px">${esc(c.name)}</h2>
+        <div class="sub" style="white-space:normal;line-height:1.5">
+          ${c.phone ? '<div>📞 ' + esc(c.phone) + '</div>' : ''}
+          ${c.email ? '<div>✉ ' + esc(c.email) + '</div>' : ''}
+          ${c.address ? '<div>📍 ' + esc(c.address) + '</div>' : ''}
+        </div>
         </div></div>
         <div class="row-actions">
           ${due > 0.009 ? `<button class="btn sm primary" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
           ${due > 0.009 && c.phone ? `<a class="btn sm" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
-          ${c.image ? '<button class="btn sm" data-act="cust-view-image" data-id="${c.id}">View image</button>' : ''}
+          ${c.image ? '<button class="btn sm" data-act="cust-view-image" data-id="${c.id}" onclick="window.openCustImage && window.openCustImage(\'' + c.id + '\');return false;">View image</button>' : ''}
           <button class="btn sm" data-act="cust-edit" data-id="${c.id}">Edit</button>
           <button class="btn sm danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
         </div></div>
@@ -10529,6 +10533,12 @@
     window.addEventListener('mousemove', function onMove(e) { if (!dragging) return; tx = e.clientX - sx; ty = e.clientY - sy; apply(); });
     window.addEventListener('mouseup', function onUp() { dragging = false; });
   }
+
+  window.openCustImage = function (id) {
+    var cv = findCust(id);
+    if (cv && cv.image) openImageViewer(cv.image);
+    else toast('No image');
+  };
 
   /* ----------------------------------------------------------------- expenses */
   var EXP_CATS = ['Rent', 'Salary', 'Electricity', 'Water', 'Transport', 'Supplies', 'Maintenance', 'Marketing', 'Other'];
