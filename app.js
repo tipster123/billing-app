@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v350';
+           var APP_VERSION = 'v351';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10414,8 +10414,7 @@
     var items = bills.reduce(function (s2, i) { return s2 + (i.lines || []).length; }, 0);
 
     return `
-      <div class="page-head"><div style="display:flex;gap:14px;align-items:center;flex:1;min-width:0">
-        ${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" data-act="cust-view-image" data-id="${c.id}" style="width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none;cursor:zoom-in">` : ''}
+      <div class="page-head"><div style="flex:1;min-width:0">
         <div style="min-width:0">
         <button class="page-back" type="button" data-act="cust-back">← All customers</button>
         <h2 style="margin-top:6px;margin-bottom:2px">${esc(c.name)}</h2>
@@ -10476,33 +10475,59 @@
     var scale = 1, tx = 0, ty = 0;
     var overlay = document.createElement('div');
     overlay.id = 'imgViewerOverlay';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:9999;touch-action:none;overflow:hidden;';
     overlay.innerHTML = `
-      <button type="button" data-iv="close" style="position:absolute;top:14px;right:14px;background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:999px;width:36px;height:36px;font-size:18px;cursor:pointer">×</button>
-      <div style="position:absolute;top:14px;left:14px;display:flex;gap:8px">
-        <button type="button" data-iv="out" style="background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:6px 10px;cursor:pointer">−</button>
-        <button type="button" data-iv="reset" style="background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:6px 10px;cursor:pointer">100%</button>
-        <button type="button" data-iv="in" style="background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:6px 10px;cursor:pointer">+</button>
-      </div>
-      <img id="ivImg" src="${src}" alt="" style="max-width:90%;max-height:80%;object-fit:contain;transform-origin:center center;transition:transform .15s ease;cursor:grab;user-select:none">
+      <button type="button" data-iv="close" style="position:absolute;top:14px;right:14px;background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:999px;width:38px;height:38px;font-size:20px;cursor:pointer;z-index:2">x</button>
+      <img id="ivImg" src="${src}" alt="" style="position:absolute;left:50%;top:50%;max-width:90%;max-height:90%;object-fit:contain;transform:translate(-50%,-50%);transform-origin:center center;user-select:none;pointer-events:none;">
     `;
     document.body.appendChild(overlay);
     var img = overlay.querySelector('#ivImg');
-    function apply() { img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')'; }
-    overlay.querySelector('[data-iv="close"]').onclick = function () { overlay.parentNode.removeChild(overlay); };
-    overlay.querySelector('[data-iv="in"]').onclick = function () { scale = Math.min(4, scale + 0.25); apply(); };
-    overlay.querySelector('[data-iv="out"]').onclick = function () { scale = Math.max(0.5, scale - 0.25); apply(); };
-    overlay.querySelector('[data-iv="reset"]').onclick = function () { scale = 1; tx = 0; ty = 0; apply(); };
-    overlay.addEventListener('wheel', function (e) {
+    function apply() { img.style.transform = 'translate(calc(-50% + ' + tx + 'px), calc(-50% + ' + ty + 'px)) scale(' + scale + ')'; }
+    overlay.querySelector('[data-iv="close"]').onclick = function () { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); } });
+
+    // one finger pan
+    var panning = false, panStartX = 0, panStartY = 0, panTx = 0, panTy = 0;
+    // pinch
+    var pinching = false, pinchStartDist = 0, pinchStartScale = 1, pinchCenterX = 0, pinchCenterY = 0;
+
+    function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+
+    overlay.addEventListener('touchstart', function (e) {
+      if (e.touches.length === 1) {
+        panning = true; pinching = false;
+        panStartX = e.touches[0].clientX; panStartY = e.touches[0].clientY;
+        panTx = tx; panTy = ty;
+      } else if (e.touches.length === 2) {
+        panning = false; pinching = true;
+        pinchStartDist = dist(e.touches); pinchStartScale = scale;
+      }
       e.preventDefault();
-      scale = Math.min(4, Math.max(0.5, scale + (e.deltaY < 0 ? 0.15 : -0.15)));
-      apply();
     }, { passive: false });
+
+    overlay.addEventListener('touchmove', function (e) {
+      if (pinching && e.touches.length === 2) {
+        var d = dist(e.touches);
+        scale = Math.min(4, Math.max(1, pinchStartScale * (d / pinchStartDist)));
+        apply();
+      } else if (panning && e.touches.length === 1) {
+        tx = panTx + (e.touches[0].clientX - panStartX);
+        ty = panTy + (e.touches[0].clientY - panStartY);
+        apply();
+      }
+      e.preventDefault();
+    }, { passive: false });
+
+    overlay.addEventListener('touchend', function (e) {
+      if (e.touches.length === 0) { panning = false; pinching = false; }
+      else if (e.touches.length === 1) { pinching = false; panning = true; panStartX = e.touches[0].clientX; panStartY = e.touches[0].clientY; panTx = tx; panTy = ty; }
+    }, { passive: false });
+
+    // mouse drag for desktop
     var dragging = false, sx = 0, sy = 0;
-    img.addEventListener('mousedown', function (e) { dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; img.style.cursor = 'grabbing'; });
+    overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) return; dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; });
     window.addEventListener('mousemove', function onMove(e) { if (!dragging) return; tx = e.clientX - sx; ty = e.clientY - sy; apply(); });
-    window.addEventListener('mouseup', function onUp() { if (dragging) { dragging = false; img.style.cursor = 'grab'; } });
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.parentNode.removeChild(overlay); });
+    window.addEventListener('mouseup', function onUp() { dragging = false; });
   }
 
   /* ----------------------------------------------------------------- expenses */
