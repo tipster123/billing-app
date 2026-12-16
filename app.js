@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v345';
+           var APP_VERSION = 'v346';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -12680,6 +12680,7 @@
       </div>
       <div id="custDupMatches">${c ? '' : ''}</div>
       <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(c ? c.address : '')}"></div>
+      <div class="field"><label>Image URL</label><input class="inp" type="url" name="image" value="${esc(c ? (c.image || '') : '')}" placeholder="https://...jpg"></div>
       <div id="custFormErr" class="field-error" style="display:none"></div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
@@ -17024,7 +17025,7 @@
     if (kind === 'customer') {
       var cname = String(data.name || '').trim();
       if (!cname) return toast('Customer name is required');
-      var c = { name: cname, phone: String(data.phone || '').trim(), email: String(data.email || '').trim(), address: String(data.address || '').trim() };
+      var c = { name: cname, phone: String(data.phone || '').trim(), email: String(data.email || '').trim(), address: String(data.address || '').trim(), image: String(data.image || '').trim() };
       if (data.id) {
         var ec = findCust(data.id);
         if (ec) Object.keys(c).forEach(function (k) { ec[k] = c[k]; });
