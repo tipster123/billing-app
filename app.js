@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v349';
+           var APP_VERSION = 'v350';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10414,12 +10414,12 @@
     var items = bills.reduce(function (s2, i) { return s2 + (i.lines || []).length; }, 0);
 
     return `
-      <div class="page-head"><div style="display:flex;gap:12px;align-items:center">
-        ${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none">` : ''}
-        <div>
+      <div class="page-head"><div style="display:flex;gap:14px;align-items:center;flex:1;min-width:0">
+        ${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" data-act="cust-view-image" data-id="${c.id}" style="width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none;cursor:zoom-in">` : ''}
+        <div style="min-width:0">
         <button class="page-back" type="button" data-act="cust-back">← All customers</button>
-        <h2 style="margin-top:10px">${esc(c.name)}</h2>
-        <div class="sub">${esc(c.phone || 'no phone')}${c.email ? ' · ' + esc(c.email) : ''}${c.address ? ' · ' + esc(c.address) : ''}</div>
+        <h2 style="margin-top:6px;margin-bottom:2px">${esc(c.name)}</h2>
+        <div class="sub" style="white-space:normal">${esc(c.phone || 'no phone')}${c.email ? ' · ' + esc(c.email) : ''}${c.address ? ' · ' + esc(c.address) : ''}</div>
         </div></div>
         <div class="row-actions">
           ${due > 0.009 ? `<button class="btn sm primary" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
@@ -10467,6 +10467,42 @@
         : '<div class="empty"><b>No returns</b>Nothing has been sent back by this customer.</div>'}
 
       <div class="hint" style="margin-top:12px">Tap a bill to open it as a PDF-style preview — from there you can share the PDF, send it on WhatsApp, download or print it.</div>`;
+  }
+
+  function openImageViewer(src) {
+    if (!src) return;
+    var old = document.getElementById('imgViewerOverlay');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var scale = 1, tx = 0, ty = 0;
+    var overlay = document.createElement('div');
+    overlay.id = 'imgViewerOverlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;';
+    overlay.innerHTML = `
+      <button type="button" data-iv="close" style="position:absolute;top:14px;right:14px;background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:999px;width:36px;height:36px;font-size:18px;cursor:pointer">×</button>
+      <div style="position:absolute;top:14px;left:14px;display:flex;gap:8px">
+        <button type="button" data-iv="out" style="background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:6px 10px;cursor:pointer">−</button>
+        <button type="button" data-iv="reset" style="background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:6px 10px;cursor:pointer">100%</button>
+        <button type="button" data-iv="in" style="background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:6px 10px;cursor:pointer">+</button>
+      </div>
+      <img id="ivImg" src="${src}" alt="" style="max-width:90%;max-height:80%;object-fit:contain;transform-origin:center center;transition:transform .15s ease;cursor:grab;user-select:none">
+    `;
+    document.body.appendChild(overlay);
+    var img = overlay.querySelector('#ivImg');
+    function apply() { img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')'; }
+    overlay.querySelector('[data-iv="close"]').onclick = function () { overlay.parentNode.removeChild(overlay); };
+    overlay.querySelector('[data-iv="in"]').onclick = function () { scale = Math.min(4, scale + 0.25); apply(); };
+    overlay.querySelector('[data-iv="out"]').onclick = function () { scale = Math.max(0.5, scale - 0.25); apply(); };
+    overlay.querySelector('[data-iv="reset"]').onclick = function () { scale = 1; tx = 0; ty = 0; apply(); };
+    overlay.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      scale = Math.min(4, Math.max(0.5, scale + (e.deltaY < 0 ? 0.15 : -0.15)));
+      apply();
+    }, { passive: false });
+    var dragging = false, sx = 0, sy = 0;
+    img.addEventListener('mousedown', function (e) { dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; img.style.cursor = 'grabbing'; });
+    window.addEventListener('mousemove', function onMove(e) { if (!dragging) return; tx = e.clientX - sx; ty = e.clientY - sy; apply(); });
+    window.addEventListener('mouseup', function onUp() { if (dragging) { dragging = false; img.style.cursor = 'grab'; } });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.parentNode.removeChild(overlay); });
   }
 
   /* ----------------------------------------------------------------- expenses */
@@ -16251,7 +16287,7 @@
     if (action === 'cust-edit') return customerModal(id);
     if (action === 'cust-view-image') {
       var cv = findCust(id);
-      if (cv && cv.image) openModal('Customer image', `<div style="text-align:center"><img src="${esc(cv.image)}" alt="${esc(cv.name)}" style="max-width:100%;max-height:70vh;object-fit:contain"></div>`);
+      if (cv && cv.image) openImageViewer(cv.image);
       return;
     }
     if (action === 'cust-del') {
