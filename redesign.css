@@ -3629,5 +3629,7 @@ html[data-theme="dark"] .sd-chip,html[data-theme="dark"] .sd-perm-gt span{backgr
 @media(max-width:420px){.staff-form .sf-actions .btn{flex:1 1 auto}}
 
 /* side-foot icon row */
-.side-foot-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.side-foot-row .icon-btn{width:38px;height:38px}
+.side-foot-row{display:flex;gap:8px;align-items:stretch;width:100%}
+.side-foot-row .icon-btn{flex:1 1 0;min-width:0;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);border:1px solid var(--border)}
+.side-foot-row .icon-btn svg{width:20px;height:20px}
+.side-foot-row .icon-btn:active{transform:scale(.96)}
