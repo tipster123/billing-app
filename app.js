@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v340';
+           var APP_VERSION = 'v341';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -133,17 +133,6 @@
   }
   function logActivity(text, type) {
     if (!db) return;
-    var me = S.currentStaff() || {};
-    if (!Array.isArray(db.activity)) db.activity = [];
-    db.activity.unshift({
-      id: uid(), at: Date.now(), date: today(),
-      text: String(text || ''),
-      type: String(type || 'info'),
-      who: me.name || 'Someone',
-      whoId: me.id || '',
-      branch: branchName(ui.branch)
-    });
-    if (db.activity.length > 150) db.activity.length = 150;
     try { tgNotify(text); } catch (e) {}
   }
   function can(p) { return S.can(p); }
@@ -1466,9 +1455,6 @@
       } },
     { key: 'staffLedger', table: 'staff_ledger', row: function (e) {
         return { id: e.id, date: e.date || '', staff_id: e.staffId || '', type: e.type || '', amount: Number(e.amount) || 0, data: e };
-      } },
-    { key: 'activity', table: 'activity', row: function (a) {
-        return { id: a.id, at: Number(a.at) || 0, date: a.date || '', type: a.type || '', text: a.text || '', who: a.who || '', data: a };
       } },
     { key: 'directSales', table: 'direct_sales', row: function (d) {
         return { id: d.id, date: d.date || '', supplier: d.supplier || '', customer: d.customer || '', product: d.product || '', qty: Number(d.qty) || 0, buy_price: Number(d.buyPrice) || 0, sell_price: Number(d.sellPrice) || 0, transport_charge: Number(d.transportCharge) || 0, margin_amount: d.marginAmount === '' || d.marginAmount == null ? null : Number(d.marginAmount), delivery_date: d.deliveryDate || '', margin: Number(d.margin) || 0, status: d.status || 'pending', margin_received: !!d.marginReceived, data: d };
