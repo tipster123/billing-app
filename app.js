@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v339';
+           var APP_VERSION = 'v340';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -144,6 +144,7 @@
       branch: branchName(ui.branch)
     });
     if (db.activity.length > 150) db.activity.length = 150;
+    try { tgNotify(text); } catch (e) {}
   }
   function can(p) { return S.can(p); }
   function canEditItem() { return can('item.edit'); }
@@ -11853,6 +11854,7 @@
           <label class="check" style="margin-top:8px"><input type="checkbox" id="tgAutoOn"${tgBackupGet().auto ? ' checked' : ''}> Automatic backup</label>
           <div class="field"><label>Daily time</label><input class="inp" type="time" id="tgAutoTime" value="${esc(tgBackupGet().time || '21:00')}"></div>
         </div>
+        <label class="check" style="margin-top:8px"><input type="checkbox" id="tgNotifyOn"${tgBackupGet().notify ? ' checked' : ''}> Send activity alerts to Telegram</label>
         <div class="hint" id="tgBackupStatus" style="margin-top:8px">${esc(tgBackupStatusText())}</div>
         <div class="row-actions" style="margin-top:12px">
           <button class="btn" type="button" data-act="tg-backup-save">Save settings</button>
@@ -14891,6 +14893,7 @@
       return {
         token: String(o.token || '').trim(),
         chatId: String(o.chatId || '').trim(),
+        notify: o.notify === undefined ? true : !!o.notify,
         auto: !!o.auto,
         time: String(o.time || '21:00'),
         lastAt: o.lastAt || '',
@@ -14923,6 +14926,7 @@
       token: tokenEl ? String(tokenEl.value || '').trim() : cur.token,
       chatId: chatEl ? String(chatEl.value || '').trim() : cur.chatId,
       auto: autoEl ? !!autoEl.checked : cur.auto,
+      notify: (document.getElementById('tgNotifyOn')) ? !!document.getElementById('tgNotifyOn').checked : cur.notify,
       time: timeEl ? (timeEl.value || '21:00') : cur.time
     });
     var st = document.getElementById('tgBackupStatus');
@@ -14971,6 +14975,20 @@
       if (!silent) toast('Telegram backup failed');
       return Promise.resolve(false);
     }
+  }
+  function tgNotify(text) {
+    try {
+      var s = tgBackupGet();
+      if (!s.notify || !s.token || !s.chatId) return;
+      var shop = (db && db.settings && db.settings.shopName) ? db.settings.shopName : 'Shop';
+      var who = (S.currentStaff() && S.currentStaff().name) ? S.currentStaff().name : 'Someone';
+      var msg = '[' + shop + '] ' + who + ': ' + String(text || '');
+      fetch('https://api.telegram.org/bot' + s.token + '/sendMessage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: s.chatId, text: msg })
+      }).catch(function () {});
+    } catch (e) {}
   }
   function tgBackupTick() {
     var s = tgBackupGet();
