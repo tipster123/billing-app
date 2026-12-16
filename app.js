@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v329';
+           var APP_VERSION = 'v330';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -6824,8 +6824,12 @@
       var bits = String(staff.name || '').toLowerCase().split(/\s+/).filter(function (b) { return b.length >= 3; });
       db.expenses.forEach(function (x) {
         if (String(x.category || '') !== 'Salary') return;
-        var note = String(x.note || '').toLowerCase();
-        var hit = note && bits.some(function (b) { return note.indexOf(b) > -1; });
+        var hit = false;
+        if (x.staffId) hit = String(x.staffId) === String(stid);
+        if (!hit) {
+          var note = String(x.note || '').toLowerCase();
+          hit = !!(note && bits.some(function (b) { return note.indexOf(b) > -1; }));
+        }
         if (!hit) return;
         out.push({
           date: x.date, created: x.created || 0, kind: 'salary',
@@ -12625,9 +12629,18 @@
       <input type="hidden" name="id" value="${x ? x.id : ''}">
       <div class="grid2">
         <div class="field"><label>Date</label><input class="inp" type="date" name="date" value="${x ? x.date : today()}" required></div>
-        <div class="field"><label>Category</label><select class="inp" name="category">${EXP_CATS.map(function (c) {
+        <div class="field"><label>Category</label><select class="inp" name="category" data-change="exp-cat">${EXP_CATS.map(function (c) {
           return `<option${x && x.category === c ? ' selected' : ''}>${c}</option>`;
         }).join('')}</select></div>
+      </div>
+      <div class="field" id="expStaffField" style="display:${(x && x.category === 'Salary') ? 'block' : 'none'}">
+        <label>Staff (salary for)</label>
+        <select class="inp" name="staffId">
+          <option value="">— Select staff —</option>
+          ${(db.staff || []).filter(function (s) { return s.active !== false; }).map(function (s) {
+            return `<option value="${s.id}"${x && x.staffId === s.id ? ' selected' : ''}>${esc(s.name)}</option>`;
+          }).join('')}
+        </select>
       </div>
       <div class="grid2">
         <div class="field"><label>Total amount</label><input class="inp" type="text" inputmode="decimal" min="0" step="0.01" name="amount" id="expAmount" data-input="exp-amount" value="${amt || ''}" required></div>
@@ -16721,10 +16734,11 @@
       var paid = data.paidFull ? amount : 0;
       var me = S.currentStaff();
       var linkedBills = Array.isArray(data.linkedBills) ? data.linkedBills.filter(Boolean) : [];
+      var expStaffId = (data.category === 'Salary' && data.staffId) ? data.staffId : (me ? me.id : '');
       var payload = {
         date: data.date || today(), category: data.category || 'Other',
         amount: amount, paid: paid, method: data.method || 'Cash', note: String(data.note || '').trim(),
-        branchId: ui.branch, staffId: me ? me.id : '', linkedBills: linkedBills
+        branchId: ui.branch, staffId: expStaffId, linkedBills: linkedBills
       };
       if (data.id) {
         var ex = db.expenses.filter(function (x) { return x.id === data.id; })[0];
@@ -17857,6 +17871,11 @@
     if (kind === 'bin-kind') { binState().kind = el.value || 'all'; return render(); }
     if (kind === 'bin-sort') { binState().sort = el.value || 'new'; return render(); }
     if (kind === 'exp-paid-flag') { updateExpBalHint(); return; }
+    if (kind === 'exp-cat') {
+      var sf = document.getElementById('expStaffField');
+      if (sf) sf.style.display = (el.value === 'Salary') ? 'block' : 'none';
+      return;
+    }
     if (kind === 'cmp-inv') return cmpBillChanged(el.value);
     if (kind === 'pdf-style') {
       ui.previewStyle = billStyle(el.value);
