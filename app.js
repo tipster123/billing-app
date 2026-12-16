@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v362';
+           var APP_VERSION = 'v363';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10415,71 +10415,68 @@
 
     var menuOpen = ui.custDetailMore === c.id;
     return `
-      <div class="page-head" style="align-items:flex-start">
-        <div style="flex:1;min-width:0">
-          <button class="page-back" type="button" data-act="cust-back">← All customers</button>
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-top:6px">
-            <div style="min-width:0">
-              <h2 style="margin:0 0 4px">${esc(c.name)}</h2>
-              <div class="sub" style="white-space:normal;line-height:1.5">
-                ${c.phone ? '<div>📞 ' + esc(c.phone) + '</div>' : '<div>No phone saved</div>'}
-                ${c.email ? '<div>✉ ' + esc(c.email) + '</div>' : ''}
-                ${c.address ? '<div>📍 ' + esc(c.address) + '</div>' : ''}
-              </div>
-            </div>
-            <div style="position:relative;flex:none">
-              <button type="button" class="btn sm" data-act="cust-detail-menu" data-id="${c.id}" aria-label="More" style="padding:4px 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
-              ${menuOpen ? `<div class="cust-menu cust-rowmenu" style="display:block;right:0;left:auto;top:40px;min-width:180px;padding:6px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:50">
-                <button type="button" class="cust-rowmenu-backdrop" data-act="cust-detail-menu-close" aria-label="Close menu"></button>
-                ${c.image ? `<button type="button" style="border-radius:8px" data-act="cust-view-image" data-id="${c.id}">View image</button>` : ''}
-                ${due > 0.009 ? `<button type="button" style="border-radius:8px" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
-                ${due > 0.009 && c.phone ? `<a style="border-radius:8px;display:flex;align-items:center;padding:8px 10px;font-size:13px" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
-                <button type="button" style="border-radius:8px" data-act="cust-edit" data-id="${c.id}">Edit</button>
-                <button type="button" style="border-radius:8px" class="danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
-              </div>` : ''}
-            </div>
+      <div class="cust-detail">
+        <div class="page-head" style="align-items:center;gap:10px">
+          <button class="page-back" type="button" data-act="cust-back" style="margin:0">← Back</button>
+          <h2 style="flex:1;margin:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</h2>
+          ${due > 0.009 ? `<span class="badge bad" style="flex:none">${money(due)} due</span>` : `<span class="badge ok" style="flex:none">Settled</span>`}
+          <div style="position:relative;flex:none">
+            <button type="button" class="btn sm" data-act="cust-detail-menu" data-id="${c.id}" aria-label="More" style="padding:4px 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+            ${menuOpen ? `<div class="cust-menu cust-rowmenu" style="display:block;right:0;left:auto;top:36px;min-width:170px;padding:6px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:50">
+              <button type="button" class="cust-rowmenu-backdrop" data-act="cust-detail-menu-close" aria-label="Close menu"></button>
+              ${c.image ? `<button type="button" style="border-radius:8px" data-act="cust-view-image" data-id="${c.id}">View image</button>` : ''}
+              ${due > 0.009 ? `<button type="button" style="border-radius:8px" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
+              ${due > 0.009 && c.phone ? `<a style="border-radius:8px;display:flex;align-items:center;padding:8px 10px;font-size:13px" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
+              <button type="button" style="border-radius:8px" data-act="cust-edit" data-id="${c.id}">Edit</button>
+              <button type="button" style="border-radius:8px" class="danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
+            </div>` : ''}
           </div>
         </div>
-      </div>
 
-      <div class="kpi-grid">
-        <div class="kpi"><div class="k">Bills</div><div class="v">${bills.length}</div>
-          <div class="sub">${last ? 'Last on ' + esc(fmtDate(last.date)) : 'No bills yet'}</div></div>
-        <div class="kpi"><div class="k">Total billed</div><div class="v">${money(billed)}</div>
-          <div class="sub">${items} item line${items === 1 ? '' : 's'}</div></div>
-        <div class="kpi"><div class="k">Paid</div><div class="v ok">${money(paid)}</div>
-          <div class="sub">Across all bills</div></div>
-        <div class="kpi"><div class="k">Due</div><div class="v ${due > 0.009 ? 'bad' : ''}">${money(Math.max(0, due))}</div>
-          <div class="sub">${due > 0.009 ? 'Open balance' : 'All settled'}</div></div>
-      </div>
+        <div class="card" style="padding:12px;margin-bottom:10px">
+          <div style="display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted)">
+            ${c.phone ? `<span>📞 ${esc(c.phone)}</span>` : '<span>📞 No phone</span>'}
+            ${c.email ? `<span>✉ ${esc(c.email)}</span>` : ''}
+            ${c.address ? `<span>📍 ${esc(c.address)}</span>` : ''}
+          </div>
+        </div>
 
-      ${rets.length ? `<div class="note" style="margin-top:12px">${rets.length} return${rets.length === 1 ? '' : 's'} recorded for this customer · ${money(retTotal)} credited back.</div>` : ''}
+        <div class="kpi-grid" style="margin-bottom:10px">
+          <div class="kpi" style="padding:10px"><div class="k" style="font-size:11px">Bills</div><div class="v" style="font-size:18px">${bills.length}</div>
+            <div class="sub" style="font-size:11px">${last ? 'Last ' + esc(fmtDate(last.date)) : 'No bills'}</div></div>
+          <div class="kpi" style="padding:10px"><div class="k" style="font-size:11px">Billed</div><div class="v" style="font-size:18px">${money(billed)}</div>
+            <div class="sub" style="font-size:11px">${items} line${items === 1 ? '' : 's'}</div></div>
+          <div class="kpi" style="padding:10px"><div class="k" style="font-size:11px">Paid</div><div class="v ok" style="font-size:18px">${money(paid)}</div>
+            <div class="sub" style="font-size:11px">All bills</div></div>
+          <div class="kpi" style="padding:10px"><div class="k" style="font-size:11px">Due</div><div class="v ${due > 0.009 ? 'bad' : ''}" style="font-size:18px">${money(Math.max(0, due))}</div>
+            <div class="sub" style="font-size:11px">${due > 0.009 ? 'Open' : 'Settled'}</div></div>
+        </div>
 
-      <div class="section-title">Bill history</div>
-      ${bills.length ? `<div class="hist-list">${bills.map(function (i) {
-        var iDue = r2(i.total - i.paid);
-        var badge = iDue <= 0.009 ? '<span class="badge ok">Paid</span>'
-          : i.paid > 0 ? `<span class="badge warn">Due ${money(iDue)}</span>` : '<span class="badge bad">Unpaid</span>';
-        return `<button type="button" class="hist-row" data-act="inv-view" data-id="${i.id}">
-          <span class="hist-main"><b>${esc(i.no)}</b>
-            <span class="sub">${esc(fmtDate(i.date))} · ${(i.lines || []).length} item${(i.lines || []).length === 1 ? '' : 's'} · ${esc(i.method || 'Cash')}</span></span>
-          <span class="hist-amt"><b>${money(i.total)}</b>${badge}</span>
-          <span class="hist-go">View PDF</span></button>`;
-      }).join('')}</div>`
-        : '<div class="empty"><b>No bills yet</b>Bills made for this customer will be listed here.</div>'}
+        ${rets.length ? `<div class="note" style="margin-bottom:10px;font-size:12px">${rets.length} return${rets.length === 1 ? '' : 's'} · ${money(retTotal)} credited</div>` : ''}
 
-      <div class="section-title">Returns</div>
-      ${rets.length ? `<div class="hist-list">${rets.map(function (r) {
-        var inv2 = invById(r.invoiceId);
-        return `<button type="button" class="hist-row" data-act="${inv2 ? 'inv-view' : 'noop'}" data-id="${inv2 ? inv2.id : ''}">
-          <span class="hist-main"><b>${esc(r.no)}</b>
-            <span class="sub">${esc(fmtDate(r.date))}${inv2 ? ' · bill ' + esc(inv2.no) : ''} · ${(r.lines || []).map(function (l) { return esc(l.name) + ' ×' + num(l.qty); }).join(', ')}</span></span>
-          <span class="hist-amt"><b>− ${money(r.total)}</b><span class="badge warn">Refunded</span></span>
-          <span class="hist-go">${inv2 ? 'View bill' : ''}</span></button>`;
-      }).join('')}</div>`
-        : '<div class="empty"><b>No returns</b>Nothing has been sent back by this customer.</div>'}
+        <div class="section-title" style="margin-bottom:6px">Bill history</div>
+        ${bills.length ? `<div class="hist-list">${bills.map(function (i) {
+          var iDue = r2(i.total - i.paid);
+          var badge = iDue <= 0.009 ? '<span class="badge ok">Paid</span>'
+            : i.paid > 0 ? `<span class="badge warn">Due ${money(iDue)}</span>` : '<span class="badge bad">Unpaid</span>';
+          return `<button type="button" class="hist-row" data-act="inv-view" data-id="${i.id}">
+            <span class="hist-main"><b>${esc(i.no)}</b>
+              <span class="sub">${esc(fmtDate(i.date))} · ${(i.lines || []).length} item${(i.lines || []).length === 1 ? '' : 's'}</span></span>
+            <span class="hist-amt"><b>${money(i.total)}</b>${badge}</span>
+            <span class="hist-go">View</span></button>`;
+        }).join('')}</div>` : '<div class="empty"><b>No bills yet</b></div>'}
 
-      <div class="hint" style="margin-top:12px">Tap a bill to open it as a PDF-style preview — from there you can share the PDF, send it on WhatsApp, download or print it.</div>`;
+        ${rets.length ? `
+        <div class="section-title" style="margin:12px 0 6px">Returns</div>
+        <div class="hist-list">${rets.map(function (r) {
+          var inv2 = invById(r.invoiceId);
+          return `<button type="button" class="hist-row" data-act="${inv2 ? 'inv-view' : 'noop'}" data-id="${inv2 ? inv2.id : ''}">
+            <span class="hist-main"><b>${esc(r.no)}</b>
+              <span class="sub">${esc(fmtDate(r.date))}${inv2 ? ' · ' + esc(inv2.no) : ''}</span></span>
+            <span class="hist-amt"><b>− ${money(r.total)}</b><span class="badge warn">Refunded</span></span>
+            <span class="hist-go">${inv2 ? 'View' : ''}</span></button>`;
+        }).join('')}</div>` : ''}
+      </div>`;
   }
 
   function openImageViewer(src, caption) {
