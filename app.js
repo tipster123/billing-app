@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v330';
+           var APP_VERSION = 'v331';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -15087,7 +15087,9 @@
       saveDeviceTheme(nm2, cc2);
       document.documentElement.setAttribute('data-theme', nm2);
       document.documentElement.setAttribute('data-color', cc2);
-      var tb = document.getElementById('themeBtn'); if (tb) tb.textContent = nm2 === 'dark' ? 'Light mode' : 'Dark mode';
+      var tb = document.getElementById('themeBtn'); if (tb) { tb.title = nm2 === 'dark' ? 'Light mode' : 'Dark mode'; tb.setAttribute('aria-label', tb.title); tb.innerHTML = nm2 === 'dark'
+        ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/><g stroke="currentColor" stroke-width="1.8"><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="7" y2="7"/><line x1="17" y1="17" x2="18.8" y2="18.8"/><line x1="17" y1="7" x2="18.8" y2="5.2"/><line x1="5.2" y1="18.8" x2="7" y2="17"/></g></svg>'
+        : '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="currentColor" stroke="none"/></svg>'; }
       nativeStatusBar();
       render();
       return toast(nm2 === 'dark' ? 'Dark mode on this device' : 'Light mode on this device');
@@ -18096,7 +18098,13 @@
     document.documentElement.setAttribute('data-theme', m);
     document.documentElement.setAttribute('data-color', c);
     var btn = $('#themeBtn');
-    if (btn) btn.textContent = m === 'dark' ? 'Light mode' : 'Dark mode';
+    if (btn) {
+      btn.title = m === 'dark' ? 'Light mode' : 'Dark mode';
+      btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = m === 'dark'
+        ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/><g stroke="currentColor" stroke-width="1.8"><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="7" y2="7"/><line x1="17" y1="17" x2="18.8" y2="18.8"/><line x1="17" y1="7" x2="18.8" y2="5.2"/><line x1="5.2" y1="18.8" x2="7" y2="17"/></g></svg>'
+        : '<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="currentColor" stroke="none"/></svg>';
+    }
     saveDeviceTheme(m, c);
     /* keep the old db copy only as a one-time fallback for very old devices;
        cloudSettingRow() must strip it, so it never leaves this device */
