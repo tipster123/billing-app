@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v342';
+           var APP_VERSION = 'v343';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -5837,6 +5837,7 @@
     render();
     toast('Bill ' + inv.no + ' saved');
     notifyInvoice(inv);
+    tgSendInvoicePdf(inv);
     openBillPreview(inv);
     } finally { ui.savingBill = false; }
   }
@@ -14973,6 +14974,24 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: s.chatId, text: msg })
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  function tgSendInvoicePdf(inv) {
+    try {
+      var s = tgBackupGet();
+      if (!s.notify || !s.token || !s.chatId || !inv) return;
+      var shop = (db && db.settings && db.settings.shopName) ? db.settings.shopName : 'Shop';
+      var who = (S.currentStaff() && S.currentStaff().name) ? S.currentStaff().name : 'Someone';
+      pdfFor(inv.id, null).then(function (pdf) {
+        if (!pdf || !pdf.blob) return;
+        try {
+          var fd = new FormData();
+          fd.append('chat_id', s.chatId);
+          fd.append('caption', '[' + shop + '] ' + who + ': Bill ' + inv.no + ' — ' + money(inv.total));
+          fd.append('document', pdf.blob, pdf.name);
+          fetch('https://api.telegram.org/bot' + s.token + '/sendDocument', { method: 'POST', body: fd }).catch(function () {});
+        } catch (e) {}
       }).catch(function () {});
     } catch (e) {}
   }
