@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v355';
+           var APP_VERSION = 'v356';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -12756,8 +12756,8 @@
       </div>
       <div id="custDupMatches">${c ? '' : ''}</div>
       <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(c ? c.address : '')}"></div>
-      <div class="field"><label>Image URL</label><input class="inp" type="url" name="image" value="${esc(c ? (c.image || '') : '')}" placeholder="https://...jpg"></div>
-      <div class="field"><label>Or upload to Telegram</label><input class="inp" type="file" accept="image/*" data-change="cust-img-upload"></div>
+      <input type="hidden" name="image" value="${esc(c ? (c.image || '') : '')}">
+      <div class="field"><label>Upload image to Telegram</label><input class="inp" type="file" accept="image/*" data-change="cust-img-upload"></div>
       <div id="custFormErr" class="field-error" style="display:none"></div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
