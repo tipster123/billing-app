@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v357';
+           var APP_VERSION = 'v358';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -12767,7 +12767,15 @@
       <div id="custDupMatches">${c ? '' : ''}</div>
       <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(c ? c.address : '')}"></div>
       <input type="hidden" name="image" value="${esc(c ? (c.image || '') : '')}">
-      <div class="field"><label>Upload image to Telegram</label><input class="inp" type="file" accept="image/*" data-change="cust-img-upload"></div>
+      ${c && c.image ? `
+      <div class="field"><label>Image</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input class="inp" type="text" value="${esc(c.image)}" readonly style="flex:1;font-size:11px">
+          <button type="button" class="btn sm" onclick="document.querySelector('form[data-form=\\'customer\\'] input[data-change=\\'cust-img-upload\\']').click()">Change Image</button>
+        </div>
+      </div>
+      <input type="file" accept="image/*" data-change="cust-img-upload" style="display:none">` : `
+      <div class="field"><label>Upload image to Telegram</label><input class="inp" type="file" accept="image/*" data-change="cust-img-upload"></div>`}
       <div id="custFormErr" class="field-error" style="display:none"></div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
@@ -18305,6 +18313,8 @@
       tgUploadCustomerImage(f, function (url) {
         var inp = document.querySelector('form[data-form="customer"] input[name="image"]');
         if (inp) inp.value = url;
+        var urlInp = document.querySelector('form[data-form="customer"] input[type="text"][readonly]');
+        if (urlInp) urlInp.value = url;
         toast('Image uploaded');
         openImageViewer(url, url);
       });
