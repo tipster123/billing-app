@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v325';
+           var APP_VERSION = 'v326';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -51,6 +51,8 @@
   };
 
   var esc = S.esc, money = S.money, num = S.num, r2 = S.r2,
+      isPrivacy = function () { try { return localStorage.getItem('billing.privacy.v1') === '1'; } catch (e) { return false; } },
+      pmoney = function (v) { return isPrivacy() ? '***' : money(v); },
       fmtDate = S.fmtDate, today = S.today, uid = S.uid, match = S.match;
 
   function $(s, r) { return (r || document).querySelector(s); }
@@ -4304,7 +4306,7 @@
       var showToday = cards.salesToday !== false;
       var strip = [];
       if (cards.salesMonth !== false) strip.push({ k:'This month', v:money(salesMonth) });
-      if (cards.expensesMonth !== false) strip.push({ k:'Expenses', v:money(expMonth), bad: expMonth > 0 });
+      if (cards.expensesMonth !== false) strip.push({ k:'Expenses', v:pmoney(expMonth), bad: expMonth > 0 });
       if (cards.unpaid !== false) strip.push({ k:'Unpaid', v:money(unpaid), bad: unpaid > 0 });
       if (cards.myTarget !== false && myTarget > 0) strip.push({ k:'Target', v:myPct + '%' });
       if (!showToday && !strip.length) return '';
@@ -4318,8 +4320,8 @@
         (cards.purchases === false ? '' : '<div class="dash-list" style="margin-top:10px">' +
           '<button type="button" class="dash-alert" data-act="tab" data-id="purchases">' +
             '<span class="dot info"></span>' +
-            '<span class="grow"><b>Purchases</b><span class="sub">Paid ' + money(purchPaid) + '</span></span>' +
-            (purchDue > 0.009 ? '<b class="dash-purch-due">Pending ' + money(purchDue) + '</b>' : '') +
+            '<span class="grow"><b>Purchases</b><span class="sub">Paid ' + pmoney(purchPaid) + '</span></span>' +
+            (purchDue > 0.009 ? '<b class="dash-purch-due">Pending ' + pmoney(purchDue) + '</b>' : '') +
             '<span class="dash-go">\u203a</span></button></div>') +
         '</div>';
     };
@@ -4708,7 +4710,7 @@
       var showToday = cards.salesToday !== false;
       var strip = [];
       if (cards.salesMonth !== false) strip.push({ k:'This month', v:money(salesMonth) });
-      if (cards.expensesMonth !== false) strip.push({ k:'Expenses', v:money(expMonth), bad: expMonth > 0 });
+      if (cards.expensesMonth !== false) strip.push({ k:'Expenses', v:pmoney(expMonth), bad: expMonth > 0 });
       if (cards.unpaid !== false) strip.push({ k:'Unpaid', v:money(unpaid), bad: unpaid > 0 });
       if (cards.myTarget !== false && myTarget > 0) strip.push({ k:'Target', v:myPct + '%' });
       if (!showToday && !strip.length) return null;
@@ -4718,8 +4720,8 @@
         todayMeta: todays.length + ' bill' + (todays.length === 1 ? '' : 's') + ' today',
         strip: strip,
         showPurchases: cards.purchases !== false,
-        purchPaidText: money(purchPaid),
-        purchDueText: purchDue > 0.009 ? money(purchDue) : ''
+        purchPaidText: pmoney(purchPaid),
+        purchDueText: purchDue > 0.009 ? pmoney(purchDue) : ''
       };
     };
 
@@ -6890,8 +6892,8 @@
   }
 
   function balanceBadge(type, bal) {
-    if (bal > 0.009) return '<span class="badge ' + (type === 'suppliers' ? 'warn' : 'bad') + '">' + money(bal) + '</span>';
-    if (bal < -0.009) return '<span class="badge ok">' + (type === 'staff' ? 'You owe ' : 'Advance ') + money(-bal) + '</span>';
+    if (bal > 0.009) return '<span class="badge ' + (type === 'suppliers' ? 'warn' : 'bad') + '">' + pmoney(bal) + '</span>';
+    if (bal < -0.009) return '<span class="badge ok">' + (type === 'staff' ? 'You owe ' : 'Advance ') + pmoney(-bal) + '</span>';
     return '<span class="badge ok">Settled</span>';
   }
 
@@ -7182,7 +7184,7 @@
         <div class="tot"><span>Sales</span><b>${money(sumSales)}</b></div>
         <div class="tot"><span>Salary paid</span><b>${money(sumSalary)}</b></div>
         <div class="tot"><span>Advance given</span><b>${money(sumAdv)}</b></div>
-        <div class="tot"><span>Damage</span><b>${money(sumDmg)}</b></div>
+        <div class="tot"><span>Damage</span><b>${pmoney(sumDmg)}</b></div>
         <div class="tot"><span>Sales returns</span><b>${money(sumRet)}</b></div>
       </div>`;
     }
@@ -7196,8 +7198,8 @@
         <h3>Profit from this customer</h3>
         <div class="tot"><span>Bills</span><b>${num(cp.n)}</b></div>
         <div class="tot"><span>Sales (excl. tax)</span><b>${money(cp.sales)}</b></div>
-        ${cp.linked > 0.009 ? `<div class="tot"><span>Linked expenses</span><b>${money(cp.linked)}</b></div>` : ''}
-        <div class="tot"><span>Profit</span><b class="${cp.profit < 0 ? 'bad' : ''}">${money(cp.profit)}</b></div>
+        ${cp.linked > 0.009 ? `<div class="tot"><span>Linked expenses</span><b>${pmoney(cp.linked)}</b></div>` : ''}
+        <div class="tot"><span>Profit</span><b class="${cp.profit < 0 ? 'bad' : ''}">${pmoney(cp.profit)}</b></div>
         <div class="hint" style="margin-top:6px">After cost of goods${cp.linked > 0.009 ? " and this customer's share of expenses linked to bills" : ''}${st.from || st.to ? ', for the dates selected' : ''}.</div>
       </div>`;
     }
@@ -7214,7 +7216,7 @@
       <div class="card" style="margin-bottom:10px;padding:12px">
         <div class="card-head" style="margin-bottom:4px"><h3 style="margin:0;font-size:16px">${esc(party.name)}</h3>
           ${balanceBadge(st.type, party.balance)}</div>
-        <div class="sub">${esc(side)} ${money(shownBal)}${party.sub ? ' · ' + esc(party.sub) : ''}</div>
+        <div class="sub">${esc(side)} ${pmoney(shownBal)}${party.sub ? ' · ' + esc(party.sub) : ''}</div>
       </div>
       ${targetBlock}${custBlock}
       ${fBar('ledgerEntries')}
@@ -7238,7 +7240,7 @@
           <span class="lg-e-t">${esc(e.label)} ${tag}</span>
           <span class="lg-e-sub">${sub}</span>
         </span>
-        <span class="lg-e-amt">${move}<span class="lg-e-bal">${money(e.balance)}</span></span>
+        <span class="lg-e-amt">${move}<span class="lg-e-bal">${pmoney(e.balance)}</span></span>
       </div>`;
     }).join('')}</div>
       ${pagerHTML(total, st.page, pages, start, st.per, 'lg-page')}`;
@@ -7576,7 +7578,7 @@
       return `<button type="button" class="p-pick" data-act="p-add" data-id="${it.id}">
         <span class="grow"><span class="nm">${esc(it.name)}</span>
           <span class="meta">${esc(it.sku || '—')} · ${num(stockOf(it))} in stock</span></span>
-        <span class="pr">${money(it.cost || 0)}</span></button>`;
+        <span class="pr">${pmoney(it.cost || 0)}</span></button>`;
     }).join('');
   }
 
@@ -7632,16 +7634,16 @@
         <summary class="p-item-summary" aria-label="Edit ${esc(l.name)}">
           <div class="p-item-main">
             <div class="nm">${esc(l.name)}</div>
-            <div class="meta">${hideMoney ? ('Qty ' + num(l.qty)) : (num(l.qty) + ' × ' + money(l.cost) + (Number(l.disc) ? ' · Disc ' + money(l.disc) : ''))}${extras.length ? ' · ' + esc(extras.join(' · ')) : ''}</div>
+            <div class="meta">${hideMoney ? ('Qty ' + num(l.qty)) : (num(l.qty) + ' × ' + pmoney(l.cost) + (Number(l.disc) ? ' · Disc ' + money(l.disc) : ''))}${extras.length ? ' · ' + esc(extras.join(' · ')) : ''}</div>
           </div>
-          <div class="p-item-amt">${hideMoney ? `<b>Qty ${num(l.qty)}</b>` : `<b data-line-amt="${l.uid}">${money(pLineAmount(l))}</b>`}<span class="sub">Tap to edit</span></div>
+          <div class="p-item-amt">${hideMoney ? `<b>Qty ${num(l.qty)}</b>` : `<b data-line-amt="${l.uid}">${pmoney(pLineAmount(l))}</b>`}<span class="sub">Tap to edit</span></div>
         </summary>
         <div class="p-item-edit">
           <div class="p-item-fields">
             <label class="pf"><span>Qty</span><input class="inp" type="text" inputmode="numeric" min="1" step="1" data-input="p-qty" data-id="${l.uid}" value="${num(l.qty)}"></label>
             ${hideMoney ? '' : `<label class="pf"><span>Cost / unit</span><input class="inp" type="text" inputmode="decimal" min="0" step="0.01" data-input="p-cost" data-id="${l.uid}" value="${l.cost}"></label>
             <label class="pf"><span>Discount</span><input class="inp" type="text" inputmode="decimal" min="0" step="0.01" data-input="p-disc" data-id="${l.uid}" value="${Number(l.disc) || 0}"></label>
-            <div class="pf amt"><span>Amount</span><b data-line-amt="${l.uid}">${money(pLineAmount(l))}</b></div>`}
+            <div class="pf amt"><span>Amount</span><b data-line-amt="${l.uid}">${pmoney(pLineAmount(l))}</b></div>`}
           </div>
           <div class="p-extra-block">
             <div class="p-item-fields four">
@@ -7686,7 +7688,7 @@
         <div id="pPayRows">${pPayRowsHTML()}</div>
       </div>
       <div class="p-sum"><span>Paid</span><b data-sum="paid">${money(pPaid())}</b></div>
-      <div class="p-sum bal"><span data-bal-label">${bal > 0.009 ? 'Balance to pay later' : 'Settled'}</span><b data-sum="bal">${money(Math.max(0, bal))}</b></div>
+      <div class="p-sum bal"><span data-bal-label">${bal > 0.009 ? 'Balance to pay later' : 'Settled'}</span><b data-sum="bal">${pmoney(Math.max(0, bal))}</b></div>
       <div class="p-pay-chips">
         <button type="button" class="p-chip" data-act="p-paid" data-id="full">Paid in full</button>
         <button type="button" class="p-chip" data-act="p-paid" data-id="half">Half now</button>
@@ -7708,7 +7710,7 @@
     set('total', money(pTotal()));
     set('paid', money(pPaid()));
     var bal = pBalance();
-    set('bal', money(Math.max(0, bal)));
+    set('bal', pmoney(Math.max(0, bal)));
     var lbl = document.querySelector('[data-bal-label]');
     if (lbl) lbl.textContent = bal > 0.009 ? 'Balance to pay later' : 'Settled';
     var wrap = document.querySelector('.p-sum.bal');
@@ -7889,7 +7891,7 @@
         <span class="sheet-check">${checked ? '✓' : ''}</span>
         <span class="sheet-item-main">
           <span class="sheet-item-name">${esc(it.name)}</span>
-          <span class="sheet-item-meta">${esc(it.sku || it.cat || 'Item')}${hideMoney ? '' : ' · Cost ' + money(it.cost || 0)} · <span class="${low ? 'badge warn' : 'sub'}">${num(stockQty)} in stock</span></span>
+          <span class="sheet-item-meta">${esc(it.sku || it.cat || 'Item')}${hideMoney ? '' : ' · Cost ' + pmoney(it.cost || 0)} · <span class="${low ? 'badge warn' : 'sub'}">${num(stockQty)} in stock</span></span>
         </span>
         ${checked ? `<div class="sheet-qty" data-stop-sheet="1">
           <button class="btn sm icon" type="button" data-act="p-item-sheet-qty-down" data-id="${it.id}" aria-label="Less">−</button>
@@ -8073,8 +8075,8 @@
         var allocTxt = Object.keys(l.alloc || {}).filter(function (bx) { return Number(l.alloc[bx]) > 0; })
           .map(function (bx) { return branchName(bx) + ': ' + num(l.alloc[bx]); }).join(' · ');
         return `<div class="p-view-line">
-          <div class="row1"><b>${esc(l.name)}</b>${showMoney ? `<span>${money(pLineAmount(l))}</span>` : `<span>Qty ${num(l.qty)}</span>`}</div>
-          <div class="sub">${showMoney ? (num(l.qty) + ' × ' + money(l.cost) + (Number(l.disc) ? ' − ' + money(l.disc) + ' discount' : '')) : ('Quantity: ' + num(l.qty))}</div>
+          <div class="row1"><b>${esc(l.name)}</b>${showMoney ? `<span>${pmoney(pLineAmount(l))}</span>` : `<span>Qty ${num(l.qty)}</span>`}</div>
+          <div class="sub">${showMoney ? (num(l.qty) + ' × ' + pmoney(l.cost) + (Number(l.disc) ? ' − ' + money(l.disc) + ' discount' : '')) : ('Quantity: ' + num(l.qty))}</div>
           ${extra.length ? `<div class="meta">${extra.map(esc).join(' · ')}</div>` : ''}
           <div class="meta">${esc(allocTxt || 'No branch split')}</div></div>`;
       }).join('')}</div>
@@ -8084,7 +8086,7 @@
         ${Number(p.shipping) ? `<div><span>Shipping</span><b>${money(p.shipping)}</b></div>` : ''}
         <div class="big"><span>Total</span><b>${money(p.total)}</b></div>
         <div><span>Paid now</span><b>${money(paidAmt)}</b></div>
-        ${(p.payments || []).length ? `<div class="meta"><span>Paid by</span><b>${p.payments.map(function (pm) { return esc(pm.method) + ' ' + money(pm.amount); }).join(' · ')}</b></div>` : ''}
+        ${(p.payments || []).length ? `<div class="meta"><span>Paid by</span><b>${p.payments.map(function (pm) { return esc(pm.method) + ' ' + pmoney(pm.amount); }).join(' · ')}</b></div>` : ''}
         ${dueAmt > 0.009 ? `<div class="due"><span>Balance to pay</span><b>${money(dueAmt)}</b></div>` : ''}
       </div>` : ''}
       ${p.note ? `<div class="p-view-note"><b>Note</b><br>${esc(p.note)}</div>` : ''}
@@ -8500,7 +8502,7 @@
           return `<tr><td class="dmg-date">${esc(fmtDate(d.date))}</td>
             <td class="dmg-what"><b>${esc(d.name || '—')}</b>${d.qty ? `<br><span class="sub">${d.adjust ? 'Change ' + (Number(d.stockMoved) > 0 ? '+' : '') + num(d.stockMoved) : 'Qty ' + num(d.qty)}</span>` : ''}</td>
             <td class="dmg-who${d.responsible ? '' : ' is-empty'}">${esc(d.responsible || '—')}</td>
-            <td class="num dmg-amt">${d.adjust ? '—' : money(d.costValue)}</td>
+            <td class="num dmg-amt">${d.adjust ? '—' : pmoney(d.costValue)}</td>
             <td class="dmg-note${d.reason ? '' : ' is-empty'}">${esc(d.reason || '—')}</td>
             <td class="dmg-by${d.byName ? '' : ' is-empty'}">${esc(d.byName || '—')}</td>
             <td class="dmg-st">${d.adjusted ? '<span class="badge ok">Settled</span>' : '<span class="badge warn">Pending</span>'}</td>
@@ -9183,7 +9185,7 @@
     });
     return `<div class="itm-total-bar" aria-label="Total item values">
       <span class="itm-total-left">Stock value <span class="itm-total-note">all ${db.branches.length} branches</span></span>
-      <span class="itm-total-right">${num(totalQty)} units · ${money(totalAmt)}</span>
+      <span class="itm-total-right">${num(totalQty)} units · ${pmoney(totalAmt)}</span>
     </div>`;
   }
 
@@ -9588,7 +9590,7 @@
         '</div>' +
         '<div class="sc-side">' +
           '<span class="sc-var ' + (it.delta < 0 ? 'short' : 'extra') + '">' + deltaTxt + '</span>' +
-          (showVal ? '<span class="sc-val">' + money(Math.abs(it.delta) * (Number(it.cost) || 0)) + '</span>' : '') +
+          (showVal ? '<span class="sc-val">' + pmoney(Math.abs(it.delta) * (Number(it.cost) || 0)) + '</span>' : '') +
           status +
         '</div>' +
       '</div>';
@@ -9897,7 +9899,7 @@
         ev.push({ date: p.date, created: p.created || 0, at: evTime(p.date, p.created), type: 'Purchase', ref: p.no, pid: p.id,
           branches: brs.length ? brs : [p.branchId], moves: moves,
           detail: (sup ? sup.name : 'Supplier') + (pending ? ' · waiting for approval' : ''),
-          qty: q, amt: money(q * (Number(l.cost)||0)), pending: pending });
+          qty: q, amt: pmoney(q * (Number(l.cost)||0)), pending: pending });
       });
     });
     (db.preturns || []).forEach(function (r) {
@@ -9917,7 +9919,7 @@
         ref: d.reason || 'Damage', branches: [d.branchId],
         moves: moved ? [{ branch: d.branchId, delta: moved }] : [],
         detail: branchName(d.branchId) + (moved ? (moved < 0 ? ' · stock reduced' : ' · stock added') : (d.adjusted ? '' : ' · not adjusted yet')),
-        qty: moved, amt: d.adjust ? '' : money(Number(d.costValue || 0)),
+        qty: moved, amt: d.adjust ? '' : pmoney(Number(d.costValue || 0)),
         note: d.adjusted ? '' : (num(d.qty) + ' recorded') });
     });
     (db.transfers || []).forEach(function (t) {
@@ -10061,10 +10063,10 @@
           ${it.discontinued ? '<div class="hint" style="margin-top:8px;color:#b45309">This item is discontinued. It is hidden from the stock list and cannot be added to new bills or purchases.</div>' : ''}
           <div class="itm-prices-row">
             <div class="itm-price-col"><div class="sub">Price</div><div class="itm-price-val">${money(it.price)}</div></div>
-            ${showCost ? `<div class="itm-price-col"><div class="sub">Purchase price</div><div class="itm-price-val">${money(it.cost||0)}</div></div>` : ''}
-            ${(!showCost && Number(it.fakeCost) > 0) ? `<div class="itm-price-col"><div class="sub">Purchase price</div><div class="itm-price-val">${money(it.fakeCost||0)}</div></div>` : ''}
+            ${showCost ? `<div class="itm-price-col"><div class="sub">Purchase price</div><div class="itm-price-val">${pmoney(it.cost||0)}</div></div>` : ''}
+            ${(!showCost && Number(it.fakeCost) > 0) ? `<div class="itm-price-col"><div class="sub">Purchase price</div><div class="itm-price-val">${pmoney(it.fakeCost||0)}</div></div>` : ''}
           </div>
-          ${showCost && Number(it.fakeCost) > 0 ? `<div class="itm-fake-line">Fake purchase price <em>(staff see)</em> <b>${money(it.fakeCost||0)}</b></div>` : ''}
+          ${showCost && Number(it.fakeCost) > 0 ? `<div class="itm-fake-line">Fake purchase price <em>(staff see)</em> <b>${pmoney(it.fakeCost||0)}</b></div>` : ''}
         </div>
         <div class="card"><div class="sub">${scopeAll ? 'Stock · all branches' : 'Stock here · ' + esc(branchName(ui.branch))}</div>
           <div class="itm-stat ${out ? 'bad' : low ? 'warn' : ''}">${num(here)} ${out ? '<span class="cust-tag" style="margin-left:6px">Out</span>' : low ? '<span class="cust-tag" style="margin-left:6px;color:#b45309">Low</span>' : ''}</div>
@@ -10562,7 +10564,7 @@
         bars += '<rect class="ec-bar-out' + (sel ? ' ec-sel' : '') + '" data-act="ec-pick" data-id="' + r.key + '" x="' + (cx + gap / 2).toFixed(1) +
           '" y="' + (base - hEx).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hEx.toFixed(1) +
           '" rx="' + Math.min(4, bw / 2).toFixed(1) + '" fill="url(#ecOut)">' +
-          '<title>' + esc(label) + ' expenses ' + esc(money(r.expense)) + '</title></rect>';
+          '<title>' + esc(label) + ' expenses ' + esc(pmoney(r.expense)) + '</title></rect>';
       }
     });
     return '<svg class="ec-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Monthly income and expenses">' +
@@ -10633,9 +10635,9 @@
       ? '<div class="ec-pickline">' +
           '<b>' + expLabel(picked.key) + '</b>' +
           '<span class="ec-dot in"></span><span>Income <b>' + money(picked.income) + '</b></span>' +
-          '<span class="ec-dot out"></span><span>Expenses <b>' + money(picked.expense) + '</b></span>' +
+          '<span class="ec-dot out"></span><span>Expenses <b>' + pmoney(picked.expense) + '</b></span>' +
           (can('profit.view') ? '<span>Net <b class="' + (picked.income - picked.expense >= 0 ? 'good' : 'bad') + '">' +
-            money(r2(picked.income - picked.expense)) + '</b></span>' : '') +
+            pmoney(r2(picked.income - picked.expense)) + '</b></span>' : '') +
           '<button type="button" class="ec-x-btn" data-act="ec-pick" data-id="' + picked.key + '" aria-label="Clear selection">\u00d7</button>' +
         '</div>'
       : '<div class="ec-hintline">Tap a column to see its amount</div>';
@@ -10697,7 +10699,7 @@
           <span class="cust-sub">${sub}</span>
         </span>
         <span class="inv-meta">
-          <span class="inv-amt">${money(x.amount)}</span>
+          <span class="inv-amt">${pmoney(x.amount)}</span>
           ${due > 0.009 ? `<span class="inv-due due">Balance ${money(due)}</span>` : `<span class="inv-due paid">Paid</span>`}
         </span>
         ${can('expense.edit') && ui.expMore === x.id ? `<div class="cust-menu cust-rowmenu"><button type="button" class="cust-rowmenu-backdrop" data-act="rowmenu-close" aria-label="Close menu"></button>
@@ -10925,8 +10927,8 @@
     var strip = [
       { k: 'Sales', v: money(sales) },
       showProfit ? { k: 'Gross profit', v: money(gross), bad: gross < 0 } : null,
-      { k: 'Expenses', v: money(expTotal), bad: expTotal > 0 },
-      { k: 'Damage', v: money(dmgTotal), bad: dmgTotal > 0 }
+      { k: 'Expenses', v: pmoney(expTotal), bad: expTotal > 0 },
+      { k: 'Damage', v: pmoney(dmgTotal), bad: dmgTotal > 0 }
     ].filter(Boolean);
 
     var headline = showProfit
@@ -10960,7 +10962,7 @@
           return '<div><span>' + esc(x.k) + '</span><b' + (x.bad ? ' class="bad"' : '') + '>' + x.v + '</b></div>';
         }).join('')}</div>
       </div>
-      <div class="rep-note">Tax ${money(tax)} · discounts ${money(disc)} · returns ${money(sret)}${showProfit ? ' · purchases ' + money(purch) : ''}</div>
+      <div class="rep-note">Tax ${money(tax)} · discounts ${money(disc)} · returns ${money(sret)}${showProfit ? ' · purchases ' + pmoney(purch) : ''}</div>
 
       ${secHead('This month vs last month')}
       <div class="rep-compare">
@@ -10990,7 +10992,7 @@
 
       ${secHead('Best sellers', top.length ? 'by revenue' : '')}
       ${list(top.map(function (t) {
-        return row(t.name, num(t.qty) + ' sold' + (showProfit ? ' · profit ' + money(t.profit) : ''), money(t.revenue));
+        return row(t.name, num(t.qty) + ' sold' + (showProfit ? ' · profit ' + pmoney(t.profit) : ''), money(t.revenue));
       }).join(''), 'No sales in this range — try a wider date range.')}
 
       ${secHead('Moving fast', byQty.length ? 'by quantity' : '')}
@@ -11004,16 +11006,16 @@
       }).join(''), 'Nothing stuck — everything in stock is moving.')}
 
       ${showProfit ? secHead('Profit by item', byProfitAll.length > 5 ? byProfitAll.length + ' items' : '') + list(byProfit.map(function (t) {
-        return row(t.name, num(t.qty) + ' sold · ' + money(t.revenue) + (t.cost > 0 ? ' · cost ' + money(t.cost) : ''), money(t.profit), t.profit < 0 ? 'bad' : 'ok');
+        return row(t.name, num(t.qty) + ' sold · ' + money(t.revenue) + (t.cost > 0 ? ' · cost ' + pmoney(t.cost) : ''), pmoney(t.profit), t.profit < 0 ? 'bad' : 'ok');
       }).join(''), 'No sales in this range.') + moreBtn('items', byProfitAll.length, 5) : ''}
 
       ${showProfit ? secHead('Profit by category', catAll.length > 5 ? catAll.length + ' categories' : '') + list(catRows.map(function (t) {
-        return row(t.name, num(t.qty) + ' sold · ' + money(t.revenue), money(t.profit), t.profit < 0 ? 'bad' : 'ok');
+        return row(t.name, num(t.qty) + ' sold · ' + money(t.revenue), pmoney(t.profit), t.profit < 0 ? 'bad' : 'ok');
       }).join(''), 'No sales in this range.') + moreBtn('cats', catAll.length, 5) : ''}
 
       ${showProfit ? secHead('Profit by bill', 'after linked expenses') + list(byBill.map(function (b) {
-        return row(b.no, esc(fmtDate(b.date)) + ' · ' + esc(b.cust) + (b.linked > 0.009 ? ' · expenses ' + money(b.linked) : ''),
-          money(b.profit), b.profit < 0 ? 'bad' : 'ok');
+        return row(b.no, esc(fmtDate(b.date)) + ' · ' + esc(b.cust) + (b.linked > 0.009 ? ' · expenses ' + pmoney(b.linked) : ''),
+          pmoney(b.profit), b.profit < 0 ? 'bad' : 'ok');
       }).join(''), 'No bills in this range.') + moreBtn('bills', byBillAll.length, 10) : ''}
 
       ${secHead('Expenses by category')}
@@ -11023,7 +11025,7 @@
 
       ${secHead('Day by day', days.length > 10 ? 'latest 10 of ' + days.length + ' days' : '')}
       ${list(days.slice(0, 10).map(function (d) {
-        return row(fmtDate(d), byDay[d].n + ' bill' + (byDay[d].n === 1 ? '' : 's') + (showProfit ? ' · profit ' + money(byDay[d].profit) : ''),
+        return row(fmtDate(d), byDay[d].n + ' bill' + (byDay[d].n === 1 ? '' : 's') + (showProfit ? ' · profit ' + pmoney(byDay[d].profit) : ''),
           money(byDay[d].total));
       }).join(''), 'No bills in this period.')}
     `;
@@ -11340,7 +11342,7 @@
         act: 'prof-damage', id: d.id, tone: 'bad', icon: 'warn',
         title: (d.name || 'Damage') + (d.qty ? ' × ' + num(d.qty) : ''),
         sub: fmtDate(d.date) + ' · ' + (d.adjusted ? 'Settled' : 'Pending') + (d.responsible ? ' · ' + d.responsible : ''),
-        amt: showMoney ? money(d.costValue) : '', amtSub: showMoney ? (d.adjusted ? 'Settled' : 'Pending') : ''
+        amt: showMoney ? pmoney(d.costValue) : '', amtSub: showMoney ? (d.adjusted ? 'Settled' : 'Pending') : ''
       });
     }).join('');
     return `<div class="prof-sec"><b>My damage entries</b><span>${q ? list.length + ' of ' + all.length : all.length + ' ' + (all.length === 1 ? 'entry' : 'entries')}</span></div>
@@ -11459,7 +11461,7 @@
         <div class="prof-stats">
           <div class="prof-stat sale"><span>This month</span><b>${money(sold)}</b><i>${monthBills} bill${monthBills === 1 ? '' : 's'}</i></div>
           <div class="prof-stat target"><span>Target</span><b>${tg > 0 ? pct + '%' : '—'}</b><i>${tg > 0 ? money(rem) + ' to go' : 'Not set'}</i></div>
-          <div class="prof-stat ledger ${bal < -0.009 ? 'neg' : 'pos'}"><span>Ledger</span><b>${money(Math.abs(bal))}</b><i>${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</i></div>
+          <div class="prof-stat ledger ${bal < -0.009 ? 'neg' : 'pos'}"><span>Ledger</span><b>${pmoney(Math.abs(bal))}</b><i>${bal < -0.009 ? 'You owe the shop' : 'To be paid to you'}</i></div>
         </div>
       </div>
 
@@ -11521,7 +11523,7 @@
       <div class="prof-rows">
         <div class="prof-row"><span>Item</span><b>${esc(d.name || '—')}</b></div>
         <div class="prof-row"><span>Quantity</span><b>${esc(num(d.qty))}</b></div>
-        ${showMoney ? `<div class="prof-row"><span>Value</span><b>${money(d.costValue)}</b></div>` : ''}
+        ${showMoney ? `<div class="prof-row"><span>Value</span><b>${pmoney(d.costValue)}</b></div>` : ''}
         <div class="prof-row"><span>Date</span><b>${esc(fmtDate(d.date))}</b></div>
         <div class="prof-row"><span>Branch</span><b>${esc(branchName(d.branchId))}</b></div>
         <div class="prof-row"><span>Responsible</span><b>${esc(d.responsible || '—')}</b></div>
@@ -12635,7 +12637,7 @@
         <div class="field"><label>Paid by</label><select class="inp" name="method">${['Cash', 'UPI', 'Card', 'Bank'].map(function (m) {
           return `<option${x && x.method === m ? ' selected' : ''}>${m}</option>`;
         }).join('')}</select></div>
-        <div class="field"><label>Balance to pay</label><div class="hint" id="expBalHint">${money(balNow)} left to pay${balNow <= 0.009 ? (amt > 0 ? ' — fully paid' : '') : ''}</div></div>
+        <div class="field"><label>Balance to pay</label><div class="hint" id="expBalHint">${pmoney(balNow)} left to pay${balNow <= 0.009 ? (amt > 0 ? ' — fully paid' : '') : ''}</div></div>
       </div>
       <div class="field"><label>Note</label><input class="inp" name="note" value="${esc(x ? x.note : '')}" placeholder="What was this for?"></div>
       <details style="margin:2px 0 10px"${linkedSel.length ? ' open' : ''}>
@@ -12861,7 +12863,7 @@
     if (kind === 'expense') {
       var ex = db.expenses.filter(function (x) { return x.id === id; })[0];
       if (!ex) return null;
-      return { name: ex.category || 'Expense', sub: fmtDate(ex.date) + ' · ' + money(ex.amount),
+      return { name: ex.category || 'Expense', sub: fmtDate(ex.date) + ' · ' + pmoney(ex.amount),
         effects: ['It is removed from expenses and from your reports.'] };
     }
     if (kind === 'staff') {
@@ -13136,7 +13138,7 @@
       var amt = r2(Number(inv.paid) || 0);
       return amt > 0 ? (inv.method || 'Cash') + ' ' + money(amt) : (inv.method || 'Cash');
     }
-    return pays.map(function (p) { return (p.method || 'Cash') + ' ' + money(p.amount); }).join(' · ');
+    return pays.map(function (p) { return (p.method || 'Cash') + ' ' + pmoney(p.amount); }).join(' · ');
   }
 
   function billDiscParts(inv) {
@@ -14240,7 +14242,7 @@
       var ex = db.expenses.filter(function (x) { return x.id === id; })[0];
       if (!ex) return null;
       db.expenses = db.expenses.filter(function (x) { return x.id !== id; });
-      logActivity('Deleted ' + ex.category + ' expense (' + money(ex.amount) + ')', 'delete');
+      logActivity('Deleted ' + ex.category + ' expense (' + pmoney(ex.amount) + ')', 'delete');
       label = 'Expense deleted';
 
     } else if (kind === 'staff') {
@@ -14730,6 +14732,17 @@
     if (action === 'lc-apply') return logoCropApply();
     if (action === 'lc-reset') return logoCropReset();
     if (action === 'tab') return go(id);
+    if (action === 'privacy-toggle') {
+      var on = !(localStorage.getItem('billing.privacy.v1') === '1');
+      if (on) localStorage.setItem('billing.privacy.v1', '1'); else localStorage.removeItem('billing.privacy.v1');
+      document.documentElement.classList.toggle('privacy-on', on);
+      var ico = document.getElementById('privacyIco');
+      if (ico) ico.innerHTML = on ? '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" style="opacity:.35"/><line x1="4" y1="4" x2="20" y2="20" stroke="currentColor" stroke-width="2"/>' : '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.7"/>';
+      var btn = document.getElementById('privacyBtn');
+      if (btn) btn.title = on ? 'Show amounts' : 'Hide amounts';
+      render();
+      return toast(on ? 'Amounts hidden' : 'Amounts shown');
+    }
     if (action === 'new-bill') { newBill(); return go('bill'); }
     if (action === 'new-estimate') { newBill({ kind: 'estimate' }); return go('bill'); }
     if (action === 'bill-kind') {
@@ -15479,7 +15492,7 @@
       var sup = db.suppliers.filter(function (x) { return x.id === id; })[0];
       if (!sup) return;
       var supBal = r2(lgBalance('suppliers', sup.id));
-      if (!confirm('Delete supplier ' + sup.name + '?' + (Math.abs(supBal) > 0.009 ? '\n\nThey still have a balance of ' + money(Math.abs(supBal)) + '.' : ''))) return;
+      if (!confirm('Delete supplier ' + sup.name + '?' + (Math.abs(supBal) > 0.009 ? '\n\nThey still have a balance of ' + pmoney(Math.abs(supBal)) + '.' : ''))) return;
       var supSnap = JSON.parse(JSON.stringify(sup));
       db.suppliers = db.suppliers.filter(function (x) { return x.id !== id; });
       logActivity('Deleted supplier ' + sup.name, 'delete');
@@ -15576,7 +15589,7 @@
         S.addStock(djItem, dj.branchId, moved);
         dj.stockMoved = moved;
       }
-      logActivity('Settled damage ' + (dj.name || '') + ' (' + money(Number(dj.costValue) || 0) + ')' + (moved ? ' — took ' + num(-moved) + ' out of stock' : ''), 'damage');
+      logActivity('Settled damage ' + (dj.name || '') + ' (' + pmoney(Number(dj.costValue) || 0) + ')' + (moved ? ' — took ' + num(-moved) + ' out of stock' : ''), 'damage');
       save(); render();
       return toast(moved ? 'Settled — ' + num(-moved) + ' taken out of stock' : 'Marked settled');
     }
@@ -15950,10 +15963,10 @@
       if (!can('expense.edit')) return toast('No permission');
       var de = db.expenses.filter(function (x) { return x.id === id; })[0];
       if (!de) return;
-      if (!confirm('Delete ' + de.category + ' expense of ' + money(de.amount) + '?')) return;
+      if (!confirm('Delete ' + de.category + ' expense of ' + pmoney(de.amount) + '?')) return;
       var eSnap = JSON.parse(JSON.stringify(de));
       db.expenses = db.expenses.filter(function (x) { return x.id !== id; });
-      logActivity('Deleted expense ' + de.category + ' (' + money(de.amount) + ')', 'delete');
+      logActivity('Deleted expense ' + de.category + ' (' + pmoney(de.amount) + ')', 'delete');
       save(); render();
       return toast('Expense deleted', { undo: { label: 'Expense restored', run: function () { db.expenses.push(eSnap); } } });
     }
@@ -16378,7 +16391,7 @@
         if (m === 'cash') cash = recv; else online = recv;
       }
       var mix = pays.length
-        ? pays.map(function (p) { return p.method + ' ' + money(p.amount); }).join(' · ')
+        ? pays.map(function (p) { return p.method + ' ' + pmoney(p.amount); }).join(' · ')
         : (i.method || 'Cash');
       return { no: i.no, cust: c ? c.name : 'Walk-in', prod: prods || '—', qty: qty, recv: recv,
         cash: r2(cash), online: r2(online), pays: pays, mix: mix };
@@ -16444,7 +16457,7 @@
     }).join('') : '<tr><td colspan="3" style="' + td + ';color:#9ca3af">No expenses today.</td></tr>';
     var methodRows = (d.byMethod || []).length ? '<div style="margin-top:20px"><div style="font-size:11px;color:#6b7280;font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">By payment method</div>' +
       d.byMethod.map(function (m) {
-        return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f3f4f6;font-size:12px"><span style="color:#374151">' + esc(m.method) + '</span><span style="font-weight:600">' + money(m.amount) + '</span></div>';
+        return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f3f4f6;font-size:12px"><span style="color:#374151">' + esc(m.method) + '</span><span style="font-weight:600">' + pmoney(m.amount) + '</span></div>';
       }).join('') + '</div>' : '';
     return '<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111827;padding:28px 24px 32px;font-size:12px;line-height:1.4;background:#fff">' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid #e5e7eb">' +
@@ -16453,12 +16466,12 @@
       '<div style="margin-bottom:24px;padding:20px 0;border-bottom:1px solid #e5e7eb">' +
         '<div style="font-size:11px;color:#6b7280;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Cash in hand</div>' +
         '<div style="font-size:36px;font-weight:600;letter-spacing:-.02em;margin-top:6px;color:#111827">' + money(d.cashInHand) + '</div>' +
-        '<div style="color:#6b7280;font-size:12px;margin-top:6px">Cash received ' + money(d.totCash) + ' − cash expenses ' + money(d.cashExp) + '</div>' +
+        '<div style="color:#6b7280;font-size:12px;margin-top:6px">Cash received ' + money(d.totCash) + ' − cash expenses ' + pmoney(d.cashExp) + '</div>' +
       '</div>' +
       '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:24px">' +
         '<div><div style="font-size:11px;color:#6b7280;margin-bottom:4px">Total received</div><div style="font-size:15px;font-weight:600">' + money(d.totRecv) + '</div></div>' +
         '<div><div style="font-size:11px;color:#6b7280;margin-bottom:4px">Online received</div><div style="font-size:15px;font-weight:600">' + money(d.totOnline) + '</div></div>' +
-        '<div><div style="font-size:11px;color:#6b7280;margin-bottom:4px">Expenses</div><div style="font-size:15px;font-weight:600">' + money(d.totExp) + '</div></div>' +
+        '<div><div style="font-size:11px;color:#6b7280;margin-bottom:4px">Expenses</div><div style="font-size:15px;font-weight:600">' + pmoney(d.totExp) + '</div></div>' +
         '<div><div style="font-size:11px;color:#6b7280;margin-bottom:4px">Bills / Qty</div><div style="font-size:15px;font-weight:600">' + d.rows.length + ' / ' + num(d.totQty) + '</div></div>' +
       '</div>' +
       methodRows +
@@ -16489,7 +16502,7 @@
     var methodList = (d.byMethod || []).length
       ? '<div class="eod-section"><div class="eod-section-title">By payment method</div><div class="eod-methods">' +
         d.byMethod.map(function (m) {
-          return '<div class="eod-method-row"><span>' + esc(m.method) + '</span><span>' + money(m.amount) + '</span></div>';
+          return '<div class="eod-method-row"><span>' + esc(m.method) + '</span><span>' + pmoney(m.amount) + '</span></div>';
         }).join('') + '</div></div>'
       : '';
     return '<div class="eod">' +
@@ -16500,12 +16513,12 @@
       '<div class="eod-hero">' +
         '<div class="eod-hero-label">Cash in hand</div>' +
         '<div class="eod-hero-value">' + money(d.cashInHand) + '</div>' +
-        '<div class="eod-hero-sub">Cash received ' + money(d.totCash) + ' − cash expenses ' + money(d.cashExp) + '</div>' +
+        '<div class="eod-hero-sub">Cash received ' + money(d.totCash) + ' − cash expenses ' + pmoney(d.cashExp) + '</div>' +
       '</div>' +
       '<div class="eod-stats">' +
         '<div class="eod-stat"><div class="eod-stat-k">Total received</div><div class="eod-stat-v">' + money(d.totRecv) + '</div></div>' +
         '<div class="eod-stat"><div class="eod-stat-k">Online received</div><div class="eod-stat-v">' + money(d.totOnline) + '</div></div>' +
-        '<div class="eod-stat"><div class="eod-stat-k">Expenses</div><div class="eod-stat-v">' + money(d.totExp) + '</div></div>' +
+        '<div class="eod-stat"><div class="eod-stat-k">Expenses</div><div class="eod-stat-v">' + pmoney(d.totExp) + '</div></div>' +
         '<div class="eod-stat"><div class="eod-stat-k">Bills / Qty</div><div class="eod-stat-v">' + d.rows.length + ' / ' + num(d.totQty) + '</div></div>' +
       '</div>' +
       methodList +
@@ -16718,8 +16731,8 @@
         if (ex) Object.keys(payload).forEach(function (k) { ex[k] = payload[k]; });
       } else { payload.id = uid(); db.expenses.push(payload); }
       var bal = r2(amount - paid);
-      logActivity((data.id ? 'Edited expense ' : 'Added expense ') + payload.category + ' (' + money(amount) + (bal > 0.009 ? ', balance ' + money(bal) : '') + ')', 'expense');
-      save(); closeModal(); render(); return toast(bal > 0.009 ? ('Expense saved · balance ' + money(bal)) : 'Expense saved');
+      logActivity((data.id ? 'Edited expense ' : 'Added expense ') + payload.category + ' (' + pmoney(amount) + (bal > 0.009 ? ', balance ' + pmoney(bal) : '') + ')', 'expense');
+      save(); closeModal(); render(); return toast(bal > 0.009 ? ('Expense saved · balance ' + pmoney(bal)) : 'Expense saved');
     }
 
     if (kind === 'staff') {
@@ -17103,7 +17116,7 @@
         .filter(function (m, i2, arr) { return arr.indexOf(m) === i2; }).join(' + ');
       if (String(data.note || '').trim()) pp.note = [pp.note, String(data.note).trim()].filter(Boolean).join(' · ');
       var paySup = supplierById(pp.supplierId);
-      var payDesc = payRows.map(function (x) { return x.method + ' ' + money(x.amount); }).join(' + ');
+      var payDesc = payRows.map(function (x) { return x.method + ' ' + pmoney(x.amount); }).join(' + ');
       logActivity('Paid ' + money(payAmt) + ' to ' + (paySup ? paySup.name : 'supplier') + ' for ' + pp.no + ' (' + payDesc + ')', 'purchase');
       payDraft = null;
       save(); closeModal(); render();
@@ -17299,10 +17312,10 @@
       ip.payments = (ip.payments || []).concat([{ method: method, amount: amount, at: Date.now() }]);
       ip.paid = r2(ip.paid + amount);
       ip.method = method;
-      logActivity('Received ' + money(amount) + ' (' + method + ') on bill ' + ip.no, 'payment');
+      logActivity('Received ' + pmoney(amount) + ' (' + method + ') on bill ' + ip.no, 'payment');
       save(); closeModal(); render();
       var leftAfter = r2(ip.total - ip.paid);
-      toast(leftAfter <= 0.009 ? ('Invoice settled — ' + ip.no + ' fully paid') : (money(amount) + ' received on ' + ip.no + ' · ' + money(leftAfter) + ' still due'));
+      toast(leftAfter <= 0.009 ? ('Invoice settled — ' + ip.no + ' fully paid') : (pmoney(amount) + ' received on ' + ip.no + ' · ' + money(leftAfter) + ' still due'));
       return;
     }
 
@@ -17625,7 +17638,7 @@
       pln[fld] = Math.max(0, Number(el.value) || 0);
       if (fld === 'qty') pln.qty = Math.max(1, Math.floor(pln.qty));
       var amtEl = document.querySelector('[data-line-amt="' + pln.uid + '"]');
-      if (amtEl) amtEl.textContent = money(pLineAmount(pln));
+      if (amtEl) amtEl.textContent = pmoney(pLineAmount(pln));
       var noteEl = document.querySelector('[data-split-note="' + pln.uid + '"]');
       if (noteEl) noteEl.textContent = pSplitNote(pln);
       pRecalc();
@@ -17814,7 +17827,7 @@
     if (!expAmt || !expHint) return;
     var expTotal = Math.max(0, Number(expAmt.value) || 0);
     var expDue = (expFlag && expFlag.checked) ? 0 : r2(expTotal);
-    expHint.innerHTML = money(expDue) + ' left to pay' + (expDue <= 0.009 ? (expTotal > 0 ? ' — fully paid' : '') : '');
+    expHint.innerHTML = pmoney(expDue) + ' left to pay' + (expDue <= 0.009 ? (expTotal > 0 ? ' — fully paid' : '') : '');
   }
 
   function onChange(el) {
@@ -18127,6 +18140,14 @@
     var mode = (devTheme && devTheme.mode) || S.getTheme() || ap.mode || 'light';
     var color = (devTheme && devTheme.color) || ap.color || 'red';
     applyTheme(mode, color);
+    try {
+      var _pv = localStorage.getItem('billing.privacy.v1') === '1';
+      if (_pv) document.documentElement.classList.add('privacy-on');
+      var _pi = document.getElementById('privacyIco');
+      if (_pi) _pi.innerHTML = _pv ? '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" style="opacity:.35"/><line x1="4" y1="4" x2="20" y2="20" stroke="currentColor" stroke-width="2"/>' : '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.7"/>';
+      var _pb = document.getElementById('privacyBtn');
+      if (_pb) _pb.title = _pv ? 'Show amounts' : 'Hide amounts';
+    } catch (e) {}
     logoIconSync();
     ui.rep.from = today();
     ui.rep.to = today();
