@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v356';
+           var APP_VERSION = 'v357';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -4050,7 +4050,7 @@
 
   /* v300: one row menu at a time, and it closes on a tap anywhere else.
      Every list row stores its open menu in one of these ui fields. */
-  var ROW_MENU_FIELDS = ['invMore', 'estMore', 'purchMenu', 'supMenu', 'custMore', 'expMore', 'staffMore', 'itemMore'];
+  var ROW_MENU_FIELDS = ['invMore', 'estMore', 'purchMenu', 'supMenu', 'custMore', 'expMore', 'staffMore', 'itemMore', 'custDetailMore'];
   function rowMenuOpen(field, id) {
     return !!(ui[field] && ui[field] === id);
   }
@@ -10413,24 +10413,34 @@
     var last = bills[0];
     var items = bills.reduce(function (s2, i) { return s2 + (i.lines || []).length; }, 0);
 
+    var menuOpen = ui.custDetailMore === c.id;
     return `
-      <div class="page-head"><div style="flex:1;min-width:0">
-        <div style="min-width:0">
-        <button class="page-back" type="button" data-act="cust-back">← All customers</button>
-        <h2 style="margin-top:6px;margin-bottom:4px">${esc(c.name)}</h2>
-        <div class="sub" style="white-space:normal;line-height:1.5">
-          ${c.phone ? '<div>📞 ' + esc(c.phone) + '</div>' : ''}
-          ${c.email ? '<div>✉ ' + esc(c.email) + '</div>' : ''}
-          ${c.address ? '<div>📍 ' + esc(c.address) + '</div>' : ''}
+      <div class="page-head" style="align-items:flex-start">
+        <div style="flex:1;min-width:0">
+          <button class="page-back" type="button" data-act="cust-back">← All customers</button>
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-top:6px">
+            <div style="min-width:0">
+              <h2 style="margin:0 0 4px">${esc(c.name)}</h2>
+              <div class="sub" style="white-space:normal;line-height:1.5">
+                ${c.phone ? '<div>📞 ' + esc(c.phone) + '</div>' : '<div>No phone saved</div>'}
+                ${c.email ? '<div>✉ ' + esc(c.email) + '</div>' : ''}
+                ${c.address ? '<div>📍 ' + esc(c.address) + '</div>' : ''}
+              </div>
+            </div>
+            <div style="position:relative;flex:none">
+              <button type="button" class="btn sm" data-act="cust-detail-menu" data-id="${c.id}" aria-label="More">⋮</button>
+              ${menuOpen ? `<div class="cust-menu cust-rowmenu" style="display:block;right:0;left:auto;top:36px;min-width:170px">
+                <button type="button" class="cust-rowmenu-backdrop" data-act="cust-detail-menu-close" aria-label="Close menu"></button>
+                ${c.image ? `<button type="button" data-act="cust-view-image" data-id="${c.id}">View image</button>` : ''}
+                ${due > 0.009 ? `<button type="button" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
+                ${due > 0.009 && c.phone ? `<a href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
+                <button type="button" data-act="cust-edit" data-id="${c.id}">Edit</button>
+                <button type="button" class="danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
+              </div>` : ''}
+            </div>
+          </div>
         </div>
-        </div></div>
-        <div class="row-actions">
-          ${due > 0.009 ? `<button class="btn sm primary" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
-          ${due > 0.009 && c.phone ? `<a class="btn sm" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
-          ${c.image ? '<button type="button" class="btn sm" data-act="cust-view-image" data-id="${c.id}">View image</button>' : ''}
-          <button class="btn sm" data-act="cust-edit" data-id="${c.id}">Edit</button>
-          <button class="btn sm danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
-        </div></div>
+      </div>
 
       <div class="kpi-grid">
         <div class="kpi"><div class="k">Bills</div><div class="v">${bills.length}</div>
@@ -16346,7 +16356,9 @@
       var clw = $('#custList'); if (clw) clw.innerHTML = custListHTML();
       return;
     }
-    if (action === 'cust-back') { ui.custOpen = ''; ui.custMore = ''; return render(); }
+    if (action === 'cust-back') { ui.custOpen = ''; ui.custMore = ''; ui.custDetailMore = ''; return render(); }
+    if (action === 'cust-detail-menu') { var was = ui.custDetailMore === id; rowMenuCloseAll(); ui.custDetailMore = was ? '' : id; return render(); }
+    if (action === 'cust-detail-menu-close') { ui.custDetailMore = ''; return render(); }
     if (action === 'cust-new') return customerModal(null);
     if (action === 'cust-edit') return customerModal(id);
     if (action === 'cust-view-image') {
