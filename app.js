@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v361';
+           var APP_VERSION = 'v362';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -12775,7 +12775,7 @@
       <div class="field"><label>Image</label>
         <div style="display:flex;gap:8px;align-items:center">
           <input class="inp" type="text" value="${esc(c.image)}" readonly style="flex:1;font-size:11px">
-          <button type="button" class="btn sm" onclick="document.querySelector('form[data-form=\\'customer\\'] input[data-change=\\'cust-img-upload\\']').click()">Change Image</button>
+          <button type="button" class="btn sm" data-act="cust-change-image">Change Image</button>
         </div>
       </div>
       <input type="file" accept="image/*" data-change="cust-img-upload" style="display:none">` : `
@@ -16373,6 +16373,11 @@
     if (action === 'cust-detail-menu-close') { ui.custDetailMore = ''; return render(); }
     if (action === 'cust-new') return customerModal(null);
     if (action === 'cust-edit') return customerModal(id);
+    if (action === 'cust-change-image') {
+      var f = document.querySelector('form[data-form="customer"] input[data-change="cust-img-upload"]');
+      if (f) f.click();
+      return;
+    }
     if (action === 'cust-view-image') {
       var cv = findCust(id);
       if (cv && cv.image) openImageViewer(cv.image, cv.image);
