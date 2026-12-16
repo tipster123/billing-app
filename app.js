@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v354';
+           var APP_VERSION = 'v355';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10472,7 +10472,7 @@
       <div class="hint" style="margin-top:12px">Tap a bill to open it as a PDF-style preview — from there you can share the PDF, send it on WhatsApp, download or print it.</div>`;
   }
 
-  function openImageViewer(src) {
+  function openImageViewer(src, caption) {
     if (!src) return;
     var old = document.getElementById('imgViewerOverlay');
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -10482,7 +10482,8 @@
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:9999;touch-action:none;overflow:hidden;';
     overlay.innerHTML = `
       <button type="button" data-iv="close" style="position:absolute;top:14px;right:14px;background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:999px;width:38px;height:38px;font-size:20px;cursor:pointer;z-index:2">x</button>
-      <img id="ivImg" src="${src}" alt="" style="position:absolute;left:50%;top:50%;max-width:90%;max-height:90%;object-fit:contain;transform:translate(-50%,-50%);transform-origin:center center;user-select:none;pointer-events:none;">
+      <img id="ivImg" src="${src}" alt="" style="position:absolute;left:50%;top:50%;max-width:90%;max-height:80%;object-fit:contain;transform:translate(-50%,-50%);transform-origin:center center;user-select:none;pointer-events:none;">
+      ${caption ? `<div style="position:absolute;bottom:16px;left:50%;transform:translateX(-50%);max-width:90%;color:#fff;font-size:12px;word-break:break-all;text-align:center;background:rgba(0,0,0,.6);padding:6px 10px;border-radius:8px">${caption}</div>` : ''}
     `;
     document.body.appendChild(overlay);
     var img = overlay.querySelector('#ivImg');
@@ -16350,7 +16351,7 @@
     if (action === 'cust-edit') return customerModal(id);
     if (action === 'cust-view-image') {
       var cv = findCust(id);
-      if (cv && cv.image) openImageViewer(cv.image);
+      if (cv && cv.image) openImageViewer(cv.image, cv.image);
       return;
     }
     if (action === 'cust-del') {
@@ -18293,6 +18294,7 @@
         var inp = document.querySelector('form[data-form="customer"] input[name="image"]');
         if (inp) inp.value = url;
         toast('Image uploaded');
+        openImageViewer(url, url);
       });
       return;
     }
