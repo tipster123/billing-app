@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v334';
+           var APP_VERSION = 'v338';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10776,12 +10776,47 @@
     var all = S.visibleBranches();
     if (ui.targetBranch && ui.targetBranch !== 'all' && !all.some(function (b) { return b.id === ui.targetBranch; })) ui.targetBranch = 'all';
     var pick = ui.targetBranch || 'all';
+    if (!ui.targetFilter) ui.targetFilter = 'all';
     var list = pick === 'all' ? all : all.filter(function (b) { return b.id === pick; });
-    var tabs = '<div class="itm-chips" style="margin-bottom:10px">' +
-      '<button type="button" class="itm-chip' + (pick === 'all' ? ' on' : '') + '" data-act="target-branch" data-id="all" aria-pressed="' + (pick === 'all' ? 'true' : 'false') + '">All branches</button>' +
+    var filter = ui.targetFilter || 'all';
+    list = list.filter(function (b) {
+      if (filter === 'all') return true;
+      var tg = branchTarget(b.id);
+      var st = branchMonthStats(b.id, cur.key);
+      var hasTarget = tg.sales > 0;
+      var hit = hasTarget && st.sales >= tg.sales;
+      if (filter === 'achieved') return hit;
+      if (filter === 'progress') return hasTarget && !hit;
+      if (filter === 'none') return !hasTarget;
+      return true;
+    });
+
+    var nav = '<div class="tg-top">' +
+      '<div class="tgt-nav">' +
+        '<button type="button" class="tgt-step" data-act="tgt-month" data-id="-1" aria-label="Previous month" title="Previous month">\u2039</button>' +
+        '<span class="tgt-now">' + esc(ymLabel(cur.key)) + '</span>' +
+        '<button type="button" class="tgt-step" data-act="tgt-month" data-id="1" aria-label="Next month" title="Next month">\u203a</button>' +
+      '</div>' +
+      '<div class="tg-top-actions">' +
+        '<button type="button" class="tgt-cmp" data-act="tgt-compare">Compare</button>' +
+        (S.isOwner() ? '<button type="button" class="tgt-cmp tg-set" data-act="inc-set-target">Set target</button>' : '') +
+      '</div>' +
+    '</div>';
+
+    var tabs = '<div class="tg-tabs" role="tablist" aria-label="Branch filter">' +
+      '<button type="button" role="tab" class="itm-chip' + (pick === 'all' ? ' on' : '') + '" data-act="target-branch" data-id="all" aria-selected="' + (pick === 'all' ? 'true' : 'false') + '">All branches</button>' +
       all.map(function (b) {
-        return '<button type="button" class="itm-chip' + (pick === b.id ? ' on' : '') + '" data-act="target-branch" data-id="' + esc(b.id) + '" aria-pressed="' + (pick === b.id ? 'true' : 'false') + '">' + esc(b.name) + '</button>';
+        return '<button type="button" role="tab" class="itm-chip' + (pick === b.id ? ' on' : '') + '" data-act="target-branch" data-id="' + esc(b.id) + '" aria-selected="' + (pick === b.id ? 'true' : 'false') + '">' + esc(b.name) + '</button>';
       }).join('') + '</div>';
+
+    var filterTabs = '<div class="tg-filters" role="group" aria-label="Status filter">' +
+      '<button type="button" class="tg-filter' + (filter === 'all' ? ' on' : '') + '" data-act="target-filter" data-id="all">All</button>' +
+      '<button type="button" class="tg-filter' + (filter === 'achieved' ? ' on' : '') + '" data-act="target-filter" data-id="achieved">Achieved</button>' +
+      '<button type="button" class="tg-filter' + (filter === 'progress' ? ' on' : '') + '" data-act="target-filter" data-id="progress">In progress</button>' +
+      '<button type="button" class="tg-filter' + (filter === 'none' ? ' on' : '') + '" data-act="target-filter" data-id="none">No target</button>' +
+    '</div>';
+
+    var sumSales = 0, sumTarget = 0;
     var rows = '';
     list.forEach(function (b) {
       var tg = branchTarget(b.id);
@@ -10789,27 +10824,72 @@
       var was = branchMonthStats(b.id, prev.key);
       var pct = targetPct(st.sales, tg.sales);
       var hit = tg.sales > 0 && st.sales >= tg.sales;
+      var hasTarget = tg.sales > 0;
+      sumSales += st.sales;
+      sumTarget += Number(tg.sales || 0);
+
       var cmp = '';
       if (tg.sales > 0 && was.sales > 0) {
         var ch = Math.round((st.sales - was.sales) / was.sales * 100);
         cmp = '<span class="tcmp ' + (ch > 0 ? 'up' : (ch < 0 ? 'down' : '')) + '">' +
           (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs last month</span>';
       }
-      rows += '<div class="rrow"><div class="grow"><div class="title">' + esc(b.name) + '</div>' +
-        '<div class="sub">Sales ' + money(st.sales) + ' / ' + money(tg.sales || 0) + ' \u00b7 ' + pct + '%' +
-        (tg.profit && showProfit ? (' \u00b7 Profit ' + money(st.profit) + ' / ' + money(tg.profit)) : '') +
-        (tg.incentive ? (' \u00b7 Reward ' + money(tg.incentive)) : '') + '</div>' + cmp + '</div>' +
-        '<div class="amt">' + (tg.sales > 0 ? (hit ? '<span class="badge ok">Achieved</span>' : '<span class="badge">' + pct + '%</span>') : '<span class="badge">No target</span>') + '</div></div>';
-    });
-    if (!rows) rows = '<div class="empty sm">No branch is visible yet.</div>';
-    var nav = '<div class="tgt-nav"><button type="button" class="tgt-step" data-act="tgt-month" data-id="-1" title="Previous month">\u2039</button>' +
-      '<span class="tgt-month">' + esc(ymLabel(cur.key)) + '</span>' +
-      '<button type="button" class="tgt-step" data-act="tgt-month" data-id="1" title="Next month">\u203a</button>' +
-      '<button type="button" class="tgt-cmp" data-act="tgt-compare" title="Compare months, people or branches">Compare</button>' +
-      (S.isOwner() ? '<button type="button" class="tgt-cmp" data-act="inc-set-target" title="Set a branch target">Set target</button>' : '') +
+
+      var status = !hasTarget
+        ? '<span class="tg-status muted">No target</span>'
+        : (hit ? '<span class="tg-status ok">Achieved</span>' : '<span class="tg-status">' + pct + '%</span>');
+
+      var detail = [];
+      if (tg.profit && showProfit) detail.push('Profit ' + esc(money(st.profit)) + ' / ' + esc(money(tg.profit)));
+      if (tg.incentive) detail.push('Reward ' + esc(money(tg.incentive)));
+      if (hasTarget && !hit) detail.push('Left ' + esc(money(Math.max(0, r2(tg.sales - st.sales)))));
+      var detailHtml = (detail.length ? '<div class="tg-detail">' + detail.map(function (d) { return '<span>' + d + '</span>'; }).join('') + '</div>' : '');
+
+      rows += '<div class="tg-row">' +
+        '<div class="tg-row-main">' +
+          '<div class="tg-name">' + esc(b.name) + '</div>' +
+          '<div class="tg-amount">' + esc(money(st.sales)) + ' <span class="tg-amount-of">/ ' + esc(money(tg.sales || 0)) + '</span></div>' +
+          '<div class="tg-reached' + (hit ? ' ok' : '') + '">' + (hasTarget ? (pct + '%') : '—') + '</div>' +
+        '</div>' +
+        '<div class="tg-bar" aria-hidden="true"><span class="' + (hit ? 'hit' : '') + '" style="width:' + Math.min(100, pct) + '%"></span></div>' +
+        '<div class="tg-row-foot">' +
+          '<div class="tg-sub-left">' + status + (cmp ? '<span class="tg-dot">·</span>' + cmp : '') + '</div>' +
+          (detailHtml ? detailHtml : '') +
+        '</div>' +
       '</div>';
-    return '<div class="page-head"><div><h2>Target</h2><div class="sub">Target details for all branches.</div></div></div>' +
-      '<div class="card"><div class="tgt-head">' + nav + '</div>' + tabs + '<div class="rows" style="margin-top:8px">' + rows + '</div></div>';
+    });
+
+    if (!rows) rows = '<div class="empty sm">No branch is visible yet.</div>';
+
+    var overallPct = targetPct(sumSales, sumTarget);
+    var overallHit = sumTarget > 0 && sumSales >= sumTarget;
+    var footText = sumTarget <= 0 ? 'Set a target to track progress' : (overallHit ? 'Target achieved' : ('Left ' + esc(money(Math.max(0, r2(sumTarget - sumSales))))));
+    return '<div class="page-head"><div><h2>Target</h2><div class="sub">Branch targets for ' + esc(ymLabel(cur.key)) + '</div></div></div>' +
+      '<div class="tg-hero">' +
+        '<div class="tg-hero-top">' +
+          '<div>' +
+            '<div class="tg-hero-k">Total sales</div>' +
+            '<div class="tg-hero-v">' + esc(money(sumSales)) + '</div>' +
+            '<div class="tg-hero-sub">of ' + esc(money(sumTarget)) + ' target</div>' +
+          '</div>' +
+          '<div class="tg-hero-right">' +
+            '<div class="tg-hero-pct">' + (sumTarget > 0 ? (overallPct + '%') : '—') + '</div>' +
+            '<div class="tg-hero-status">' + (sumTarget > 0 ? (overallHit ? 'Achieved' : 'In progress') : 'No target') + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="tg-hero-bar"><span class="' + (overallHit ? 'hit' : '') + '" style="width:' + Math.min(100, overallPct) + '%"></span></div>' +
+        '<div class="tg-hero-foot">' +
+          '<span>' + footText + '</span>' +
+          '<span class="tg-hero-month">' + esc(ymLabel(cur.key)) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card tg-card">' +
+        nav +
+        tabs +
+        filterTabs +
+        '<div class="tg-list-head"><span>Branch</span><span>Sales / Target</span><span>Reached</span></div>' +
+        '<div class="tg-list">' + rows + '</div>' +
+      '</div>';
   }
 
   function viewReports() {
@@ -15059,6 +15139,10 @@
     }
     if (action === 'target-branch') {
       ui.targetBranch = id || 'all';
+      return render();
+    }
+    if (action === 'target-filter') {
+      ui.targetFilter = id || 'all';
       return render();
     }
     if (action === 'exp-chart') {
