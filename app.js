@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v363';
+           var APP_VERSION = 'v364';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10416,28 +10416,34 @@
     var menuOpen = ui.custDetailMore === c.id;
     return `
       <div class="cust-detail">
-        <div class="page-head" style="align-items:center;gap:10px">
+        <div style="margin-bottom:8px">
           <button class="page-back" type="button" data-act="cust-back" style="margin:0">← Back</button>
-          <h2 style="flex:1;margin:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</h2>
-          ${due > 0.009 ? `<span class="badge bad" style="flex:none">${money(due)} due</span>` : `<span class="badge ok" style="flex:none">Settled</span>`}
-          <div style="position:relative;flex:none">
-            <button type="button" class="btn sm" data-act="cust-detail-menu" data-id="${c.id}" aria-label="More" style="padding:4px 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
-            ${menuOpen ? `<div class="cust-menu cust-rowmenu" style="display:block;right:0;left:auto;top:36px;min-width:170px;padding:6px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:50">
-              <button type="button" class="cust-rowmenu-backdrop" data-act="cust-detail-menu-close" aria-label="Close menu"></button>
-              ${c.image ? `<button type="button" style="border-radius:8px" data-act="cust-view-image" data-id="${c.id}">View image</button>` : ''}
-              ${due > 0.009 ? `<button type="button" style="border-radius:8px" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
-              ${due > 0.009 && c.phone ? `<a style="border-radius:8px;display:flex;align-items:center;padding:8px 10px;font-size:13px" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
-              <button type="button" style="border-radius:8px" data-act="cust-edit" data-id="${c.id}">Edit</button>
-              <button type="button" style="border-radius:8px" class="danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
-            </div>` : ''}
-          </div>
         </div>
 
-        <div class="card" style="padding:12px;margin-bottom:10px">
-          <div style="display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted)">
-            ${c.phone ? `<span>📞 ${esc(c.phone)}</span>` : '<span>📞 No phone</span>'}
-            ${c.email ? `<span>✉ ${esc(c.email)}</span>` : ''}
-            ${c.address ? `<span>📍 ${esc(c.address)}</span>` : ''}
+        <div class="card" style="padding:14px;margin-bottom:10px">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+                <h2 style="margin:0;font-size:20px;line-height:1.2">${esc(c.name)}</h2>
+                ${due > 0.009 ? `<span class="badge bad" style="flex:none">${money(due)} due</span>` : `<span class="badge ok" style="flex:none">Settled</span>`}
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted);line-height:1.4">
+                <div>📞 ${c.phone ? esc(c.phone) : 'No phone'}</div>
+                ${c.email ? `<div>✉ ${esc(c.email)}</div>` : ''}
+                ${c.address ? `<div>📍 ${esc(c.address)}</div>` : ''}
+              </div>
+            </div>
+            <div style="position:relative;flex:none">
+              <button type="button" class="btn sm" data-act="cust-detail-menu" data-id="${c.id}" aria-label="More" style="padding:6px 8px;border-radius:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+              ${menuOpen ? `<div class="cust-menu cust-rowmenu" style="display:block;right:0;left:auto;top:40px;min-width:180px;padding:6px;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.14);z-index:50;transform-origin:top right;animation:custMenuIn .14s ease-out">
+                <button type="button" class="cust-rowmenu-backdrop" data-act="cust-detail-menu-close" aria-label="Close menu"></button>
+                ${c.image ? `<button type="button" style="border-radius:8px;padding:10px 10px" data-act="cust-view-image" data-id="${c.id}">View image</button>` : ''}
+                ${due > 0.009 ? `<button type="button" style="border-radius:8px;padding:10px 10px" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
+                ${due > 0.009 && c.phone ? `<a style="border-radius:8px;display:flex;align-items:center;padding:10px 10px;font-size:13px" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
+                <button type="button" style="border-radius:8px;padding:10px 10px" data-act="cust-edit" data-id="${c.id}">Edit</button>
+                <button type="button" style="border-radius:8px;padding:10px 10px" class="danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
+              </div>` : ''}
+            </div>
           </div>
         </div>
 

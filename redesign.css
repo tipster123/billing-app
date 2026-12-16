@@ -3711,3 +3711,5 @@ html[data-theme="dark"] .sd-chip,html[data-theme="dark"] .sd-perm-gt span{backgr
 .tg-filter{height:24px;padding:0 10px;border:1px solid var(--line,#e3e8f0);border-radius:999px;background:var(--surface-2,#f8fafc);color:var(--muted,#64748b);font-size:11px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center}
 .tg-filter.on{background:var(--brand,#2563eb);color:#fff;border-color:var(--brand,#2563eb)}
 .tg-filter:active{transform:scale(.96)}
+
+@keyframes custMenuIn { from { opacity:0; transform:scale(.96) translateY(-4px); } to { opacity:1; transform:scale(1) translateY(0); } }
