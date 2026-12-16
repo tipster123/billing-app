@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v348';
+           var APP_VERSION = 'v349';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10414,10 +10414,13 @@
     var items = bills.reduce(function (s2, i) { return s2 + (i.lines || []).length; }, 0);
 
     return `
-      <div class="page-head"><div>
+      <div class="page-head"><div style="display:flex;gap:12px;align-items:center">
+        ${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none">` : ''}
+        <div>
         <button class="page-back" type="button" data-act="cust-back">← All customers</button>
         <h2 style="margin-top:10px">${esc(c.name)}</h2>
-        <div class="sub">${esc(c.phone || 'no phone')}${c.email ? ' · ' + esc(c.email) : ''}${c.address ? ' · ' + esc(c.address) : ''}</div></div>
+        <div class="sub">${esc(c.phone || 'no phone')}${c.email ? ' · ' + esc(c.email) : ''}${c.address ? ' · ' + esc(c.address) : ''}</div>
+        </div></div>
         <div class="row-actions">
           ${due > 0.009 ? `<button class="btn sm primary" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
           ${due > 0.009 && c.phone ? `<a class="btn sm" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
