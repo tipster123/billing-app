@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v352';
+           var APP_VERSION = 'v353';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -12756,6 +12756,7 @@
       <div id="custDupMatches">${c ? '' : ''}</div>
       <div class="field"><label>Address</label><input class="inp" name="address" value="${esc(c ? c.address : '')}"></div>
       <div class="field"><label>Image URL</label><input class="inp" type="url" name="image" value="${esc(c ? (c.image || '') : '')}" placeholder="https://...jpg"></div>
+      <div class="field"><label>Or upload to Telegram</label><input class="inp" type="file" accept="image/*" data-change="cust-img-upload"></div>
       <div id="custFormErr" class="field-error" style="display:none"></div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
@@ -15076,6 +15077,33 @@
         } catch (e) {}
       }).catch(function () {});
     } catch (e) {}
+  }
+  function tgUploadCustomerImage(file, cb) {
+    try {
+      var s = tgBackupGet();
+      if (!s.token) { toast('Add bot token in Settings first'); return; }
+      var chatId = (db && db.settings && db.settings.tgImageChatId) ? db.settings.tgImageChatId : '-1005901239121';
+      var fd = new FormData();
+      fd.append('chat_id', chatId);
+      fd.append('photo', file);
+      toast('Uploading image...');
+      fetch('https://api.telegram.org/bot' + s.token + '/sendPhoto', { method: 'POST', body: fd })
+        .then(function (res) { return res.json(); })
+        .then(function (j) {
+          if (!j || !j.ok) throw new Error((j && j.description) || 'Upload failed');
+          var photos = j.result.photo || [];
+          if (!photos.length) throw new Error('No photo returned');
+          var fid = photos[photos.length - 1].file_id;
+          return fetch('https://api.telegram.org/bot' + s.token + '/getFile?file_id=' + encodeURIComponent(fid));
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (gj) {
+          if (!gj || !gj.ok) throw new Error((gj && gj.description) || 'getFile failed');
+          var url = 'https://api.telegram.org/file/bot' + s.token + '/' + gj.result.file_path;
+          if (typeof cb === 'function') cb(url);
+        })
+        .catch(function (err) { toast((err && err.message) ? err.message : 'Upload failed'); });
+    } catch (e) { toast('Upload failed'); }
   }
   function tgBackupTick() {
     var s = tgBackupGet();
@@ -18258,6 +18286,15 @@
   function onChange(el) {
     var kind = el.getAttribute('data-change');
     if (!kind) return;
+    if (kind === 'cust-img-upload') {
+      var f = el.files && el.files[0];
+      if (!f) return;
+      tgUploadCustomerImage(f, function (url) {
+        var inp = document.querySelector('form[data-form="customer"] input[name="image"]');
+        if (inp) inp.value = url;
+      });
+      return;
+    }
     if (kind === 'inv-delivered') {
       var dv = invById(el.getAttribute('data-id'));
       if (!dv) return;

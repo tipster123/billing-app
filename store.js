@@ -162,7 +162,7 @@ window.Store = (function () {
         receiptStyle: 'a5',
         terms: 'Thank you for your business. Goods once sold are exchangeable within 7 days with this bill.',
         termsList: ['Thank you for your business.', 'Goods once sold are exchangeable within 7 days with this bill.'],
-        extraCharges: [], billFields: [], logo: '', expenseCats: ['Rent', 'Salary', 'Electricity', 'Water', 'Transport', 'Supplies', 'Maintenance', 'Marketing', 'Other'],
+        extraCharges: [], billFields: [], logo: '', tgImageChatId: '-1005901239121', expenseCats: ['Rent', 'Salary', 'Electricity', 'Water', 'Transport', 'Supplies', 'Maintenance', 'Marketing', 'Other'],
         printTextSize: 'small', pageSize: 'auto', orientation: 'auto', billTheme: 'default',
         printRepeatHeader: true, printCompanyName: true, companyNameSize: 'medium',
         printLogo: true, printAddress: true, printEmail: true, printPhone: true,
