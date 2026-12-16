@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v343';
+           var APP_VERSION = 'v344';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -6257,7 +6257,7 @@
     expenses: {
       ph: 'Search category, note, mode or staff…',
       fields: [
-        { k: 'category', label: 'Category', t: 'sel', opts: function () { return anyOpt('Any category').concat(pairs(EXP_CATS)); } },
+        { k: 'category', label: 'Category', t: 'sel', opts: function () { return anyOpt('Any category').concat(pairs(expCats())); } },
         { k: 'method', label: 'Mode', t: 'sel', opts: function () { return anyOpt('Any mode').concat(pairs(['Cash', 'UPI', 'Card', 'Bank transfer', 'Cheque'])); } },
         { k: 'from', label: 'From date', t: 'date' },
         { k: 'to', label: 'To date', t: 'date' },
@@ -10467,6 +10467,11 @@
 
   /* ----------------------------------------------------------------- expenses */
   var EXP_CATS = ['Rent', 'Salary', 'Electricity', 'Water', 'Transport', 'Supplies', 'Maintenance', 'Marketing', 'Other'];
+  function expCats() {
+    var s = (db && db.settings) ? db.settings : {};
+    if (Array.isArray(s.expenseCats) && s.expenseCats.length) return s.expenseCats.slice();
+    return EXP_CATS.slice();
+  }
   /* ------------------------------------------- expenses: income vs expenses */
   /* Colour column chart on the Expenses page. Income is the branch's billed
      total per month; expenses use the recorded amount (paid + outstanding),
@@ -12768,8 +12773,8 @@
       <input type="hidden" name="id" value="${x ? x.id : ''}">
       <div class="grid2">
         <div class="field"><label>Date</label><input class="inp" type="date" name="date" value="${x ? x.date : today()}" required></div>
-        <div class="field"><label>Category</label><select class="inp" name="category" data-change="exp-cat">${EXP_CATS.map(function (c) {
-          return `<option${x && x.category === c ? ' selected' : ''}>${c}</option>`;
+        <div class="field"><label>Category${S.isOwner() ? ' <button type="button" class="btn btn-sm" data-act="exp-cat-new" style="float:right">+ New</button>' : ''}</label><select class="inp" name="category" data-change="exp-cat">${expCats().map(function (c) {
+          return `<option${x && x.category === c ? ' selected' : ''}>${esc(c)}</option>`;
         }).join('')}</select></div>
       </div>
       <div class="field" id="expStaffField" style="display:${(x && x.category === 'Salary') ? 'block' : 'none'}">
@@ -16267,6 +16272,22 @@
 
     if (action === 'exp-new') { ui.expMore = ''; return expenseModal(null); }
     if (action === 'exp-edit') { ui.expMore = ''; return expenseModal(id); }
+    if (action === 'exp-cat-new') {
+      if (!S.isOwner()) return toast('Only the owner can add categories');
+      var nm = prompt('New expense category name:');
+      nm = nm ? String(nm).trim() : '';
+      if (!nm) return;
+      if (!db.settings) db.settings = {};
+      if (!Array.isArray(db.settings.expenseCats)) db.settings.expenseCats = expCats();
+      var dup = db.settings.expenseCats.some(function (c) { return String(c).toLowerCase() === nm.toLowerCase(); });
+      if (dup) return toast('Category already exists');
+      db.settings.expenseCats.push(nm);
+      save();
+      var idEl = document.querySelector('form[data-form="expense"] input[name="id"]');
+      var curId = idEl ? idEl.value : '';
+      expenseModal(curId || null);
+      return toast('Category added');
+    }
     if (action === 'exp-del') {
       ui.expMore = '';
       if (!can('expense.edit')) return toast('No permission');
