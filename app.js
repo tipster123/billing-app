@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v341';
+           var APP_VERSION = 'v342';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -16966,7 +16966,9 @@
         });
         db.items.push(it);
       }
-      logActivity((existing ? 'Edited item ' : 'Added item ') + name + (payload.discontinued ? ' (discontinued)' : ''), 'item');
+      var itemMsg = (existing ? 'Edited item ' : 'Added item ') + name + (payload.discontinued ? ' (discontinued)' : '');
+      if (!existing && can('price.edit')) itemMsg += ' — price ' + money(r2(Number(data.price) || 0));
+      logActivity(itemMsg, 'item');
       if (ui.resumePurchaseAfterItem && typeof pDraft !== 'undefined' && pDraft && typeof purchaseModal === 'function') {
         ui.resumePurchaseAfterItem = false;
         save(); render(); closeModal();
