@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v353';
+           var APP_VERSION = 'v354';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10427,7 +10427,7 @@
         <div class="row-actions">
           ${due > 0.009 ? `<button class="btn sm primary" data-act="dues-open" data-id="${c.id}">Receive payment</button>` : ''}
           ${due > 0.009 && c.phone ? `<a class="btn sm" href="${reminderLink(c, due)}" target="_blank" rel="noopener">Send reminder</a>` : ''}
-          ${c.image ? '<button class="btn sm" data-act="cust-view-image" data-id="${c.id}" onclick="window.openCustImage && window.openCustImage(\'' + c.id + '\');return false;">View image</button>' : ''}
+          ${c.image ? '<button type="button" class="btn sm" data-act="cust-view-image" data-id="${c.id}">View image</button>' : ''}
           <button class="btn sm" data-act="cust-edit" data-id="${c.id}">Edit</button>
           <button class="btn sm danger" data-act="del-ask" data-kind="customer" data-id="${c.id}">Delete</button>
         </div></div>
@@ -18292,6 +18292,7 @@
       tgUploadCustomerImage(f, function (url) {
         var inp = document.querySelector('form[data-form="customer"] input[name="image"]');
         if (inp) inp.value = url;
+        toast('Image uploaded');
       });
       return;
     }
