@@ -1210,7 +1210,7 @@
   /* keep printed/PDF invoice paper light */
   html[data-theme="dark"] .bill-preview .paper,
   html[data-theme="dark"] .bill-preview .inv,
-  html[data-theme="dark"] .bill-preview .inv *{color:inherit}
+  html[data-theme="dark"] .bill-preview .inv *{color:#111 !important}
 
 }
 

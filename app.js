@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v344';
+           var APP_VERSION = 'v345';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -14838,6 +14838,7 @@
             </label>
             <button class="btn" data-act="pdf-wa" data-id="${inv.id}">WhatsApp</button>
             <button class="btn sm ghost" data-act="pdf-wa-image" data-id="${inv.id}">Attach image</button>
+            <button class="btn" data-act="tg-send-inv" data-id="${inv.id}">Send to Telegram</button>
           </div>
           ${!paid ? `<div class="bp-section">
             <button class="btn sm primary" data-act="inv-pay-record" data-id="${inv.id}">Settle invoice</button>
@@ -14994,7 +14995,7 @@
           var fd = new FormData();
           fd.append('chat_id', s.chatId);
           fd.append('caption', '[' + shop + '] ' + who + ': Bill ' + inv.no + ' — ' + money(inv.total));
-          fd.append('document', pdf.blob, pdf.name);
+          fd.append('document', pdf.blob, pdf.name + '.pdf');
           fetch('https://api.telegram.org/bot' + s.token + '/sendDocument', { method: 'POST', body: fd }).catch(function () {});
         } catch (e) {}
       }).catch(function () {});
@@ -15579,7 +15580,7 @@
       closeModal();
       return saveBill(el ? el.getAttribute('data-mode') : mode);
     }
-    if (action === 'pdf-share' || action === 'pdf-wa' || action === 'pdf-download' || action === 'pdf-print') {
+    if (action === 'pdf-share' || action === 'pdf-wa' || action === 'pdf-download' || action === 'pdf-print' || action === 'tg-send-inv') {
       /* the picker next to the buttons is the truth: take the layout straight
          from it, so a share can never fall back to another page */
       var pdfSel = document.getElementById('billLayoutSel');
@@ -15591,6 +15592,7 @@
     if (action === 'pdf-wa-image') return shareImageToWhatsApp(id, ui.previewStyle);
     if (action === 'pdf-download') return downloadPdf(id, ui.previewStyle);
     if (action === 'pdf-print') return printInvoice(id, ui.previewStyle);
+    if (action === 'tg-send-inv') { var _inv = invById(id); if (_inv) { tgSendInvoicePdf(_inv); toast('Sending to Telegram...'); } return; }
     if (action === 'inv-zoom-in' || action === 'inv-zoom-out' || action === 'inv-zoom-fit') {
       var zbox = document.querySelector('.bill-preview');
       if (!zbox) return;
