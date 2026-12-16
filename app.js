@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v359';
+           var APP_VERSION = 'v360';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10498,7 +10498,11 @@
     document.body.appendChild(overlay);
     var img = overlay.querySelector('#ivImg');
     function apply() { img.style.transform = 'translate(calc(-50% + ' + tx + 'px), calc(-50% + ' + ty + 'px)) scale(' + scale + ')'; }
-    overlay.querySelector('[data-iv="close"]').onclick = function () { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+    var closeBtn = overlay.querySelector('[data-iv="close"]');
+    function closeViewer() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+    closeBtn.onclick = closeViewer;
+    closeBtn.ontouchend = function (e) { e.preventDefault(); closeViewer(); };
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeViewer(); });
     overlay.addEventListener('click', function (e) { if (e.target === overlay) { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); } });
 
     // one finger pan
