@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v333';
+           var APP_VERSION = 'v334';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -2716,6 +2716,7 @@
     { id: 'expenses', label: 'Expenses', icon: 'money', perm: 'expenses', title: 'Expenses' },
     { id: 'reports', label: 'Reports', icon: 'chart', perm: 'reports', title: 'Reports' },
     { id: 'incentives', label: 'Incentives', icon: 'money', perm: 'dashboard', title: 'Target incentives' },
+    { id: 'target', label: 'Target', icon: 'chart', perm: 'dashboard', title: 'Target' },
     { id: 'staff', label: 'Staff & access', icon: 'staff', perm: 'staff', title: 'Staff & access' },
     { id: 'bin', label: 'Bin', icon: 'bin', perm: 'settings', title: 'Bin' },
     { id: 'settings', label: 'Settings', icon: 'gear', perm: 'settings', title: 'Settings' },
@@ -2778,6 +2779,7 @@
     if (id === 'direct') return !!S.isOwner();
     if (id === 'profile') return !!S.currentStaff();
     if (id === 'incentives') return !!S.currentStaff();
+    if (id === 'target') return !!S.currentStaff();
     if (id === 'purchases') return !!(can('purchases') || canSubmitPurchase());
     if (id === 'damage') return !!(can('damage') || can('damage.entry') || can('damage.settle') || can('damage.delete'));
     var d = tabDef(id);
@@ -3260,6 +3262,7 @@
       else if (ui.tab === 'expenses') v.innerHTML = viewExpenses();
       else if (ui.tab === 'reports') v.innerHTML = viewReports();
       else if (ui.tab === 'incentives') v.innerHTML = viewIncentives();
+      else if (ui.tab === 'target') v.innerHTML = viewTarget();
       else if (ui.tab === 'staff') v.innerHTML = viewStaff();
       else if (ui.tab === 'profile') v.innerHTML = viewProfile();
       else if (ui.tab === 'compare') v.innerHTML = viewCompare();
@@ -10764,6 +10767,51 @@
       '<div class="card"><h3>Your branches this month</h3><div class="rows" style="margin-top:8px">' + rows + '</div></div>';
   }
 
+  function viewTarget() {
+    if (!ui.tgtMonth) ui.tgtMonth = ymNow();
+    var ym = ui.tgtMonth;
+    var cur = ymRange(ym);
+    var prev = ymRange(ymShift(cur.key, -1), Number(cur.to.slice(8, 10)));
+    var showProfit = can('profit.view');
+    var all = S.visibleBranches();
+    if (ui.targetBranch && ui.targetBranch !== 'all' && !all.some(function (b) { return b.id === ui.targetBranch; })) ui.targetBranch = 'all';
+    var pick = ui.targetBranch || 'all';
+    var list = pick === 'all' ? all : all.filter(function (b) { return b.id === pick; });
+    var tabs = '<div class="itm-chips" style="margin-bottom:10px">' +
+      '<button type="button" class="itm-chip' + (pick === 'all' ? ' on' : '') + '" data-act="target-branch" data-id="all" aria-pressed="' + (pick === 'all' ? 'true' : 'false') + '">All branches</button>' +
+      all.map(function (b) {
+        return '<button type="button" class="itm-chip' + (pick === b.id ? ' on' : '') + '" data-act="target-branch" data-id="' + esc(b.id) + '" aria-pressed="' + (pick === b.id ? 'true' : 'false') + '">' + esc(b.name) + '</button>';
+      }).join('') + '</div>';
+    var rows = '';
+    list.forEach(function (b) {
+      var tg = branchTarget(b.id);
+      var st = branchMonthStats(b.id, cur.key);
+      var was = branchMonthStats(b.id, prev.key);
+      var pct = targetPct(st.sales, tg.sales);
+      var hit = tg.sales > 0 && st.sales >= tg.sales;
+      var cmp = '';
+      if (tg.sales > 0 && was.sales > 0) {
+        var ch = Math.round((st.sales - was.sales) / was.sales * 100);
+        cmp = '<span class="tcmp ' + (ch > 0 ? 'up' : (ch < 0 ? 'down' : '')) + '">' +
+          (ch > 0 ? '\u2191 +' : (ch < 0 ? '\u2193 ' : '')) + ch + '% vs last month</span>';
+      }
+      rows += '<div class="rrow"><div class="grow"><div class="title">' + esc(b.name) + '</div>' +
+        '<div class="sub">Sales ' + money(st.sales) + ' / ' + money(tg.sales || 0) + ' \u00b7 ' + pct + '%' +
+        (tg.profit && showProfit ? (' \u00b7 Profit ' + money(st.profit) + ' / ' + money(tg.profit)) : '') +
+        (tg.incentive ? (' \u00b7 Reward ' + money(tg.incentive)) : '') + '</div>' + cmp + '</div>' +
+        '<div class="amt">' + (tg.sales > 0 ? (hit ? '<span class="badge ok">Achieved</span>' : '<span class="badge">' + pct + '%</span>') : '<span class="badge">No target</span>') + '</div></div>';
+    });
+    if (!rows) rows = '<div class="empty sm">No branch is visible yet.</div>';
+    var nav = '<div class="tgt-nav"><button type="button" class="tgt-step" data-act="tgt-month" data-id="-1" title="Previous month">\u2039</button>' +
+      '<span class="tgt-month">' + esc(ymLabel(cur.key)) + '</span>' +
+      '<button type="button" class="tgt-step" data-act="tgt-month" data-id="1" title="Next month">\u203a</button>' +
+      '<button type="button" class="tgt-cmp" data-act="tgt-compare" title="Compare months, people or branches">Compare</button>' +
+      (S.isOwner() ? '<button type="button" class="tgt-cmp" data-act="inc-set-target" title="Set a branch target">Set target</button>' : '') +
+      '</div>';
+    return '<div class="page-head"><div><h2>Target</h2><div class="sub">Target details for all branches.</div></div></div>' +
+      '<div class="card"><div class="tgt-head">' + nav + '</div>' + tabs + '<div class="rows" style="margin-top:8px">' + rows + '</div></div>';
+  }
+
   function viewReports() {
     var from = ui.rep.from || today(), to = ui.rep.to || today();
     /* the report reads one branch or, with All branches, every branch at once */
@@ -15007,6 +15055,10 @@
       var nextYm = step === 0 ? ymNow() : ymShift(ymRange(ui.tgtMonth).key, step);
       if (nextYm > ymNow()) nextYm = ymNow();
       ui.tgtMonth = nextYm;
+      return render();
+    }
+    if (action === 'target-branch') {
+      ui.targetBranch = id || 'all';
       return render();
     }
     if (action === 'exp-chart') {
