@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v331';
+           var APP_VERSION = 'v332';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11710,6 +11710,21 @@
           <label class="btn" style="cursor:pointer">Restore backup<input type="file" accept="application/json,.json" data-change="restore" hidden></label>
         </div></div>
 
+      <div class="card"><h3>Telegram backup</h3>
+        <div class="sub" style="margin-bottom:12px">Send a backup file to your Telegram bot. This works on this device only. The token and chat ID stay on this device.</div>
+        <div class="field"><label>Bot token</label><input class="inp" type="password" id="tgBotToken" placeholder="Paste bot token" value="${esc(tgBackupGet().token || '')}" autocomplete="off"></div>
+        <div class="field"><label>Chat ID</label><input class="inp" type="text" id="tgChatId" placeholder="For example: 123456789" value="${esc(tgBackupGet().chatId || '')}" autocomplete="off"></div>
+        <div class="grid2">
+          <label class="check" style="margin-top:8px"><input type="checkbox" id="tgAutoOn"${tgBackupGet().auto ? ' checked' : ''}> Automatic backup</label>
+          <div class="field"><label>Daily time</label><input class="inp" type="time" id="tgAutoTime" value="${esc(tgBackupGet().time || '21:00')}"></div>
+        </div>
+        <div class="hint" id="tgBackupStatus" style="margin-top:8px">${esc(tgBackupStatusText())}</div>
+        <div class="row-actions" style="margin-top:12px">
+          <button class="btn" type="button" data-act="tg-backup-save">Save settings</button>
+          <button class="btn primary" type="button" data-act="tg-backup-now">Send backup now</button>
+        </div>
+      </div>
+
       <div class="sett-cat" id="setcat-app"><span class="sett-cat-no">5</span><div class="sett-cat-main"><div class="sett-cat-t">App &amp; all data</div><div class="sub">App version, and owner-only download or delete.</div></div></div>
       <div class="card"><h3>App version</h3>
         <div class="sub" style="margin-bottom:10px">The copy of the app running on this device. Mention this if something looks wrong.</div>
@@ -14732,6 +14747,113 @@
   }
 
   /* ----------------------------------------------------------------- actions */
+  /* ----------------------------------------------------------------- telegram backup */
+  var TG_BACKUP_KEY = 'billing.tgBackup.v1';
+  function tgBackupGet() {
+    try {
+      var raw = localStorage.getItem(TG_BACKUP_KEY);
+      var o = raw ? JSON.parse(raw) : {};
+      return {
+        token: String(o.token || '').trim(),
+        chatId: String(o.chatId || '').trim(),
+        auto: !!o.auto,
+        time: String(o.time || '21:00'),
+        lastAt: o.lastAt || '',
+        lastOk: !!o.lastOk,
+        lastMsg: String(o.lastMsg || ''),
+        lastAutoDay: String(o.lastAutoDay || '')
+      };
+    } catch (e) { return { token: '', chatId: '', auto: false, time: '21:00', lastAt: '', lastOk: false, lastMsg: '', lastAutoDay: '' }; }
+  }
+  function tgBackupSet(patch) {
+    var cur = tgBackupGet();
+    Object.keys(patch || {}).forEach(function (k) { cur[k] = patch[k]; });
+    try { localStorage.setItem(TG_BACKUP_KEY, JSON.stringify(cur)); } catch (e) {}
+    return cur;
+  }
+  function tgBackupStatusText() {
+    var s = tgBackupGet();
+    if (!s.lastAt) return s.auto ? ('Automatic backup is on. Time: ' + (s.time || '21:00') + '. No backup sent yet.') : 'Automatic backup is off.';
+    var when = new Date(s.lastAt);
+    var label = isNaN(when.getTime()) ? s.lastAt : when.toLocaleString();
+    return (s.lastOk ? 'Last backup: ' : 'Last backup failed: ') + label + (s.lastMsg ? (' — ' + s.lastMsg) : '');
+  }
+  function tgBackupSaveFromUI() {
+    var tokenEl = document.getElementById('tgBotToken');
+    var chatEl = document.getElementById('tgChatId');
+    var autoEl = document.getElementById('tgAutoOn');
+    var timeEl = document.getElementById('tgAutoTime');
+    var cur = tgBackupGet();
+    tgBackupSet({
+      token: tokenEl ? String(tokenEl.value || '').trim() : cur.token,
+      chatId: chatEl ? String(chatEl.value || '').trim() : cur.chatId,
+      auto: autoEl ? !!autoEl.checked : cur.auto,
+      time: timeEl ? (timeEl.value || '21:00') : cur.time
+    });
+    var st = document.getElementById('tgBackupStatus');
+    if (st) st.textContent = tgBackupStatusText();
+  }
+  function tgBackupSendNow(silent) {
+    var s = tgBackupGet();
+    if (!s.token || !s.chatId) {
+      if (!silent) toast('Add bot token and chat ID first');
+      return Promise.resolve(false);
+    }
+    if (!silent) toast('Sending backup to Telegram...');
+    try {
+      var json = JSON.stringify(db, null, 2);
+      var name = 'billing-backup-' + today() + '.json';
+      var blob = new Blob([json], { type: 'application/json' });
+      var fd = new FormData();
+      fd.append('chat_id', s.chatId);
+      fd.append('caption', 'Billing backup ' + today() + ' (' + APP_VERSION + ')');
+      fd.append('document', blob, name);
+      return fetch('https://api.telegram.org/bot' + encodeURIComponent(s.token) + '/sendDocument', {
+        method: 'POST',
+        body: fd
+      }).then(function (res) { return res.json().catch(function () { return {}; }).then(function (j) { return { ok: res.ok && j && j.ok, status: res.status, j: j }; }); })
+        .then(function (out) {
+          if (out.ok) {
+            tgBackupSet({ lastAt: new Date().toISOString(), lastOk: true, lastMsg: 'Sent to Telegram' });
+            var st = document.getElementById('tgBackupStatus'); if (st) st.textContent = tgBackupStatusText();
+            if (!silent) toast('Backup sent to Telegram');
+            return true;
+          }
+          var msg = (out.j && out.j.description) ? String(out.j.description) : ('HTTP ' + out.status);
+          tgBackupSet({ lastAt: new Date().toISOString(), lastOk: false, lastMsg: msg });
+          var st2 = document.getElementById('tgBackupStatus'); if (st2) st2.textContent = tgBackupStatusText();
+          if (!silent) toast('Telegram backup failed');
+          return false;
+        })
+        .catch(function (err) {
+          tgBackupSet({ lastAt: new Date().toISOString(), lastOk: false, lastMsg: (err && err.message) ? err.message : 'Network error' });
+          var st3 = document.getElementById('tgBackupStatus'); if (st3) st3.textContent = tgBackupStatusText();
+          if (!silent) toast('Telegram backup failed');
+          return false;
+        });
+    } catch (e) {
+      tgBackupSet({ lastAt: new Date().toISOString(), lastOk: false, lastMsg: 'Could not make backup file' });
+      if (!silent) toast('Telegram backup failed');
+      return Promise.resolve(false);
+    }
+  }
+  function tgBackupTick() {
+    var s = tgBackupGet();
+    if (!s.auto || !s.token || !s.chatId) return;
+    var now = new Date();
+    var hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    if (hhmm !== (s.time || '21:00')) return;
+    var dayKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    if (s.lastAutoDay === dayKey) return;
+    tgBackupSet({ lastAutoDay: dayKey });
+    tgBackupSendNow(true);
+  }
+  function tgBackupStart() {
+    try { if (window.__tgBackupTimer) clearInterval(window.__tgBackupTimer); } catch (e) {}
+    window.__tgBackupTimer = setInterval(tgBackupTick, 30000);
+    setTimeout(tgBackupTick, 5000);
+  }
+
   function act(action, id, el) {
     if (action.indexOf('cmp-') === 0) return complaintAction(action, id);
     if (askGate(action, id, el)) return;
@@ -16331,6 +16453,15 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
       return toast('Backup downloaded');
+    }
+    if (action === 'tg-backup-save') {
+      tgBackupSaveFromUI();
+      return toast('Telegram backup settings saved on this device');
+    }
+    if (action === 'tg-backup-now') {
+      tgBackupSaveFromUI();
+      tgBackupSendNow();
+      return;
     }
     if (action === 'seed-demo') {
       if (!S.isOwner()) return toast('Only the owner can reset data');
@@ -18167,6 +18298,7 @@
     var mode = (devTheme && devTheme.mode) || S.getTheme() || ap.mode || 'light';
     var color = (devTheme && devTheme.color) || ap.color || 'red';
     applyTheme(mode, color);
+    tgBackupStart();
     try {
       var _tb = document.getElementById('themeBtn');
       if (_tb) {
