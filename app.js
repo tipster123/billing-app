@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v367';
+           var APP_VERSION = 'v368';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -13533,7 +13533,6 @@
     var emi = inv.emi;
     if (emi && (emi.finance || emi.monthly || emi.months || emi.date || emi.storeName)) {
       if (emi.finance) out += sum('Finance', esc(emi.finance));
-      if (emi.storeName) out += sum('Store Name', esc(emi.storeName));
       if (emi.monthly) out += sum('Monthly EMI', bmon(emi.monthly) + '/-');
       if (emi.date) out += sum('EMI starts', esc(fmtDate(emi.date)));
       if (emi.months) out += sum('Tenure', num(emi.months) + (emi.months === 1 ? ' month' : ' months'));
@@ -13584,6 +13583,7 @@
     if (layout === 'a5') return billA5HTML(inv);
     var d = billData(inv);
     var s = d.s;
+    var biz = (inv.emi && String(inv.emi.storeName || '').trim()) || s.business || '';
     var logo = (s.printLogo !== false && s.logo) ? `<img class="inv-logo" src="${s.logo}" alt="">` : '';
     var parts = [];
     if (s.printPhone !== false && s.phone) parts.push(s.phone);
@@ -13599,7 +13599,7 @@
       head = `<header class="inv-band">
         <div class="inv-band-brand">
           ${logo}
-          ${showName ? `<div class="inv-biz">${esc(s.business)}</div>` : ''}
+          ${showName ? `<div class="inv-biz">${esc(biz)}</div>` : ''}
           ${showAddr ? `<div class="inv-line">${esc(d.addr)}</div>` : ''}
           ${contactLine ? `<div class="inv-line">${esc(contactLine)}</div>` : ''}
         </div>
@@ -13621,7 +13621,7 @@
     } else if (layout === 'gst') {
       head = `<header class="inv-gst-head">
         ${logo ? `<div class="inv-gst-logo">${logo}</div>` : ''}
-        ${showName ? `<div class="inv-biz">${esc(s.business)}</div>` : ''}
+        ${showName ? `<div class="inv-biz">${esc(biz)}</div>` : ''}
         ${showAddr ? `<div class="inv-line">${esc(d.addr)}</div>` : ''}
         ${contactLine ? `<div class="inv-line">${esc(contactLine)}</div>` : ''}
         <div class="inv-gst-title">${esc(ttl)}</div>
@@ -13645,7 +13645,7 @@
 
     var sigParts = [];
     /* obey the setting for every layout, including GST, so it can be turned off */
-    if (s.printSignature) sigParts.push(`<div class="inv-sign-box"><div class="inv-line">For ${esc(s.business)}</div><div class="inv-sign-line"></div><div class="inv-kicker">${esc(s.signatureText || 'Authorised signatory')}</div></div>`);
+    if (s.printSignature) sigParts.push(`<div class="inv-sign-box"><div class="inv-line">For ${esc(biz)}</div><div class="inv-sign-line"></div><div class="inv-kicker">${esc(s.signatureText || 'Authorised signatory')}</div></div>`);
     if (s.printReceivedBy) sigParts.push(`<div class="inv-sign-box"><div class="inv-sign-line"></div><div class="inv-kicker">Received by</div></div>`);
     if (s.printDeliveredBy) sigParts.push(`<div class="inv-sign-box"><div class="inv-sign-line"></div><div class="inv-kicker">Delivered by</div></div>`);
     var signature = sigParts.length ? `<div class="inv-sign">${sigParts.join('')}</div>` : '';
@@ -13666,7 +13666,7 @@
         ${s.printAcknowledgement ? `<div class="inv-block" style="margin-top:6px"><div class="inv-line"><b>Acknowledgement:</b> Received with thanks.</div></div>` : ''}
         <footer class="inv-foot">
           <span>${inv.isEstimate ? 'Estimate only — not a tax invoice.' : (d.due > 0.009 ? 'Please pay the balance by the due date.' : 'Paid in full — thank you.')}</span>
-          <span>${showName ? esc(s.business) : ''}${showName && s.printPhone!==false && s.phone ? ' · ' : ''}${s.printPhone!==false && s.phone ? esc(s.phone) : ''}</span>
+          <span>${showName ? esc(biz) : ''}${showName && s.printPhone!==false && s.phone ? ' · ' : ''}${s.printPhone!==false && s.phone ? esc(s.phone) : ''}</span>
         </footer>
       </div>
     `;
@@ -13754,6 +13754,7 @@
   /* A5 landscape "sales invoice" form */
   function billA5HTML(inv) {
     var d = billData(inv), s = d.s;
+    var biz = (inv.emi && String(inv.emi.storeName || '').trim()) || s.business || '';
     var dec = s.printDecimals !== false, grp = s.amountGrouping !== false;
     var bmon = function(n){ return billMoney(n,s); };
     var bnum = function(n){ return billNumFmt(n, dec, grp); };
@@ -13834,7 +13835,7 @@
           <div class="a5-head-left">
             ${logo}
             <div class="a5-biz">
-              ${showName ? `<div class="a5-biz-name ${s.companyNameSize==='large'?'cn-lg':s.companyNameSize==='small'?'cn-sm':''}">${esc(s.business)}${d.br ? ' - ' + esc(d.br.name) : ''}</div>` : ''}
+              ${showName ? `<div class="a5-biz-name ${s.companyNameSize==='large'?'cn-lg':s.companyNameSize==='small'?'cn-sm':''}">${esc(biz)}${d.br ? ' - ' + esc(d.br.name) : ''}</div>` : ''}
               ${showAddr ? `<div class="a5-line">${esc(d.addr)}</div>` : ''}
               ${showPhone ? `<div class="a5-line">Phone: ${esc(s.phone)}</div>` : ''}
               ${showEmail ? `<div class="a5-line">${esc(s.email)}</div>` : ''}
@@ -13893,7 +13894,7 @@
         </div>
         ${strip5.length ? `<div class="a5-strip a5-strip-5">${strip5.join('')}</div>` : ''}
         ${showPayMode && !inv.isEstimate ? `<div class="a5-strip">Payment Mode: <b>${esc(payMixText(inv))}</b></div>` : ''}
-        ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months || inv.emi.storeName) ? `<div class="a5-strip">EMI${inv.emi.finance ? `: <b>${esc(inv.emi.finance)}</b>` : ''}${inv.emi.storeName ? ` · Store: <b>${esc(inv.emi.storeName)}</b>` : ''}${inv.emi.monthly ? ` · <b>${bmon(inv.emi.monthly)}/-</b>` : ''}${inv.emi.months ? ` × ${num(inv.emi.months)} months` : ''}${inv.emi.date ? ` from ${esc(fmtDate(inv.emi.date))}` : ''}</div>` : ''}
+        ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months || inv.emi.storeName) ? `<div class="a5-strip">EMI${inv.emi.finance ? `: <b>${esc(inv.emi.finance)}</b>` : ''}${inv.emi.monthly ? ` · <b>${bmon(inv.emi.monthly)}/-</b>` : ''}${inv.emi.months ? ` × ${num(inv.emi.months)} months` : ''}${inv.emi.date ? ` from ${esc(fmtDate(inv.emi.date))}` : ''}</div>` : ''}
         ${(qr || d.bank.length || showTerms) ? `<div class="a5-paybox">
           <div class="a5-pay-left">
             ${qr ? `<div class="a5-qr">${qr}</div>` : ''}
@@ -13927,6 +13928,7 @@
 
   function billReceiptHTML(inv) {
     var s = db.settings, t = S.compute(inv.lines, inv.discount, inv.taxRate, invoiceCharges(inv));
+    var biz = (inv.emi && String(inv.emi.storeName || '').trim()) || s.business || '';
     var c = findCust(inv.customerId), st = staffById(inv.staffId), br = S.branchById(inv.branchId);
     var due = inv.isEstimate ? 0 : r2(inv.total - inv.paid);
     var pays = inv.isEstimate ? [] : (inv.payments || []).filter(function (x) { return Number(x.amount) > 0; });
@@ -13944,7 +13946,7 @@
     return `
       <div class="${invDocClass('receipt')}">
         ${s.printLogo!==false && s.logo ? `<div class="rcpt-center"><img class="rcpt-logo" src="${s.logo}" alt=""></div>` : ''}
-        ${s.printCompanyName!==false ? `<div class="rcpt-center rcpt-biz">${esc(s.business)}</div>` : ''}
+        ${s.printCompanyName!==false ? `<div class="rcpt-center rcpt-biz">${esc(biz)}</div>` : ''}
         ${s.printAddress!==false && addr ? `<div class="rcpt-center rcpt-sub">${esc(addr)}</div>` : ''}
         ${contact ? `<div class="rcpt-center rcpt-sub">${esc(contact)}</div>` : ''}
         <div class="rcpt-rule"></div>
@@ -13978,7 +13980,6 @@
         ${s.printBalance!==false && due > 0.009 ? sum('Balance due', bmon(due), 'due') : ''}
         ${s.printPaymentMode!==false && !inv.isEstimate ? sum('Payment mode', esc(payMixText(inv))) : ''}
         ${inv.emi && inv.emi.finance ? sum('Finance', esc(inv.emi.finance)) : ''}
-        ${inv.emi && inv.emi.storeName ? sum('Store Name', esc(inv.emi.storeName)) : ''}
         ${inv.emi && inv.emi.monthly ? sum('Monthly EMI', bmon(inv.emi.monthly) + '/-') : ''}
         ${inv.emi && inv.emi.months ? sum('Tenure', num(inv.emi.months) + ' months') : ''}
         ${inv.emi && inv.emi.date ? sum('EMI starts', esc(fmtDate(inv.emi.date))) : ''}
@@ -14017,6 +14018,7 @@
     var st = billStyle(style);
     var d = billData(inv);
     var s = d.s || {};
+    var biz = (inv.emi && String(inv.emi.storeName || '').trim()) || s.business || 'My Store';
     var a5 = st === 'a5';
     var doc = a5
       ? new C({ unit: 'mm', format: 'a5', orientation: 'landscape' })
@@ -14045,7 +14047,7 @@
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(head);
     ink(17, 24, 39);
-    doc.text(String(s.business || 'My Store'), m, y + 4);
+    doc.text(String(biz), m, y + 4);
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(small + 1);
@@ -14305,7 +14307,7 @@
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(small);
       ink(120, 128, 140);
-      doc.text('For ' + String(s.business || ''), right, sigY + 12.5, { align: 'right' });
+      doc.text('For ' + String(biz || ''), right, sigY + 12.5, { align: 'right' });
     }
 
     var pages = doc.internal.getNumberOfPages();
@@ -14315,7 +14317,7 @@
       doc.setFontSize(small - 1.2);
       ink(150, 158, 170);
       doc.text(billLayoutName(st) + ' · ' + String(inv.no) + ' · page ' + p + ' of ' + pages, m, H - 5);
-      doc.text(String(s.business || ''), right, H - 5, { align: 'right' });
+      doc.text(String(biz || ''), right, H - 5, { align: 'right' });
     }
     return doc;
   }
@@ -14937,7 +14939,7 @@
             <div class="bp-cust">${esc(c ? c.name : 'Walk-in customer')}</div>
             <div class="bp-meta">${esc(fmtDate(inv.date))} · ${esc(payMixText(inv))}</div>
             <div class="bp-meta"><button type="button" class="bp-copy" data-act="inv-copy-no" data-val="${esc(inv.no)}">Copy invoice number</button></div>
-            ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months || inv.emi.storeName) ? `<div class="bp-meta bp-emi">EMI${inv.emi.finance ? ' · ' + esc(inv.emi.finance) : ''}${inv.emi.storeName ? ' · Store Name ' + esc(inv.emi.storeName) : ''}${inv.emi.monthly ? ' · ' + money(inv.emi.monthly) + '/-' : ''}${inv.emi.months ? ' × ' + num(inv.emi.months) + ' months' : ''}${inv.emi.date ? ' from ' + esc(fmtDate(inv.emi.date)) : ''}</div>` : ''}
+            ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months || inv.emi.storeName) ? `<div class="bp-meta bp-emi">EMI${inv.emi.finance ? ' · ' + esc(inv.emi.finance) : ''}${inv.emi.monthly ? ' · ' + money(inv.emi.monthly) + '/-' : ''}${inv.emi.months ? ' × ' + num(inv.emi.months) + ' months' : ''}${inv.emi.date ? ' from ' + esc(fmtDate(inv.emi.date)) : ''}</div>` : ''}
           </div>
           <div class="bp-money">
             <div class="bp-total">${money(inv.total)}</div>
