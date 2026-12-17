@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v364';
+           var APP_VERSION = 'v365';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11136,6 +11136,7 @@
     var is7 = from === backDate(6) && to === today();
     var is30 = from === backDate(29) && to === today();
     var isMonth = from === S.monthStart() && to === today();
+    var isAllTime = from === '2000-01-01' && to === today();
     var chip = function (days, label, on) {
       return '<button type="button" class="' + (on ? 'on' : '') + '" data-act="rep-range" data-days="' + days + '">' + label + '</button>';
     };
@@ -11163,7 +11164,7 @@
     return `
       <div class="rep-top">
         <div><h2>Reports</h2>
-          <div class="sub">${esc(scopeName)} · ${esc(fmtDate(from))} to ${esc(fmtDate(to))} · ${inv.length} bill${inv.length === 1 ? '' : 's'}</div></div>
+          <div class="sub">${esc(scopeName)} · ${esc(fmtDate(from))} to ${esc(fmtDate(to))} · ${inv.length} bill${inv.length === 1 ? '' : 's'} in range · ${scopeInvoices().length} total</div></div>
         <button type="button" class="btn sm" data-act="rep-export">Export CSV</button>
       </div>
       <div class="rep-chips">
