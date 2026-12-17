@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v365';
+           var APP_VERSION = 'v366';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10954,6 +10954,38 @@
 
     if (!rows) rows = '<div class="empty sm">No branch is visible yet.</div>';
 
+    /* Previous months: list every past month with its target result, tagged
+       Achieved / Failed (or No target when none was set). */
+    var histBranches = (pick === 'all') ? all : all.filter(function (b) { return b.id === pick; });
+    var histRows = '';
+    for (var hi = 1; hi <= 12; hi++) {
+      var hkey = ymShift(cur.key, -hi);
+      var hSales = 0, hTarget = 0;
+      histBranches.forEach(function (b) {
+        var st = branchMonthStats(b.id, hkey);
+        var tg = branchTarget(b.id);
+        hSales += st.sales;
+        hTarget += Number(tg.sales || 0);
+      });
+      hSales = r2(hSales); hTarget = r2(hTarget);
+      var hHas = hTarget > 0;
+      var hHit = hHas && hSales >= hTarget;
+      var hPct = targetPct(hSales, hTarget);
+      var hTag = !hHas
+        ? '<span class="tg-status muted">No target</span>'
+        : (hHit ? '<span class="tg-status ok">Achieved</span>' : '<span class="tg-status bad">Failed</span>');
+      histRows += '<div class="tg-row">' +
+        '<div class="tg-row-main">' +
+          '<div class="tg-name">' + esc(ymLabel(hkey)) + '</div>' +
+          '<div class="tg-amount">' + esc(money(hSales)) + ' <span class="tg-amount-of">/ ' + esc(money(hTarget || 0)) + '</span></div>' +
+          '<div class="tg-reached' + (hHit ? ' ok' : '') + '">' + (hHas ? (hPct + '%') : '—') + '</div>' +
+        '</div>' +
+        '<div class="tg-bar" aria-hidden="true"><span class="' + (hHit ? 'hit' : '') + '" style="width:' + (hHas ? Math.min(100, hPct) : 0) + '%"></span></div>' +
+        '<div class="tg-row-foot"><div class="tg-sub-left">' + hTag + '</div></div>' +
+      '</div>';
+    }
+    if (!histRows) histRows = '<div class="empty sm">No previous months.</div>';
+
     var overallPct = targetPct(sumSales, sumTarget);
     var overallHit = sumTarget > 0 && sumSales >= sumTarget;
     var footText = sumTarget <= 0 ? 'Set a target to track progress' : (overallHit ? 'Target achieved' : ('Left ' + esc(money(Math.max(0, r2(sumTarget - sumSales))))));
@@ -10982,6 +11014,10 @@
         filterTabs +
         '<div class="tg-list-head"><span>Branch</span><span>Sales / Target</span><span>Reached</span></div>' +
         '<div class="tg-list">' + rows + '</div>' +
+      '</div>' +
+      '<div class="card tg-card">' +
+        '<div class="tg-list-head"><span>Month</span><span>Sales / Target</span><span>Reached</span></div>' +
+        '<div class="tg-list">' + histRows + '</div>' +
       '</div>';
   }
 
