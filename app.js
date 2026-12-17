@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v368';
+           var APP_VERSION = 'v369';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -40,7 +40,7 @@
     staffOpen: '',
     itemOpen: '', itemMore: '', itemHist: 'all', itmAll: false, purchMenu: '', purchMore: 0, partyTab: 'customers', supMenu: '', supFilter: 'all',
     inv: { status: 'all', page: 1, per: 12 },
-    rep: { from: '', to: '' }, repMore: {}, bill: null, transfer: null,
+    rep: { from: '', to: '', tab: 'overview' }, repMore: {}, bill: null, transfer: null,
     settingsTab: 'company', scCharges: null, scTerms: null, scFields: null, pdf: null, previewStyle: '', invZoom: 0,
     expLink: { q: '', ids: [] }, expChart: 6, expCustom: null, ecPick: '',
     bin: { q: '', kind: 'all', sort: 'new' },
@@ -11200,16 +11200,122 @@
       ? '<div class="k">Net profit</div><div class="v' + (net < 0 ? ' bad-v' : '') + '">' + money(net) + '</div>'
       : '<div class="k">Sales (excl. tax)</div><div class="v">' + money(sales) + '</div>';
 
+    var tabs = [
+      { id: 'overview', label: 'Overview' },
+      { id: 'emi', label: 'EMI' },
+      { id: 'best', label: 'Best sellers' },
+      { id: 'fast', label: 'Fast moving' },
+      { id: 'slow', label: 'Sitting still' }
+    ];
+    if (showProfit) {
+      tabs.push({ id: 'item-profit', label: 'Item profit' });
+      tabs.push({ id: 'bill-profit', label: 'Bill profit' });
+      tabs.push({ id: 'cat-profit', label: 'Category profit' });
+    }
+    tabs.push({ id: 'day', label: 'Day by day' });
+    tabs.push({ id: 'expenses', label: 'Expenses' });
+    var repTab = tabs.some(function (t) { return t.id === ui.rep.tab; }) ? ui.rep.tab : 'overview';
+    ui.rep.tab = repTab;
+
+    var tabBody = '';
+    if (repTab === 'overview') {
+      tabBody =
+        secHead('This month vs last month') +
+        '<div class="rep-compare">' +
+          '<div><span>This month</span><b>' + money(thisSales) + '</b><em>' + thisM.length + ' bills</em></div>' +
+          '<div><span>Last month</span><b>' + money(lastSales) + '</b><em>' + lastM.length + ' bills</em></div>' +
+          '<div><span>Change</span><b class="' + (delta >= 0 ? 'up' : 'down') + '">' + (delta >= 0 ? '▲' : '▼') + ' ' + Math.abs(delta) + '%</b>' +
+            '<em>' + (delta >= 0 ? 'Ahead' : 'Behind') + '</em></div>' +
+        '</div>' +
+        secHead('Money in and out') +
+        list(
+          row('Customers owe you', oweCount + ' with a balance', money(owed), owed > 0 ? 'bad' : 'ok') +
+          row('You owe suppliers', 'Open supplier balances', money(oweSup)),
+          'Nothing to show') +
+        secHead('Quick snapshot') +
+        list(
+          row('Bills in range', inv.length + ' bills · ' + scopeInvoices().length + ' total in scope', money(sales)) +
+          row('Returns', 'In selected period', money(sret)) +
+          (showProfit ? row('Purchases', 'Stock bought in range', pmoney(purch)) : '') +
+          row('Average bill', inv.length ? 'Per bill in range' : '', inv.length ? money(r2(sales / inv.length)) : '—'),
+          'Nothing to show');
+    } else if (repTab === 'emi') {
+      tabBody =
+        secHead('EMI plans', emiBills.length ? emiBills.length + ' bill' + (emiBills.length === 1 ? '' : 's') : '') +
+        list(emiBills.length
+          ? row('EMI sales', emiBills.length + ' bill' + (emiBills.length === 1 ? '' : 's'), money(emiSales)) +
+            row('Monthly EMI total', 'Across all finance plans', money(emiMonthly)) +
+            emiBills.map(function (i) {
+              var e = i.emi || {};
+              var sub = esc(i.no) + (e.months ? ' · ' + num(e.months) + ' months' : '') + (e.date ? ' · from ' + esc(fmtDate(e.date)) : '')
+                + (!e.finance ? ' · paid by ' + esc(i.method || 'EMI') : '');
+              return row(e.finance || 'Finance plan', sub, e.monthly ? money(e.monthly) + '/mo' : money(i.total));
+            }).join('')
+          : '', 'No EMI bills in this period.');
+    } else if (repTab === 'best') {
+      tabBody =
+        secHead('Best sellers', top.length ? 'by revenue' : '') +
+        list(top.map(function (t) {
+          return row(t.name, num(t.qty) + ' sold' + (showProfit ? ' · profit ' + pmoney(t.profit) : ''), money(t.revenue));
+        }).join(''), 'No sales in this range — try a wider date range.');
+    } else if (repTab === 'fast') {
+      tabBody =
+        secHead('Moving fast', byQty.length ? 'by quantity' : '') +
+        list(byQty.map(function (t) {
+          return row(t.name, num(t.qty) + ' sold', money(t.revenue));
+        }).join(''), 'No sales in this range.');
+    } else if (repTab === 'slow') {
+      tabBody =
+        secHead('Sitting still', slow.length ? 'stock not selling' : '') +
+        list(slow.map(function (t) {
+          return row(t.name, num(t.qty) + ' in stock · ' + num(t.sold) + ' sold', money(t.value), 'bad');
+        }).join(''), 'Nothing stuck — everything in stock is moving.');
+    } else if (repTab === 'item-profit' && showProfit) {
+      tabBody =
+        secHead('Profit by item', byProfitAll.length > 5 ? byProfitAll.length + ' items' : '') +
+        list(byProfit.map(function (t) {
+          return row(t.name, num(t.qty) + ' sold · ' + money(t.revenue) + (t.cost > 0 ? ' · cost ' + pmoney(t.cost) : ''), pmoney(t.profit), t.profit < 0 ? 'bad' : 'ok');
+        }).join(''), 'No sales in this range.') + moreBtn('items', byProfitAll.length, 5);
+    } else if (repTab === 'bill-profit' && showProfit) {
+      tabBody =
+        secHead('Profit by bill', 'after linked expenses') +
+        list(byBill.map(function (b) {
+          return row(b.no, esc(fmtDate(b.date)) + ' · ' + esc(b.cust) + (b.linked > 0.009 ? ' · expenses ' + pmoney(b.linked) : ''),
+            pmoney(b.profit), b.profit < 0 ? 'bad' : 'ok');
+        }).join(''), 'No bills in this range.') + moreBtn('bills', byBillAll.length, 10);
+    } else if (repTab === 'cat-profit' && showProfit) {
+      tabBody =
+        secHead('Profit by category', catAll.length > 5 ? catAll.length + ' categories' : '') +
+        list(catRows.map(function (t) {
+          return row(t.name, num(t.qty) + ' sold · ' + money(t.revenue), pmoney(t.profit), t.profit < 0 ? 'bad' : 'ok');
+        }).join(''), 'No sales in this range.') + moreBtn('cats', catAll.length, 5);
+    } else if (repTab === 'day') {
+      tabBody =
+        secHead('Day by day', days.length ? days.length + ' day' + (days.length === 1 ? '' : 's') : '') +
+        list(days.slice(0, moreOn('days') ? days.length : 15).map(function (d) {
+          return row(fmtDate(d), byDay[d].n + ' bill' + (byDay[d].n === 1 ? '' : 's') + (showProfit ? ' · profit ' + pmoney(byDay[d].profit) : ''),
+            money(byDay[d].total));
+        }).join(''), 'No bills in this period.') + moreBtn('days', days.length, 15);
+    } else if (repTab === 'expenses') {
+      tabBody =
+        secHead('Expenses by category') +
+        list(Object.keys(byCat).sort().map(function (k) {
+          return row(k, '', money(byCat[k]), 'bad');
+        }).join(''), 'No expenses recorded in this range.');
+    } else {
+      tabBody = list('', 'Select a tab.');
+    }
+
     return `
-      <div class="rep-top">
+      <div class="rep-top rep-top-compact">
         <div><h2>Reports</h2>
-          <div class="sub">${esc(scopeName)} · ${esc(fmtDate(from))} to ${esc(fmtDate(to))} · ${inv.length} bill${inv.length === 1 ? '' : 's'} in range · ${scopeInvoices().length} total</div></div>
+          <div class="sub">${esc(scopeName)} · ${esc(fmtDate(from))} to ${esc(fmtDate(to))}</div></div>
         <button type="button" class="btn sm" data-act="rep-export">Export CSV</button>
       </div>
-      <div class="rep-chips">
+      <div class="rep-chips rep-chips-compact">
         ${chip('today', 'Today', isToday)}${chip('7', '7 days', is7)}${chip('30', '30 days', is30)}${chip('month', 'This month', isMonth)}
       </div>
-      <div class="rep-dates">
+      <div class="rep-dates rep-dates-compact">
         <label><span>Branch</span><select class="inp" data-change="rep-branch" aria-label="Report branch">
           <option value="all"${sc === 'all' ? ' selected' : ''}>All branches</option>
           ${S.visibleBranches().map(function (b) {
@@ -11220,79 +11326,23 @@
         <label><span>To</span><input class="inp" type="date" data-input="rep-to" value="${esc(to)}"></label>
       </div>
 
-      <div class="dash-hero" style="margin-top:10px">
+      <div class="dash-hero rep-hero-compact" style="margin-top:8px">
         <div class="dash-hero-top"><div>${headline}</div>
-          <div class="meta">${inv.length} bill${inv.length === 1 ? '' : 's'}</div></div>
+          <div class="meta">${inv.length} bill${inv.length === 1 ? '' : 's'} · ${scopeInvoices().length} total</div></div>
         <div class="dash-strip">${strip.map(function (x) {
           return '<div><span>' + esc(x.k) + '</span><b' + (x.bad ? ' class="bad"' : '') + '>' + x.v + '</b></div>';
         }).join('')}</div>
       </div>
       <div class="rep-note">Tax ${money(tax)} · discounts ${money(disc)} · returns ${money(sret)}${showProfit ? ' · purchases ' + pmoney(purch) : ''}</div>
 
-      ${secHead('This month vs last month')}
-      <div class="rep-compare">
-        <div><span>This month</span><b>${money(thisSales)}</b><em>${thisM.length} bills</em></div>
-        <div><span>Last month</span><b>${money(lastSales)}</b><em>${lastM.length} bills</em></div>
-        <div><span>Change</span><b class="${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}%</b>
-          <em>${delta >= 0 ? 'Ahead' : 'Behind'}</em></div>
+      <div class="rep-tabs" role="tablist" aria-label="Report sections">
+        ${tabs.map(function (t) {
+          return '<button type="button" role="tab" aria-selected="' + (repTab === t.id ? 'true' : 'false') + '" class="rep-tab' + (repTab === t.id ? ' on' : '') + '" data-act="rep-tab" data-id="' + t.id + '">' + esc(t.label) + '</button>';
+        }).join('')}
       </div>
-
-      ${secHead('Money in and out')}
-      ${list(
-        row('Customers owe you', oweCount + ' with a balance', money(owed), owed > 0 ? 'bad' : 'ok') +
-        row('You owe suppliers', 'Open supplier balances', money(oweSup)),
-        'Nothing to show')}
-
-      ${secHead('EMI plans', emiBills.length ? emiBills.length + ' bill' + (emiBills.length === 1 ? '' : 's') : '')}
-      ${list(emiBills.length
-        ? row('EMI sales', emiBills.length + ' bill' + (emiBills.length === 1 ? '' : 's'), money(emiSales)) +
-          row('Monthly EMI total', 'Across all finance plans', money(emiMonthly)) +
-          emiBills.map(function (i) {
-            var e = i.emi || {};
-            var sub = esc(i.no) + (e.months ? ' · ' + num(e.months) + ' months' : '') + (e.date ? ' · from ' + esc(fmtDate(e.date)) : '')
-              + (!e.finance ? ' · paid by ' + esc(i.method || 'EMI') : '');
-            return row(e.finance || 'Finance plan', sub, e.monthly ? money(e.monthly) + '/mo' : money(i.total));
-          }).join('')
-        : '', 'No EMI bills in this period.')}
-
-      ${secHead('Best sellers', top.length ? 'by revenue' : '')}
-      ${list(top.map(function (t) {
-        return row(t.name, num(t.qty) + ' sold' + (showProfit ? ' · profit ' + pmoney(t.profit) : ''), money(t.revenue));
-      }).join(''), 'No sales in this range — try a wider date range.')}
-
-      ${secHead('Moving fast', byQty.length ? 'by quantity' : '')}
-      ${list(byQty.map(function (t) {
-        return row(t.name, num(t.qty) + ' sold', money(t.revenue));
-      }).join(''), 'No sales in this range.')}
-
-      ${secHead('Sitting still', slow.length ? 'stock not selling' : '')}
-      ${list(slow.map(function (t) {
-        return row(t.name, num(t.qty) + ' in stock · ' + num(t.sold) + ' sold', money(t.value), 'bad');
-      }).join(''), 'Nothing stuck — everything in stock is moving.')}
-
-      ${showProfit ? secHead('Profit by item', byProfitAll.length > 5 ? byProfitAll.length + ' items' : '') + list(byProfit.map(function (t) {
-        return row(t.name, num(t.qty) + ' sold · ' + money(t.revenue) + (t.cost > 0 ? ' · cost ' + pmoney(t.cost) : ''), pmoney(t.profit), t.profit < 0 ? 'bad' : 'ok');
-      }).join(''), 'No sales in this range.') + moreBtn('items', byProfitAll.length, 5) : ''}
-
-      ${showProfit ? secHead('Profit by category', catAll.length > 5 ? catAll.length + ' categories' : '') + list(catRows.map(function (t) {
-        return row(t.name, num(t.qty) + ' sold · ' + money(t.revenue), pmoney(t.profit), t.profit < 0 ? 'bad' : 'ok');
-      }).join(''), 'No sales in this range.') + moreBtn('cats', catAll.length, 5) : ''}
-
-      ${showProfit ? secHead('Profit by bill', 'after linked expenses') + list(byBill.map(function (b) {
-        return row(b.no, esc(fmtDate(b.date)) + ' · ' + esc(b.cust) + (b.linked > 0.009 ? ' · expenses ' + pmoney(b.linked) : ''),
-          pmoney(b.profit), b.profit < 0 ? 'bad' : 'ok');
-      }).join(''), 'No bills in this range.') + moreBtn('bills', byBillAll.length, 10) : ''}
-
-      ${secHead('Expenses by category')}
-      ${list(Object.keys(byCat).sort().map(function (k) {
-        return row(k, '', money(byCat[k]), 'bad');
-      }).join(''), 'No expenses recorded in this range.')}
-
-      ${secHead('Day by day', days.length > 10 ? 'latest 10 of ' + days.length + ' days' : '')}
-      ${list(days.slice(0, 10).map(function (d) {
-        return row(fmtDate(d), byDay[d].n + ' bill' + (byDay[d].n === 1 ? '' : 's') + (showProfit ? ' · profit ' + pmoney(byDay[d].profit) : ''),
-          money(byDay[d].total));
-      }).join(''), 'No bills in this period.')}
+      <div class="rep-tab-body">
+        ${tabBody}
+      </div>
     `;
   }
 
@@ -15462,6 +15512,11 @@
       ui.repMore = ui.repMore || {};
       ui.repMore[id] = !ui.repMore[id];
       return render();
+    }
+    if (action === 'rep-tab') {
+      var rt = el && (el.getAttribute('data-id') || el.getAttribute('data-tab'));
+      if (rt) { ui.rep.tab = rt; return render(); }
+      return;
     }
     if (action === 'rep-export') return exportReportCsv();
     if (action === 'rep-range') {
