@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v369';
+           var APP_VERSION = 'v370';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -3269,6 +3269,7 @@
     restoreFocus(focusSnap);
     try { syncCreateButtons(); } catch (e) { console.error(e); }
     try { itemGalleryInit(); } catch (e) {}
+    try { repTabsSync(); } catch (e) { console.error(e); }
     syncViewportHeight();
     lastRenderedTab = ui.tab;
     renderScrollRestore(scrollSnap, opts);
@@ -11336,6 +11337,7 @@
       <div class="rep-note">Tax ${money(tax)} · discounts ${money(disc)} · returns ${money(sret)}${showProfit ? ' · purchases ' + pmoney(purch) : ''}</div>
 
       <div class="rep-tabs" role="tablist" aria-label="Report sections">
+        <span class="rep-tab-indicator" aria-hidden="true"></span>
         ${tabs.map(function (t) {
           return '<button type="button" role="tab" aria-selected="' + (repTab === t.id ? 'true' : 'false') + '" class="rep-tab' + (repTab === t.id ? ' on' : '') + '" data-act="rep-tab" data-id="' + t.id + '">' + esc(t.label) + '</button>';
         }).join('')}
@@ -11348,6 +11350,28 @@
 
 
   /* -------------------------------------------------------------------- staff */
+  function repTabsSync() {
+    try {
+      var wrap = document.querySelector('.rep-tabs');
+      if (!wrap) return;
+      var active = wrap.querySelector('.rep-tab.on');
+      if (!active) return;
+      try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) { try { active.scrollIntoView(); } catch (e2) {} }
+      var position = function () {
+        var r = wrap.getBoundingClientRect();
+        var ar = active.getBoundingClientRect();
+        wrap.style.setProperty('--rep-indicator-left', (ar.left - r.left) + 'px');
+        wrap.style.setProperty('--rep-indicator-width', ar.width + 'px');
+      };
+      position();
+      setTimeout(position, 260);
+      if (!wrap._repTabsBound) {
+        wrap.addEventListener('scroll', position, { passive: true });
+        wrap._repTabsBound = true;
+      }
+    } catch (e) { console.error(e); }
+  }
+
   function staffBranchesLabel(s) {
     if (!s) return '—';
     if (s.role === 'owner') return 'All branches';
