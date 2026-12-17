@@ -4997,7 +4997,7 @@
           <input class="inp" type="date" data-input="emi-date" data-id="${i}" value="${esc(e.date || '')}"></div>
         <div class="emi-f"><label>Loan total months</label>
           <input class="inp" type="text" inputmode="numeric" data-input="emi-months" data-id="${i}" value="${e.months ? e.months : ''}" placeholder="0"></div>
-        <div class="emi-f"><label>Store name</label>
+        <div class="emi-f"><label>Store Name</label>
           <input class="inp" type="text" data-input="emi-storename" data-id="${i}" value="${esc(e.storeName || '')}" placeholder="Store…"></div>
       </div>
     </div>`;
@@ -13533,7 +13533,7 @@
     var emi = inv.emi;
     if (emi && (emi.finance || emi.monthly || emi.months || emi.date || emi.storeName)) {
       if (emi.finance) out += sum('Finance', esc(emi.finance));
-      if (emi.storeName) out += sum('Store name', esc(emi.storeName));
+      if (emi.storeName) out += sum('Store Name', esc(emi.storeName));
       if (emi.monthly) out += sum('Monthly EMI', bmon(emi.monthly) + '/-');
       if (emi.date) out += sum('EMI starts', esc(fmtDate(emi.date)));
       if (emi.months) out += sum('Tenure', num(emi.months) + (emi.months === 1 ? ' month' : ' months'));
@@ -13978,7 +13978,7 @@
         ${s.printBalance!==false && due > 0.009 ? sum('Balance due', bmon(due), 'due') : ''}
         ${s.printPaymentMode!==false && !inv.isEstimate ? sum('Payment mode', esc(payMixText(inv))) : ''}
         ${inv.emi && inv.emi.finance ? sum('Finance', esc(inv.emi.finance)) : ''}
-        ${inv.emi && inv.emi.storeName ? sum('Store name', esc(inv.emi.storeName)) : ''}
+        ${inv.emi && inv.emi.storeName ? sum('Store Name', esc(inv.emi.storeName)) : ''}
         ${inv.emi && inv.emi.monthly ? sum('Monthly EMI', bmon(inv.emi.monthly) + '/-') : ''}
         ${inv.emi && inv.emi.months ? sum('Tenure', num(inv.emi.months) + ' months') : ''}
         ${inv.emi && inv.emi.date ? sum('EMI starts', esc(fmtDate(inv.emi.date))) : ''}
@@ -14937,7 +14937,7 @@
             <div class="bp-cust">${esc(c ? c.name : 'Walk-in customer')}</div>
             <div class="bp-meta">${esc(fmtDate(inv.date))} · ${esc(payMixText(inv))}</div>
             <div class="bp-meta"><button type="button" class="bp-copy" data-act="inv-copy-no" data-val="${esc(inv.no)}">Copy invoice number</button></div>
-            ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months || inv.emi.storeName) ? `<div class="bp-meta bp-emi">EMI${inv.emi.finance ? ' · ' + esc(inv.emi.finance) : ''}${inv.emi.storeName ? ' · Store ' + esc(inv.emi.storeName) : ''}${inv.emi.monthly ? ' · ' + money(inv.emi.monthly) + '/-' : ''}${inv.emi.months ? ' × ' + num(inv.emi.months) + ' months' : ''}${inv.emi.date ? ' from ' + esc(fmtDate(inv.emi.date)) : ''}</div>` : ''}
+            ${inv.emi && (inv.emi.finance || inv.emi.monthly || inv.emi.months || inv.emi.storeName) ? `<div class="bp-meta bp-emi">EMI${inv.emi.finance ? ' · ' + esc(inv.emi.finance) : ''}${inv.emi.storeName ? ' · Store Name ' + esc(inv.emi.storeName) : ''}${inv.emi.monthly ? ' · ' + money(inv.emi.monthly) + '/-' : ''}${inv.emi.months ? ' × ' + num(inv.emi.months) + ' months' : ''}${inv.emi.date ? ' from ' + esc(fmtDate(inv.emi.date)) : ''}</div>` : ''}
           </div>
           <div class="bp-money">
             <div class="bp-total">${money(inv.total)}</div>
