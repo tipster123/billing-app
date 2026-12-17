@@ -3713,14 +3713,53 @@ html[data-theme="dark"] .sd-chip,html[data-theme="dark"] .sd-perm-gt span{backgr
 .tg-filter.on{background:var(--brand,#2563eb);color:#fff;border-color:var(--brand,#2563eb)}
 .tg-filter:active{transform:scale(.96)}
 
-/* Report page animated dashboard tabs (shadcn-style sliding pill) */
-.rep-tabs{position:relative;display:flex;gap:4px;overflow-x:auto;padding:4px;margin:4px -2px 8px;background:var(--surface-2,#f1f5f9);border:1px solid var(--line,#e3e8f0);border-radius:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.rep-tabs::-webkit-scrollbar{display:none}
-.rep-tab-indicator{position:absolute;top:4px;bottom:4px;left:var(--rep-indicator-left,4px);width:var(--rep-indicator-width,0px);background:var(--surface,#ffffff);border-radius:8px;box-shadow:0 1px 2px rgba(15,23,42,.08),0 1px 1px rgba(15,23,42,.04);transition:left .28s cubic-bezier(.4,0,.2,1),width .28s cubic-bezier(.4,0,.2,1);z-index:0;pointer-events:none}
-.rep-tab{position:relative;z-index:1;flex:0 0 auto;white-space:nowrap;height:32px;padding:0 14px;border:none;background:transparent;color:var(--muted,#64748b);font-size:12.5px;font-weight:600;cursor:pointer;border-radius:8px;transition:color .18s ease,transform .12s ease}
-.rep-tab.on{color:var(--text,#0f172a)}
-.rep-tab:hover{color:var(--text,#0f172a)}
-.rep-tab:active{transform:scale(.96)}
+/* Animated dashboard tabs (shared shadcn-style sliding pill) */
+.atabs,.rep-tabs{position:relative;display:flex;gap:4px;overflow-x:auto;padding:4px;margin:4px -2px 8px;background:var(--surface-2,#f1f5f9);border:1px solid var(--line,#e3e8f0);border-radius:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.atabs::-webkit-scrollbar,.rep-tabs::-webkit-scrollbar{display:none}
+.atab-indicator,.rep-tab-indicator{position:absolute;top:4px;bottom:4px;left:0;width:0;background:var(--surface,#ffffff);border-radius:8px;box-shadow:0 1px 2px rgba(15,23,42,.08),0 1px 1px rgba(15,23,42,.04);transition:left .28s cubic-bezier(.4,0,.2,1),width .28s cubic-bezier(.4,0,.2,1),opacity .12s ease;z-index:0;pointer-events:none;opacity:0}
+.atab-indicator.ready,.rep-tab-indicator.ready{opacity:1}
+.atab,.rep-tab{position:relative;z-index:1;flex:0 0 auto;white-space:nowrap;height:32px;padding:0 14px;border:none;background:transparent;color:var(--muted,#64748b);font-size:12.5px;font-weight:600;cursor:pointer;border-radius:8px;transition:color .18s ease,transform .12s ease;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1}
+.atab.on,.rep-tab.on{color:var(--text,#0f172a);font-weight:700}
+.atab:hover,.rep-tab:hover{color:var(--text,#0f172a)}
+.atab:active,.rep-tab:active{transform:scale(.97)}
+.atab b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;font-size:10px;font-weight:700;color:inherit;opacity:.75;background:rgba(100,116,139,.12);border-radius:999px;padding:1px 6px;line-height:1.2}
+.atab.on b{opacity:1;background:rgba(37,99,235,.1)}
+.atabs-wrap .atabs{margin:0}
+.atabs-compact{margin:2px 0 10px}
+
+/* Universal animated tab track (applies to all tab bars) */
+.party-tabs,.prof-tabs,.cmp-modes,.sett-tabs,.seg,.inv-tabs,.docseg{
+  position:relative;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  display:flex;gap:4px;padding:4px;margin:2px 0 12px;
+  background:var(--surface-2,#f1f5f9);border:1px solid var(--line,#e3e8f0);border-radius:12px;
+}
+.party-tabs::-webkit-scrollbar,.prof-tabs::-webkit-scrollbar,.cmp-modes::-webkit-scrollbar,
+.sett-tabs::-webkit-scrollbar,.seg::-webkit-scrollbar,.inv-tabs::-webkit-scrollbar,
+.docseg::-webkit-scrollbar{display:none}
+.party-tabs > button,.prof-tabs > button,.cmp-modes > button,.sett-tabs > button,
+.seg > button,.inv-tabs > button,.docseg > button{
+  position:relative;z-index:1;flex:0 0 auto;white-space:nowrap;
+  border:none;background:transparent;cursor:pointer;
+  font:inherit;font-size:12.5px;font-weight:600;color:var(--muted,#64748b);
+  padding:8px 14px;border-radius:8px;line-height:1.2;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  transition:color .18s ease,transform .12s ease;
+}
+.party-tabs > button:hover,.prof-tabs > button:hover,.cmp-modes > button:hover,
+.sett-tabs > button:hover,.seg > button:hover,.inv-tabs > button:hover,
+.docseg > button:hover{color:var(--text,#0f172a)}
+.party-tabs > button.on,.prof-tabs > button.on,.cmp-modes > button.on,
+.sett-tabs > button.on,.seg > button.on,.inv-tabs > button.on,
+.docseg > button.on{color:var(--text,#0f172a);font-weight:700;background:transparent}
+.party-tabs > button:active,.prof-tabs > button:active,.cmp-modes > button:active,
+.sett-tabs > button:active,.seg > button:active,.inv-tabs > button:active,
+.docseg > button:active{transform:scale(.97)}
+.tab-indicator{position:absolute;top:4px;bottom:4px;left:0;width:0;background:var(--surface,#ffffff);border-radius:8px;box-shadow:0 1px 2px rgba(15,23,42,.08),0 1px 1px rgba(15,23,42,.04);transition:left .28s cubic-bezier(.4,0,.2,1),width .28s cubic-bezier(.4,0,.2,1),opacity .12s ease;z-index:0;pointer-events:none;opacity:0}
+.tab-indicator.ready{opacity:1}
+
+/* keep party tab count badges */
+.party-tabs > button b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;font-size:10px;font-weight:700;color:inherit;opacity:.75;background:rgba(100,116,139,.12);border-radius:999px;padding:1px 6px;line-height:1.2}
+.party-tabs > button.on b{opacity:1;background:rgba(37,99,235,.1)}
 .rep-top-compact{margin-bottom:6px}
 .rep-top-compact h2{font-size:17px;font-weight:700;letter-spacing:-.025em;line-height:1.2}
 .rep-top-compact .sub{margin-top:1px;font-size:11.5px;color:var(--muted,#64748b)}

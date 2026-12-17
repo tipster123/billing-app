@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v370';
+           var APP_VERSION = 'v371';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11350,27 +11350,42 @@
 
 
   /* -------------------------------------------------------------------- staff */
-  function repTabsSync() {
+  function syncAnimatedTabs() {
     try {
-      var wrap = document.querySelector('.rep-tabs');
-      if (!wrap) return;
-      var active = wrap.querySelector('.rep-tab.on');
-      if (!active) return;
-      try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) { try { active.scrollIntoView(); } catch (e2) {} }
-      var position = function () {
-        var r = wrap.getBoundingClientRect();
-        var ar = active.getBoundingClientRect();
-        wrap.style.setProperty('--rep-indicator-left', (ar.left - r.left) + 'px');
-        wrap.style.setProperty('--rep-indicator-width', ar.width + 'px');
-      };
-      position();
-      setTimeout(position, 260);
-      if (!wrap._repTabsBound) {
-        wrap.addEventListener('scroll', position, { passive: true });
-        wrap._repTabsBound = true;
-      }
+      var selectors = ['.atabs', '.rep-tabs', '.party-tabs', '.prof-tabs', '.cmp-modes', '.sett-tabs', '.seg', '.inv-tabs', '.docseg'];
+      var wraps = document.querySelectorAll(selectors.join(','));
+      wraps.forEach(function (wrap) {
+        try {
+          var indicator = wrap.querySelector(':scope > .tab-indicator, :scope > .rep-tab-indicator');
+          if (!indicator) {
+            indicator = document.createElement('span');
+            indicator.className = 'tab-indicator';
+            indicator.setAttribute('aria-hidden', 'true');
+            wrap.insertBefore(indicator, wrap.firstChild);
+          }
+          if (indicator.classList.contains('rep-tab-indicator')) indicator.classList.add('tab-indicator');
+          var active = wrap.querySelector('.on, [aria-selected="true"], [aria-pressed="true"]');
+          if (!active) { indicator.style.opacity = '0'; return; }
+          try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) { try { active.scrollIntoView(); } catch (e2) {} }
+          var position = function () {
+            var r = wrap.getBoundingClientRect();
+            var ar = active.getBoundingClientRect();
+            var left = ar.left - r.left;
+            indicator.style.left = left + 'px';
+            indicator.style.width = ar.width + 'px';
+            indicator.classList.add('ready');
+          };
+          position();
+          setTimeout(position, 260);
+          if (!wrap._atabBound) {
+            wrap.addEventListener('scroll', position, { passive: true });
+            wrap._atabBound = true;
+          }
+        } catch (e2) { console.error(e2); }
+      });
     } catch (e) { console.error(e); }
   }
+  function repTabsSync() { syncAnimatedTabs(); }
 
   function staffBranchesLabel(s) {
     if (!s) return '—';
@@ -12469,6 +12484,7 @@
     opts = opts || {};
     $('#modalTitle').textContent = title;
     $('#modalBody').innerHTML = html;
+    try { syncAnimatedTabs(); } catch (e) {}
     var dlg = $('#modal');
     if (dlg) {
       dlg.classList.remove('modal-fullpage');
