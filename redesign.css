@@ -1890,10 +1890,12 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
     border:1px solid var(--line);background:var(--surface);color:var(--muted);
   }
   .rep-chips button.on{background:var(--brand-soft);border-color:transparent;color:var(--brand-ink)}
-  .rep-dates{display:flex;gap:6px;margin-top:4px;flex-wrap:nowrap}
-  .rep-dates label{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px}
-  .rep-dates span{font-size:10px;font-weight:600;color:var(--muted);line-height:1.2}
-  .rep-dates .inp{height:32px;width:100%;min-width:0;font-size:12px;padding:0 6px}
+  .rep-dates{display:flex;gap:8px;margin-top:6px;flex-wrap:nowrap;align-items:flex-end}
+  .rep-dates label{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .rep-dates label.rep-date-branch{flex:1.1 1 0}
+  .rep-dates label.rep-date-from,.rep-dates label.rep-date-to{flex:1 1 0}
+  .rep-dates span{font-size:10px;font-weight:700;color:var(--muted);line-height:1;letter-spacing:.01em}
+  .rep-dates .inp{height:34px;width:100%;min-width:0;font-size:12px;padding:0 8px;border-radius:10px}
   .dash-hero .v.bad-v{color:var(--bad)}
   .rep-note{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5}
   .rep-compare{

@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v381';
+           var APP_VERSION = 'v382';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11565,14 +11565,14 @@
         ${chip('today', 'Today', isToday)}${chip('7', '7 days', is7)}${chip('30', '30 days', is30)}${chip('month', 'This month', isMonth)}
       </div>
       <div class="rep-dates rep-dates-compact">
-        <label><span>Branch</span><select class="inp" data-change="rep-branch" aria-label="Report branch">
+        <label class="rep-date-branch"><span>Branch</span><select class="inp" data-change="rep-branch" aria-label="Report branch">
           <option value="all"${sc === 'all' ? ' selected' : ''}>All branches</option>
           ${S.visibleBranches().map(function (b) {
             return `<option value="${b.id}"${b.id === sc ? ' selected' : ''}>${esc(b.name)}</option>`;
           }).join('')}
         </select></label>
-        <label><span>From</span><input class="inp" type="date" data-input="rep-from" value="${esc(from)}"></label>
-        <label><span>To</span><input class="inp" type="date" data-input="rep-to" value="${esc(to)}"></label>
+        <label class="rep-date-from"><span>From</span><input class="inp" type="date" data-input="rep-from" value="${esc(from)}"></label>
+        <label class="rep-date-to"><span>To</span><input class="inp" type="date" data-input="rep-to" value="${esc(to)}"></label>
       </div>
 
       <div class="dash-hero rep-hero-compact" style="margin-top:8px">
