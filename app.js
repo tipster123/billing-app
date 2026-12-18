@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v380';
+           var APP_VERSION = 'v381';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11598,6 +11598,7 @@
 
 
   /* -------------------------------------------------------------------- staff */
+  var tabIndicatorPos = {};
   function syncAnimatedTabs() {
     try {
       var selectors = ['.atabs', '.rep-tabs', '.party-tabs', '.prof-tabs', '.cmp-modes', '.sett-tabs', '.seg', '.inv-tabs', '.docseg'];
@@ -11605,28 +11606,46 @@
       wraps.forEach(function (wrap) {
         try {
           var indicator = wrap.querySelector(':scope > .tab-indicator, :scope > .rep-tab-indicator');
+          var isNew = false;
           if (!indicator) {
             indicator = document.createElement('span');
             indicator.className = 'tab-indicator';
             indicator.setAttribute('aria-hidden', 'true');
             wrap.insertBefore(indicator, wrap.firstChild);
+            isNew = true;
           }
           if (indicator.classList.contains('rep-tab-indicator')) indicator.classList.add('tab-indicator');
           var active = wrap.querySelector('.on, [aria-selected="true"], [aria-pressed="true"]');
           if (!active) { indicator.style.opacity = '0'; return; }
-          try { active.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (e) { try { active.scrollIntoView(); } catch (e2) {} }
-          var position = function () {
-            var r = wrap.getBoundingClientRect();
-            var ar = active.getBoundingClientRect();
-            var left = ar.left - r.left;
+          var key = (wrap.getAttribute('aria-label') || '') + '|' + Array.prototype.slice.call(wrap.classList).sort().join('.');
+          var prev = tabIndicatorPos[key];
+          var position = function (animate) {
+            /* Use content coordinates so the indicator stays right when the tab bar scrolls. */
+            var left = active.offsetLeft;
+            var width = active.offsetWidth;
+            if (animate && prev) {
+              indicator.style.transition = 'none';
+              indicator.style.left = prev.left + 'px';
+              indicator.style.width = prev.width + 'px';
+              indicator.style.opacity = '1';
+              indicator.classList.add('ready');
+              void indicator.offsetWidth;
+              indicator.style.transition = '';
+            }
             indicator.style.left = left + 'px';
-            indicator.style.width = ar.width + 'px';
+            indicator.style.width = width + 'px';
             indicator.classList.add('ready');
+            indicator.style.opacity = '';
+            tabIndicatorPos[key] = { left: left, width: width };
           };
-          position();
-          setTimeout(position, 260);
+          /* Move the active tab into view, but keep the indicator on content coordinates. */
+          try { active.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch (e) {}
+          position(isNew && !!prev);
+          setTimeout(function () { position(false); }, 260);
           if (!wrap._atabBound) {
-            wrap.addEventListener('scroll', position, { passive: true });
+            wrap.addEventListener('scroll', function () {
+              /* Indicator uses content coordinates, so no reposition is needed on scroll. */
+            }, { passive: true });
             wrap._atabBound = true;
           }
         } catch (e2) { console.error(e2); }
