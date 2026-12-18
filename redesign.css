@@ -1890,10 +1890,10 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
     border:1px solid var(--line);background:var(--surface);color:var(--muted);
   }
   .rep-chips button.on{background:var(--brand-soft);border-color:transparent;color:var(--brand-ink)}
-  .rep-dates{display:flex;gap:8px;margin-top:2px}
-  .rep-dates label{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px}
-  .rep-dates span{font-size:11px;color:var(--muted);flex:0 0 auto}
-  .rep-dates .inp{height:34px;width:100%;min-width:0;font-size:12.5px}
+  .rep-dates{display:flex;gap:6px;margin-top:4px;flex-wrap:nowrap}
+  .rep-dates label{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .rep-dates span{font-size:10px;font-weight:600;color:var(--muted);line-height:1.2}
+  .rep-dates .inp{height:32px;width:100%;min-width:0;font-size:12px;padding:0 6px}
   .dash-hero .v.bad-v{color:var(--bad)}
   .rep-note{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5}
   .rep-compare{
@@ -3766,6 +3766,8 @@ html[data-theme="dark"] .sd-chip,html[data-theme="dark"] .sd-perm-gt span{backgr
 .rep-chips-compact{margin:6px 0 4px}
 .rep-dates-compact{gap:6px}
 .rep-dates-compact label{font-size:11px}
+.rep-dates-compact span{font-size:10px}
+.rep-dates-compact .inp{height:30px;font-size:11.5px}
 .rep-hero-compact{margin-top:6px;padding:10px 12px}
 .rep-hero-compact .dash-hero-top{margin-bottom:6px}
 .rep-hero-compact .dash-strip{gap:8px}

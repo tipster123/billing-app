@@ -1576,9 +1576,9 @@ html[data-theme="dark"] .itm-adjust-btn:hover{color:#08130c}
 }
 
 @media (max-width:640px){
-  .rep-dates{flex-wrap:wrap}
-  .rep-dates label{flex:1 1 130px}
-  .rep-dates label:first-child{flex:1 1 100%}
+  .rep-dates{flex-wrap:nowrap;gap:4px}
+  .rep-dates label{flex:1 1 0;min-width:0}
+  .rep-dates .inp{font-size:11px;height:30px}
 }
 
 /* ---- EOD report ---- */
