@@ -1560,7 +1560,7 @@ html[data-theme="dark"] .itm-adjust-btn:hover{color:#08130c}
   .itm-detail-head{flex-wrap:nowrap;gap:4px}
   .itm-detail-head .grow{display:none}
   .itm-back-btn{flex:0 0 auto;padding:0 6px}
-  .itm-head-actions{flex:0 0 auto;min-width:0;gap:4px;justify-content:flex-end}
+  .itm-head-actions{flex:0 0 auto;min-width:0;gap:4px;margin-left:auto;justify-content:flex-end}
   .itm-head-actions .itm-head-btn{flex:0 0 auto;padding:0 8px}
 }
 
