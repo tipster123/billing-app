@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v383';
+           var APP_VERSION = 'v384';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -10179,13 +10179,12 @@
         </div>
         <div class="card"><div class="sub">${scopeAll ? 'Stock · all branches' : 'Stock here · ' + esc(branchName(ui.branch))}</div>
           <div class="itm-stat ${out ? 'bad' : low ? 'warn' : ''}">${num(here)} ${out ? '<span class="cust-tag" style="margin-left:6px">Out</span>' : low ? '<span class="cust-tag" style="margin-left:6px;color:#b45309">Low</span>' : ''}</div>
-          <div class="sub" style="margin-top:6px">${scopeAll ? db.branches.length + ' branches · Reorder at ' + num(re) : 'All branches ' + num(all) + ' · Reorder at ' + num(re)}</div></div>
-      </div>
-      <div class="card" style="margin-bottom:12px">
-        <div class="sub" style="margin-bottom:8px">Stock by branch</div>
-        <div class="itm-branches">${db.branches.map(function(b){
-          return `<div class="itm-br"><span>${esc(b.name)}</span><b>${num(S.stockOf(it,b.id))}</b></div>`;
-        }).join('')}</div>
+          <div class="sub" style="margin-top:6px">${scopeAll ? db.branches.length + ' branches · Reorder at ' + num(re) : 'All branches ' + num(all) + ' · Reorder at ' + num(re)}</div>
+          <div class="sub" style="margin-top:10px;margin-bottom:6px">Stock by branch</div>
+          <div class="itm-branches">${db.branches.map(function(b){
+            return `<div class="itm-br"><span>${esc(b.name)}</span><b>${num(S.stockOf(it,b.id))}</b></div>`;
+          }).join('')}</div>
+        </div>
       </div>
       ${itmScopeHTML()}
       <div class="section-title">History${scopeAll ? ' · all branches' : ' · ' + esc(branchName(ui.branch))}</div>
