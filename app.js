@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v389';
+           var APP_VERSION = 'v391';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -837,10 +837,17 @@
      batches the handful of saves one action can make. */
   var CLOUD_PUSH_DELAY = 300;
 
+  var CLOUD_URL = 'https://rkdrivwtycggzoojydzf.supabase.co';
+  var CLOUD_KEY = 'sb_publishable_6OpmrjyxuHFbuU-z9Xn1cQ_7nIphWto';
+  var CLOUD_SHOP = 'rkdrivwtycggzoojydzf';
+
   function cloudConf() {
-    if (!db || !db.settings) return { url: '', key: '', shop: '', auto: true, syncedAt: 0, lastError: '' };
+    if (!db || !db.settings) return { url: CLOUD_URL, key: CLOUD_KEY, shop: CLOUD_SHOP, auto: true, syncedAt: 0, lastError: '' };
     var c = db.settings.cloud;
     if (!c || typeof c !== 'object') c = db.settings.cloud = {};
+    if (!c.url) c.url = CLOUD_URL;
+    if (!c.key) c.key = CLOUD_KEY;
+    if (!c.shop) c.shop = CLOUD_SHOP;
     if (c.auto == null) c.auto = true;
     if (c.syncedAt == null) c.syncedAt = 0;
     if (c.lastError == null) c.lastError = '';

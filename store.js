@@ -194,9 +194,9 @@ window.Store = (function () {
         },
         appearance: { mode: 'light', color: 'red' },
         cloud: {
-          url: '',
-          key: '',
-          shop: '',
+          url: 'https://rkdrivwtycggzoojydzf.supabase.co',
+          key: 'sb_publishable_6OpmrjyxuHFbuU-z9Xn1cQ_7nIphWto',
+          shop: 'rkdrivwtycggzoojydzf',
           auto: true, syncedAt: 0, lastError: ''
         }
       },
@@ -453,11 +453,13 @@ window.Store = (function () {
     ap.color = colors.indexOf(ap.color) > -1 ? ap.color : 'red';
     ps.appearance = ap;
 
-    /* cloud sync defaults — never ship credentials in code; configure from Settings */
+    /* Cloud sync is pre-configured in code, so data loads on every device without
+       entering credentials in Settings. Values still come from the stored
+       settings when present, falling back to these built-in defaults. */
     if (!ps.cloud || typeof ps.cloud !== 'object') ps.cloud = {};
-    if (ps.cloud.url == null) ps.cloud.url = '';
-    if (ps.cloud.key == null) ps.cloud.key = '';
-    if (ps.cloud.shop == null) ps.cloud.shop = '';
+    if (!ps.cloud.url) ps.cloud.url = 'https://rkdrivwtycggzoojydzf.supabase.co';
+    if (!ps.cloud.key) ps.cloud.key = 'sb_publishable_6OpmrjyxuHFbuU-z9Xn1cQ_7nIphWto';
+    if (!ps.cloud.shop) ps.cloud.shop = 'rkdrivwtycggzoojydzf';
     if (ps.cloud.auto == null) ps.cloud.auto = true;
     if (ps.cloud.syncedAt == null) ps.cloud.syncedAt = 0;
     if (ps.cloud.lastError == null) ps.cloud.lastError = '';
