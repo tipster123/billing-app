@@ -2446,7 +2446,7 @@ html[data-theme="dark"] .prow-amt.bad{color:#fb923c}
 .cust-more{position:relative;display:inline-flex}
 .cust-chip.cust-icon{display:inline-grid;place-items:center;min-width:29px;width:29px;padding:0}
 .cust-icon svg{width:15px;height:15px}
-.cust-moremenu{right:0;top:calc(100% + 6px)}
+.cust-moremenu{right:0;top:calc(100% + 6px);z-index:60}
 .cust-menufile{display:flex;align-items:center;gap:8px;justify-content:space-between;
   width:100%;padding:7px 10px;border-radius:7px;font:inherit;font-size:13px;color:var(--text);cursor:pointer}
 .cust-menufile:hover{background:var(--bg-elev)}
