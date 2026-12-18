@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v372';
+           var APP_VERSION = 'v373';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -3302,6 +3302,19 @@
   function branchTargetLabel(tg) {
     if (!branchTargetHasPeriod(tg)) return 'No period set';
     return fmtDate(tg.from) + ' to ' + fmtDate(tg.to);
+  }
+  function saveBranchTarget(branchId, from, to, sales, profit, incentive) {
+    from = /^\d{4}-\d{2}-\d{2}$/.test(String(from || '').trim()) ? String(from).trim() : '';
+    to = /^\d{4}-\d{2}-\d{2}$/.test(String(to || '').trim()) ? String(to).trim() : '';
+    if (from && to && to < from) { var tmp = from; from = to; to = tmp; }
+    sales = Math.max(0, r2(Number(sales) || 0));
+    profit = Math.max(0, r2(Number(profit) || 0));
+    incentive = Math.max(0, r2(Number(incentive) || 0));
+    var bt = branchTargets();
+    if (!(sales > 0 || profit > 0 || incentive > 0)) { delete bt[branchId]; return false; }
+    if (!from || !to) return false;
+    bt[branchId] = { sales: sales, profit: profit, incentive: incentive, from: from, to: to };
+    return true;
   }
   function branchTargetActive(tg) {
     if (!branchTargetHasPeriod(tg) || !(tg.sales > 0 || tg.profit > 0)) return false;
@@ -10890,9 +10903,9 @@
         '<div class="amt">' + (hit ? '<span class="badge ok">Achieved</span>' : (hasTarget ? '<span class="badge">' + pct + '%</span>' : '')) + '</div></div>';
     });
     if (!rows) rows = '<div class="empty sm">No branch is visible yet.</div>';
-    return '<div class="page-head"><div><h2>Target incentives</h2><div class="sub">This month target for each branch you can see.</div></div></div>' +
+    return '<div class="page-head"><div><h2>Target incentives</h2><div class="sub">Target progress for each branch you can see.</div></div></div>' +
       banners +
-      '<div class="card"><h3>Your branches this month</h3><div class="rows" style="margin-top:8px">' + rows + '</div></div>';
+      '<div class="card"><h3>Your branches</h3><div class="rows" style="margin-top:8px">' + rows + '</div></div>';
   }
 
   function viewTarget() {
@@ -17480,12 +17493,16 @@
       var from2 = String(data.targetFrom || '').trim();
       var to2 = String(data.targetTo || '').trim();
       if (!/^\d{4}-\d{2}-\d{2}$/.test(from2) || !/^\d{4}-\d{2}-\d{2}$/.test(to2)) return toast('Choose a valid start and end date');
-      if (to2 < from2) { var ttmp = from2; from2 = to2; to2 = ttmp; }
       var ts2 = Math.max(0, r2(Number(data.targetSales) || 0));
       var tp2 = Math.max(0, r2(Number(data.targetProfit) || 0));
       var ti2 = Math.max(0, r2(Number(data.targetIncentive) || 0));
-      var bt2 = branchTargets();
-      if (ts2 || tp2 || ti2) bt2[tb.id] = { sales: ts2, profit: tp2, incentive: ti2, from: from2, to: to2 }; else delete bt2[tb.id];
+      if (!(ts2 > 0 || tp2 > 0 || ti2 > 0)) {
+        delete branchTargets()[tb.id];
+        logActivity('Cleared ' + tb.name + ' target', 'incentive');
+        save(); closeModal(); render();
+        return toast(tb.name + ' target cleared');
+      }
+      if (!saveBranchTarget(tb.id, from2, to2, ts2, tp2, ti2)) return toast('Choose a valid start and end date');
       logActivity('Set ' + tb.name + ' target ' + money(ts2) + ' from ' + from2 + ' to ' + to2 + ', incentive ' + money(ti2), 'incentive');
       save(); closeModal(); render();
       return toast(tb.name + ' target saved');
@@ -17511,9 +17528,11 @@
       var ti = Math.max(0, r2(Number(data.targetIncentive) || 0));
       var tFrom = String(data.targetFrom || '').trim();
       var tTo = String(data.targetTo || '').trim();
-      if (tFrom && tTo && tTo < tFrom) { var _tt = tFrom; tFrom = tTo; tTo = _tt; }
-      var bt = branchTargets();
-      if (ts || tp || ti) bt[tgtId] = { sales: ts, profit: tp, incentive: ti, from: tFrom, to: tTo }; else delete bt[tgtId];
+      if (ts > 0 || tp > 0 || ti > 0) {
+        if (!saveBranchTarget(tgtId, tFrom, tTo, ts, tp, ti)) return toast('Choose a valid target start and end date');
+      } else {
+        delete branchTargets()[tgtId];
+      }
       logActivity('Updated branch targets', 'settings');
       save(); closeModal(); render(); return toast('Branch saved');
     }
