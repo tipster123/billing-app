@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v377';
+           var APP_VERSION = 'v378';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -2758,7 +2758,8 @@
       purchases: canSubmitPurchase() ? { label: 'New purchase', act: 'purchase-new' } : null,
       transfers: { label: 'New transfer', act: 'tr-new' },
       direct: S.isOwner() ? { label: 'New direct sale', act: 'ds-new' } : null,
-      staff: { label: 'Add staff', act: 'staff-new' }
+      staff: { label: 'Add staff', act: 'staff-new' },
+      target: S.isOwner() ? { label: 'Set target', act: 'inc-set-target' } : null
     };
     return map[tabId] || null;
   }
@@ -2772,7 +2773,7 @@
     var dupes = [];
     if (fc && v) {
       Array.prototype.forEach.call(v.querySelectorAll('[data-act="' + fc.act + '"]'), function (b) {
-        if (b.closest && b.closest('.page-head, .cust-top')) {
+        if (b.closest && b.closest('.page-head, .cust-top, .tg-top')) {
           b.classList.add('js-dup-create');
           dupes.push(b);
         }
