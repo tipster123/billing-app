@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v373';
+           var APP_VERSION = 'v374';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -1461,6 +1461,9 @@
       } },
     { key: 'incentives', table: 'incentives', row: function (r) {
         return { id: r.id, date: r.month ? (r.month + '-01') : (r.date || ''), month: r.month || '', branch_id: r.branchId || '', branch_name: r.branchName || '', status: r.status || 'achieved', target: Number(r.target) || 0, incentive: Number(r.incentive) || 0, data: r };
+      } },
+    { key: 'targets', table: 'targets', row: function (t) {
+        return { id: t.id, branch_id: t.branchId || '', branch_name: t.branchName || '', from_date: t.from || '', to_date: t.to || '', sales: Number(t.sales) || 0, profit: Number(t.profit) || 0, incentive: Number(t.incentive) || 0, status: t.status || 'active', data: t };
       } },
     { key: 'stockcounts', table: 'stockcounts', row: function (sc) {
         var items = Array.isArray(sc.items) ? sc.items : [];
@@ -3282,39 +3285,73 @@
   /* Branch targets use a date range (start and end). Sales is what the branch
      billed; profit is what is left of it after cost of goods, that branch's
      expenses and damage. */
-  function branchTargets() {
-    if (!db.settings.branchTargets || typeof db.settings.branchTargets !== 'object') db.settings.branchTargets = {};
-    return db.settings.branchTargets;
+  function targets() {
+    if (!Array.isArray(db.targets)) db.targets = [];
+    return db.targets;
+  }
+  function branchTargetsList(branchId) {
+    return targets().filter(function (t) { return t.branchId === branchId; });
+  }
+  function activeBranchTarget(branchId) {
+    var todayStr = today();
+    var list = branchTargetsList(branchId).filter(function (t) {
+      return t.from && t.to && t.from <= todayStr && todayStr <= t.to && t.status !== 'completed';
+    });
+    if (!list.length) return null;
+    list.sort(function (a, b) { return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0); });
+    return list[0];
   }
   function branchTarget(branchId) {
-    var t = branchTargets()[branchId] || {};
-    var from = /^\d{4}-\d{2}-\d{2}$/.test(String(t.from || '')) ? String(t.from) : '';
-    var to = /^\d{4}-\d{2}-\d{2}$/.test(String(t.to || '')) ? String(t.to) : '';
-    if (from && to && to < from) { var tmp = from; from = to; to = tmp; }
-    return {
-      sales: Math.max(0, Number(t.sales) || 0),
-      profit: Math.max(0, Number(t.profit) || 0),
-      incentive: Math.max(0, Number(t.incentive) || 0),
-      from: from, to: to
-    };
+    var t = activeBranchTarget(branchId);
+    if (!t) return { id: '', sales: 0, profit: 0, incentive: 0, from: '', to: '' };
+    return { id: t.id, sales: Math.max(0, Number(t.sales) || 0), profit: Math.max(0, Number(t.profit) || 0),
+      incentive: Math.max(0, Number(t.incentive) || 0), from: t.from, to: t.to };
   }
   function branchTargetHasPeriod(tg) { return !!(tg && tg.from && tg.to); }
   function branchTargetLabel(tg) {
     if (!branchTargetHasPeriod(tg)) return 'No period set';
     return fmtDate(tg.from) + ' to ' + fmtDate(tg.to);
   }
-  function saveBranchTarget(branchId, from, to, sales, profit, incentive) {
+  function createBranchTarget(branchId, from, to, sales, profit, incentive) {
     from = /^\d{4}-\d{2}-\d{2}$/.test(String(from || '').trim()) ? String(from).trim() : '';
     to = /^\d{4}-\d{2}-\d{2}$/.test(String(to || '').trim()) ? String(to).trim() : '';
     if (from && to && to < from) { var tmp = from; from = to; to = tmp; }
     sales = Math.max(0, r2(Number(sales) || 0));
     profit = Math.max(0, r2(Number(profit) || 0));
     incentive = Math.max(0, r2(Number(incentive) || 0));
-    var bt = branchTargets();
-    if (!(sales > 0 || profit > 0 || incentive > 0)) { delete bt[branchId]; return false; }
+    if (!(sales > 0 || profit > 0 || incentive > 0)) return false;
     if (!from || !to) return false;
-    bt[branchId] = { sales: sales, profit: profit, incentive: incentive, from: from, to: to };
+    var b = S.branchById(branchId);
+    targets().push({
+      id: uid(), branchId: branchId, branchName: b ? b.name : '',
+      from: from, to: to, sales: sales, profit: profit, incentive: incentive,
+      status: 'active', achievedSales: 0, achievedProfit: 0,
+      createdAt: Date.now(), createdBy: (S.currentStaff() && S.currentStaff().name) || ''
+    });
     return true;
+  }
+  function saveBranchTarget(branchId, from, to, sales, profit, incentive) {
+    return createBranchTarget(branchId, from, to, sales, profit, incentive);
+  }
+  function finalizeTargets() {
+    var todayStr = today();
+    var changed = false;
+    targets().forEach(function (t) {
+      if (!t.from || !t.to) return;
+      if (t.status === 'completed') {
+        if (!(Number(t.achievedSales) > 0) && t.to < todayStr) {
+          var st = branchRangeStats(t.branchId, t.from, t.to);
+          t.achievedSales = st.sales; t.achievedProfit = st.profit; changed = true;
+        }
+        return;
+      }
+      if (t.to < todayStr) {
+        var st2 = branchRangeStats(t.branchId, t.from, t.to);
+        t.achievedSales = st2.sales; t.achievedProfit = st2.profit;
+        t.status = 'completed'; changed = true;
+      }
+    });
+    if (changed) save();
   }
   function branchTargetActive(tg) {
     if (!branchTargetHasPeriod(tg) || !(tg.sales > 0 || tg.profit > 0)) return false;
@@ -10864,6 +10901,7 @@
      "Congratulations, you achieved your this month target."
      There is no claim, release, settle or reminder step. */
   function incAchievedBranches() {
+    finalizeTargets();
     var out = [];
     S.visibleBranches().forEach(function (b) {
       var tg = branchTarget(b.id);
@@ -10909,31 +10947,16 @@
   }
 
   function viewTarget() {
+    finalizeTargets();
     var showProfit = can('profit.view');
     var all = S.visibleBranches();
     var isOwner = S.isOwner();
-    if (!isOwner) {
-      if (ui.targetBranch === 'all' || !ui.targetBranch || !all.some(function (b) { return b.id === ui.targetBranch; })) {
-        ui.targetBranch = all.length ? (S.myBranchId() || all[0].id) : 'all';
-      }
-    } else {
-      if (ui.targetBranch && ui.targetBranch !== 'all' && !all.some(function (b) { return b.id === ui.targetBranch; })) ui.targetBranch = 'all';
-    }
-    var pick = ui.targetBranch || (isOwner ? 'all' : (all.length ? all[0].id : 'all'));
     if (!ui.targetFilter) ui.targetFilter = 'all';
-    var list = pick === 'all' ? all : all.filter(function (b) { return b.id === pick; });
     var filter = ui.targetFilter || 'all';
-    list = list.filter(function (b) {
-      if (filter === 'all') return true;
-      var tg = branchTarget(b.id);
-      var st = branchTargetHasPeriod(tg) ? branchRangeStats(b.id, tg.from, tg.to) : { sales: 0, profit: 0 };
-      var hasTarget = tg.sales > 0 && branchTargetHasPeriod(tg);
-      var hit = hasTarget && st.sales >= tg.sales;
-      if (filter === 'achieved') return hit;
-      if (filter === 'progress') return hasTarget && !hit;
-      if (filter === 'none') return !hasTarget;
-      return true;
-    });
+    if (!ui.targetBranch) ui.targetBranch = isOwner ? 'all' : (all.length ? (S.myBranchId() || all[0].id) : 'all');
+    var pick = ui.targetBranch;
+    if (pick !== 'all' && !all.some(function (b) { return b.id === pick; })) pick = 'all';
+    ui.targetBranch = pick;
 
     var nav = '<div class="tg-top">' +
       '<div class="tg-top-actions">' +
@@ -10951,60 +10974,69 @@
     var filterTabs = '<div class="tg-filters" role="group" aria-label="Status filter">' +
       '<button type="button" class="tg-filter' + (filter === 'all' ? ' on' : '') + '" data-act="target-filter" data-id="all">All</button>' +
       '<button type="button" class="tg-filter' + (filter === 'achieved' ? ' on' : '') + '" data-act="target-filter" data-id="achieved">Achieved</button>' +
+      '<button type="button" class="tg-filter' + (filter === 'failed' ? ' on' : '') + '" data-act="target-filter" data-id="failed">Failed</button>' +
       '<button type="button" class="tg-filter' + (filter === 'progress' ? ' on' : '') + '" data-act="target-filter" data-id="progress">In progress</button>' +
-      '<button type="button" class="tg-filter' + (filter === 'none' ? ' on' : '') + '" data-act="target-filter" data-id="none">No target</button>' +
     '</div>';
+
+    var list = targets().filter(function (t) {
+      if (pick !== 'all' && t.branchId !== pick) return false;
+      if (!all.some(function (b) { return b.id === t.branchId; })) return false;
+      var completed = t.status === 'completed' || !!(t.to && t.to < today());
+      var st = completed ? { sales: Number(t.achievedSales) || 0, profit: Number(t.achievedProfit) || 0 } : branchRangeStats(t.branchId, t.from, t.to);
+      var hit = t.sales > 0 ? st.sales >= t.sales : true;
+      if (filter === 'achieved') return completed && hit;
+      if (filter === 'failed') return completed && !hit;
+      if (filter === 'progress') return !completed;
+      return true;
+    });
+    list.sort(function (a, b) { return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0); });
 
     var sumSales = 0, sumTarget = 0;
     var rows = '';
-    list.forEach(function (b) {
-      var tg = branchTarget(b.id);
-      var st = branchTargetHasPeriod(tg) ? branchRangeStats(b.id, tg.from, tg.to) : { sales: 0, profit: 0 };
-      var pct = targetPct(st.sales, tg.sales);
-      var hit = tg.sales > 0 && branchTargetHasPeriod(tg) && st.sales >= tg.sales;
-      var hasTarget = tg.sales > 0 && branchTargetHasPeriod(tg);
+    list.forEach(function (t) {
+      var b = S.branchById(t.branchId);
+      var completed = t.status === 'completed' || !!(t.to && t.to < today());
+      var st = completed ? { sales: Number(t.achievedSales) || 0, profit: Number(t.achievedProfit) || 0 } : branchRangeStats(t.branchId, t.from, t.to);
+      var pct = targetPct(st.sales, t.sales);
+      var hit = t.sales > 0 ? st.sales >= t.sales : true;
       sumSales += st.sales;
-      sumTarget += (hasTarget ? Number(tg.sales || 0) : 0);
+      sumTarget += (t.sales > 0 ? Number(t.sales || 0) : 0);
 
-      var status = !hasTarget
-        ? '<span class="tg-status muted">No target</span>'
+      var status = completed
+        ? (hit ? '<span class="tg-status ok">Achieved</span>' : '<span class="tg-status fail">Failed</span>')
         : (hit ? '<span class="tg-status ok">Achieved</span>' : '<span class="tg-status">' + pct + '%</span>');
 
       var detail = [];
-      if (tg.profit && showProfit && branchTargetHasPeriod(tg)) detail.push('Profit ' + esc(money(st.profit)) + ' / ' + esc(money(tg.profit)));
-      if (tg.incentive) detail.push('Reward ' + esc(money(tg.incentive)));
-      if (hasTarget && !hit) detail.push('Left ' + esc(money(Math.max(0, r2(tg.sales - st.sales)))));
-      if (branchTargetHasPeriod(tg)) detail.push('Period ' + esc(branchTargetLabel(tg)));
+      if (t.profit && showProfit) detail.push('Profit ' + esc(money(st.profit)) + ' / ' + esc(money(t.profit)));
+      if (t.incentive) detail.push('Reward ' + esc(money(t.incentive)));
+      if (!completed && t.sales > 0 && !hit) detail.push('Left ' + esc(money(Math.max(0, r2(t.sales - st.sales)))));
+      if (t.from && t.to) detail.push('Period ' + esc(fmtDate(t.from) + ' to ' + fmtDate(t.to)));
       var detailHtml = (detail.length ? '<div class="tg-detail">' + detail.map(function (d) { return '<span>' + d + '</span>'; }).join('') + '</div>' : '');
 
       rows += '<div class="tg-row">' +
         '<div class="tg-row-main">' +
-          '<div class="tg-name">' + esc(b.name) + '</div>' +
-          '<div class="tg-amount">' + esc(money(st.sales)) + ' <span class="tg-amount-of">/ ' + esc(money(tg.sales || 0)) + '</span></div>' +
-          '<div class="tg-reached' + (hit ? ' ok' : '') + '">' + (hasTarget ? (pct + '%') : '—') + '</div>' +
+          '<div class="tg-name">' + esc(b ? b.name : t.branchId) + '</div>' +
+          '<div class="tg-amount">' + esc(money(st.sales)) + ' <span class="tg-amount-of">/ ' + esc(money(t.sales || 0)) + '</span></div>' +
+          '<div class="tg-reached' + (hit ? ' ok' : '') + '">' + (t.sales > 0 ? (pct + '%') : '—') + '</div>' +
         '</div>' +
-        '<div class="tg-bar" aria-hidden="true"><span class="' + (hit ? 'hit' : '') + '" style="width:' + (hasTarget ? Math.min(100, pct) : 0) + '%"></span></div>' +
+        '<div class="tg-bar" aria-hidden="true"><span class="' + (hit ? 'hit' : '') + '" style="width:' + (t.sales > 0 ? Math.min(100, pct) : 0) + '%"></span></div>' +
         '<div class="tg-row-foot">' +
           '<div class="tg-sub-left">' + status + '</div>' +
           (detailHtml ? detailHtml : '') +
+          (isOwner ? '<button type="button" class="btn sm danger" data-act="target-delete" data-id="' + esc(t.id) + '">Delete</button>' : '') +
         '</div>' +
       '</div>';
     });
 
-    if (!rows) rows = '<div class="empty sm">No branch is visible yet.</div>';
+    if (!rows) rows = '<div class="empty sm">No targets yet.' + (isOwner ? ' Use Set target to create one.' : '') + '</div>';
 
     var overallPct = targetPct(sumSales, sumTarget);
     var overallHit = sumTarget > 0 && sumSales >= sumTarget;
     var footText = sumTarget <= 0 ? 'Set a target to track progress' : (overallHit ? 'Target achieved' : ('Left ' + esc(money(Math.max(0, r2(sumTarget - sumSales))))));
     var periodLabel = '';
     if (pick !== 'all') {
-      var ptg = branchTarget(pick === 'all' ? (all[0] && all[0].id) : pick);
-      if (branchTargetHasPeriod(ptg)) periodLabel = branchTargetLabel(ptg);
-    } else {
-      // show first target period found
-      var found = '';
-      all.forEach(function (b) { if (!found) { var t = branchTarget(b.id); if (branchTargetHasPeriod(t)) found = branchTargetLabel(t); } });
-      periodLabel = found;
+      var ptg = targets().filter(function (t) { return t.branchId === pick; })[0];
+      if (ptg) periodLabel = fmtDate(ptg.from) + ' to ' + fmtDate(ptg.to);
     }
     return '<div class="page-head"><div><h2>Target</h2><div class="sub">Branch targets' + (periodLabel ? ' · ' + esc(periodLabel) : '') + '</div></div></div>' +
       '<div class="tg-hero">' +
@@ -11029,7 +11061,6 @@
         nav +
         (isOwner || all.length > 1 ? tabs : '') +
         filterTabs +
-        '<div class="tg-list-head"><span>Branch</span><span>Sales / Target</span><span>Reached</span></div>' +
         '<div class="tg-list">' + rows + '</div>' +
       '</div>';
   }
@@ -13110,7 +13141,6 @@
   function branchModal(id) {
     var b = id ? S.branchById(id) : null;
     var pref = b && b.prefix ? b.prefix : (db.settings.prefix || 'INV');
-    var tg = (b && branchTarget(b.id)) || { sales: 0, profit: 0, from: '', to: '' };
     var todayStr = today();
     openModal(b ? 'Edit branch' : 'Add branch', `<form data-form="branch">
       <input type="hidden" name="id" value="${b ? b.id : ''}">
@@ -13121,18 +13151,6 @@
         <div class="field"><label>Invoice prefix</label><input class="inp" name="prefix" value="${esc(pref)}" placeholder="INV"></div>
       </div>
       <div class="hint" style="margin-bottom:12px">Bills in this branch will use this prefix (e.g. ${esc(String(pref||'INV').toUpperCase())}-${nextBillSeq()}).</div>
-      <div class="section-title" style="margin-top:0">Target</div>
-      <div class="hint" style="margin-bottom:8px">Measured against sales in the target period. Staff see the sales target; the profit target is yours only. Profit is what is left after cost, expenses and damage. Leave a box empty for no target.</div>
-      <div class="grid2">
-        <div class="field"><label>Start date</label><input class="inp" type="date" name="targetFrom" value="${tg.from || todayStr}" required></div>
-        <div class="field"><label>End date</label><input class="inp" type="date" name="targetTo" value="${tg.to || todayStr}" required></div>
-      </div>
-      <div class="grid2">
-        <div class="field"><label>Target (sales)</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetSales" value="${tg.sales || ''}" placeholder="500000" autocomplete="off"></div>
-        <div class="field"><label>Profit target</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetProfit" value="${tg.profit || ''}" placeholder="0" autocomplete="off"></div>
-      </div>
-      <div class="field" style="margin-top:8px"><label>Incentive (reward when target is achieved)</label><input class="inp" type="text" inputmode="numeric" min="0" step="1" name="targetIncentive" value="${tg.incentive || ''}" placeholder="10000" autocomplete="off"></div>
-      <div class="hint" style="margin-bottom:8px">Example: Target 500000 between two dates, incentive 10000. When this branch reaches the sales target in the period, staff see the notification: Congratulations, you achieved your target.</div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
         <button class="btn primary" type="submit">Save branch</button>
@@ -13149,7 +13167,7 @@
       return '<option value="' + esc(x.id) + '"' + (b && b.id === x.id ? ' selected' : '') + '>' + esc(txt) + '</option>';
     }).join('');
     var todayStr = today();
-    openModal('Set branch target', `<form data-form="inc-target">
+    openModal('Create branch target', `<form data-form="inc-target">
       <div class="field"><label>Branch</label><select class="inp" name="branchId" required>${opts}</select></div>
       <div class="hint" style="margin-bottom:8px">Set the target period and the reward for this branch. The target is the sales needed between the start and end dates.</div>
       <div class="grid2">
@@ -13164,7 +13182,7 @@
       <div class="hint" style="margin-bottom:8px">Example: target 500000 between two dates, incentive 10000. When sales reach the target, staff see the notification: Congratulations, you achieved your target.</div>
       <div class="row-actions" style="justify-content:flex-end;margin-top:16px">
         <button class="btn" type="button" data-act="close-modal">Cancel</button>
-        <button class="btn primary" type="submit">Save target</button>
+        <button class="btn primary" type="submit">Create target</button>
       </div></form>`);
   }
 
@@ -16664,8 +16682,8 @@
       });
       db.branches = db.branches.filter(function (b) { return b.id !== id; });
       db.items.forEach(function (it) { if (it.stock) delete it.stock[id]; });
-      /* its monthly targets go with the branch */
-      delete branchTargets()[id];
+      /* its targets go with the branch */
+      db.targets = targets().filter(function (t) { return t.branchId !== id; });
       if (ui.branch === id) { ui.branch = keep.id; rememberBranch(keep.id); }
       logActivity('Deleted branch ' + brGone.name, 'delete');
       closeModal(); save(); render();
@@ -16673,6 +16691,27 @@
     }
 
     if (action === 'inc-set-target') return incTargetModal(id || null);
+    if (action === 'target-delete') {
+      if (!S.isOwner()) return toast('Only the owner can delete a target');
+      var td = targets().filter(function (x) { return x.id === id; })[0];
+      if (!td) return;
+      askConfirm({
+        title: 'Delete target?',
+        text: 'This target will be deleted. This cannot be undone.',
+        ok: 'Delete',
+        danger: true
+      }).then(function (ok) {
+        if (!ok) return;
+        var td2 = targets().filter(function (x) { return x.id === id; })[0];
+        if (!td2) return;
+        db.targets = targets().filter(function (x) { return x.id !== id; });
+        var bdel = S.branchById(td2.branchId);
+        logActivity('Deleted target ' + (bdel ? bdel.name : td2.branchId) + ' ' + td2.from + ' to ' + td2.to, 'incentive');
+        save(); render();
+        toast('Target deleted');
+      });
+      return;
+    }
 
     /* one delete dialog for every kind of record */
     if (action === 'del-ask') { buzz(14);
@@ -17496,16 +17535,11 @@
       var ts2 = Math.max(0, r2(Number(data.targetSales) || 0));
       var tp2 = Math.max(0, r2(Number(data.targetProfit) || 0));
       var ti2 = Math.max(0, r2(Number(data.targetIncentive) || 0));
-      if (!(ts2 > 0 || tp2 > 0 || ti2 > 0)) {
-        delete branchTargets()[tb.id];
-        logActivity('Cleared ' + tb.name + ' target', 'incentive');
-        save(); closeModal(); render();
-        return toast(tb.name + ' target cleared');
-      }
-      if (!saveBranchTarget(tb.id, from2, to2, ts2, tp2, ti2)) return toast('Choose a valid start and end date');
-      logActivity('Set ' + tb.name + ' target ' + money(ts2) + ' from ' + from2 + ' to ' + to2 + ', incentive ' + money(ti2), 'incentive');
+      if (!(ts2 > 0 || tp2 > 0 || ti2 > 0)) return toast('Enter a target amount');
+      if (!createBranchTarget(tb.id, from2, to2, ts2, tp2, ti2)) return toast('Choose a valid start and end date');
+      logActivity('Created ' + tb.name + ' target ' + money(ts2) + ' from ' + from2 + ' to ' + to2 + ', incentive ' + money(ti2), 'incentive');
       save(); closeModal(); render();
-      return toast(tb.name + ' target saved');
+      return toast(tb.name + ' target created');
     }
 
     if (kind === 'branch') {
@@ -17521,19 +17555,7 @@
         db.branches.push(nb);
         db.items.forEach(function (it) { it.stock[nb.id] = 0; });
       }
-      /* target period lives with the branch they belong to */
-      var tgtId = data.id ? data.id : nb.id;
-      var ts = Math.max(0, r2(Number(data.targetSales) || 0));
-      var tp = Math.max(0, r2(Number(data.targetProfit) || 0));
-      var ti = Math.max(0, r2(Number(data.targetIncentive) || 0));
-      var tFrom = String(data.targetFrom || '').trim();
-      var tTo = String(data.targetTo || '').trim();
-      if (ts > 0 || tp > 0 || ti > 0) {
-        if (!saveBranchTarget(tgtId, tFrom, tTo, ts, tp, ti)) return toast('Choose a valid target start and end date');
-      } else {
-        delete branchTargets()[tgtId];
-      }
-      logActivity('Updated branch targets', 'settings');
+      logActivity(data.id ? 'Updated branch ' + bname : 'Added branch ' + bname, 'settings');
       save(); closeModal(); render(); return toast('Branch saved');
     }
 

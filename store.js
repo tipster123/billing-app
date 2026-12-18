@@ -210,7 +210,7 @@ window.Store = (function () {
       }],
       items: [], customers: [], invoices: [], transfers: [], expenses: [], cats: [],
       suppliers: [], purchases: [], preturns: [], sreturns: [], damages: [], complaints: [], staffLedger: [], activity: [],
-      estimates: [], stockcounts: [], directSales: [], incentives: [],
+      estimates: [], stockcounts: [], directSales: [], incentives: [], targets: [],
       counter: 1040, ecounter: 100, tcounter: 100, pcounter: 200, rcounter: 300, ccomp: 1, seeded: true
     };
   }
@@ -392,7 +392,7 @@ window.Store = (function () {
     obj.branches = Array.isArray(obj.branches) && obj.branches.length ? obj.branches : base.branches;
     obj.branchArchive = obj.branchArchive && typeof obj.branchArchive === 'object' ? obj.branchArchive : {};
     obj.staff = Array.isArray(obj.staff) && obj.staff.length ? obj.staff : base.staff;
-    ['items', 'customers', 'invoices', 'estimates', 'transfers', 'expenses', 'suppliers', 'purchases', 'preturns', 'sreturns', 'damages', 'staffLedger', 'activity', 'cats', 'stockcounts', 'directSales', 'incentives'].forEach(function (k) {
+    ['items', 'customers', 'invoices', 'estimates', 'transfers', 'expenses', 'suppliers', 'purchases', 'preturns', 'sreturns', 'damages', 'staffLedger', 'activity', 'cats', 'stockcounts', 'directSales', 'incentives', 'targets'].forEach(function (k) {
       obj[k] = Array.isArray(obj[k]) ? obj[k] : [];
     });
     /* older seeded bills stored their rows as `items`; normalise so every
@@ -506,6 +506,45 @@ window.Store = (function () {
     (obj.incentives || []).forEach(function (r) {
       if (!r.status) r.status = 'achieved';
       if (!Array.isArray(r.history)) r.history = [];
+    });
+    /* targets: owner-set periods with amount/profit/incentive. Migrate the old
+       single-target-per-branch settings into target records so data is kept. */
+    var btOld = obj.settings && obj.settings.branchTargets && typeof obj.settings.branchTargets === 'object' ? obj.settings.branchTargets : null;
+    if (Array.isArray(obj.targets) && obj.targets.length === 0 && btOld) {
+      Object.keys(btOld).forEach(function (bid) {
+        var t = btOld[bid] || {};
+        var sales = Math.max(0, Number(t.sales) || 0);
+        var profit = Math.max(0, Number(t.profit) || 0);
+        var incentive = Math.max(0, Number(t.incentive) || 0);
+        var from = /^\d{4}-\d{2}-\d{2}$/.test(String(t.from || '')) ? String(t.from) : '';
+        var to = /^\d{4}-\d{2}-\d{2}$/.test(String(t.to || '')) ? String(t.to) : '';
+        if ((sales > 0 || profit > 0 || incentive > 0) && from && to) {
+          if (to < from) { var _tmp = from; from = to; to = _tmp; }
+          obj.targets.push({
+            id: uid(), branchId: bid, branchName: '',
+            from: from, to: to,
+            sales: sales, profit: profit, incentive: incentive,
+            status: 'active', achievedSales: 0, achievedProfit: 0,
+            createdAt: Date.now(), createdBy: ''
+          });
+        }
+      });
+    }
+    (obj.targets || []).forEach(function (t) {
+      if (!t.id) t.id = uid();
+      t.branchId = String(t.branchId || '');
+      t.branchName = String(t.branchName || '');
+      t.from = /^\d{4}-\d{2}-\d{2}$/.test(String(t.from || '')) ? String(t.from) : '';
+      t.to = /^\d{4}-\d{2}-\d{2}$/.test(String(t.to || '')) ? String(t.to) : '';
+      if (t.from && t.to && t.to < t.from) { var _tmp2 = t.from; t.from = t.to; t.to = _tmp2; }
+      t.sales = Math.max(0, Number(t.sales) || 0);
+      t.profit = Math.max(0, Number(t.profit) || 0);
+      t.incentive = Math.max(0, Number(t.incentive) || 0);
+      if (t.status !== 'completed') t.status = 'active';
+      t.achievedSales = Math.max(0, Number(t.achievedSales) || 0);
+      t.achievedProfit = Math.max(0, Number(t.achievedProfit) || 0);
+      if (!t.createdAt) t.createdAt = Date.now();
+      if (t.createdBy == null) t.createdBy = '';
     });
     obj.ccomp = Number(obj.ccomp) || ((obj.complaints || []).length + 1);
     obj.counter = Number(obj.counter) || 1040;

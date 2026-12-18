@@ -312,7 +312,7 @@ alter publication supabase_realtime set table
   public.customers, public.suppliers, public.invoices, public.estimates,
   public.purchases, public.sreturns, public.preturns, public.transfers,
   public.damages, public.complaints, public.expenses, public.staff_ledger,
-  public.activity, public.stockcounts, public.direct_sales;
+  public.activity, public.stockcounts, public.direct_sales, public.targets;
 
 create table if not exists public.incentives (
   id text primary key,
@@ -330,3 +330,21 @@ alter table public.incentives enable row level security;
 drop policy if exists "app all" on public.incentives;
 create policy "app all" on public.incentives for all to anon using (true) with check (true);
 alter publication supabase_realtime add table public.incentives;
+
+create table if not exists public.targets (
+  id text primary key,
+  branch_id text,
+  branch_name text,
+  from_date text,
+  to_date text,
+  sales numeric,
+  profit numeric,
+  incentive numeric,
+  status text,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.targets enable row level security;
+drop policy if exists "app all" on public.targets;
+create policy "app all" on public.targets for all to anon using (true) with check (true);
+alter publication supabase_realtime add table public.targets;
