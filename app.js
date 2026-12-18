@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v389';
+           var APP_VERSION = 'v390';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -3982,7 +3982,7 @@
   ];
   /* The order the sections are drawn in. A person's own drag order wins, then the
      shop default, then whatever this build added that neither list knows yet. */
-  var DASH_ORDER = ['eod', 'kpis', 'chart', 'shortcuts', 'attention', 'complaints', 'collect', 'recent', 'low', 'btargets'];
+      var DASH_ORDER = ['kpis', 'shortcuts', 'attention', 'chart', 'collect', 'recent', 'low', 'complaints', 'btargets', 'eod'];
   function dashMine(st) {
     var d = (st && st.dash && typeof st.dash === 'object') ? st.dash : {};
     return {
@@ -4318,7 +4318,7 @@
       view: shopDash.view || 'compact',
       cards: shopDash.cards || { salesToday:true, salesMonth:true, expensesMonth:true, unpaid:true, myTarget:true, purchases:true },
       sections: shopDash.sections || [{id:'eod',on:true},{id:'kpis',on:true},{id:'target',on:true},{id:'attention',on:true},{id:'complaints',on:true},{id:'collect',on:true},{id:'recent',on:true},{id:'low',on:true}],
-      limits: shopDash.limits || { recent:40, low:4, collect:3 }
+      limits: shopDash.limits || { recent:4, low:3, collect:3 }
     };
     var secOn = dashOn;
     /* the person's own drag order, then the shop default, then anything new */
@@ -4351,6 +4351,10 @@
     var expMonth = branchExpenses().filter(function (x) { return x.date >= S.monthStart(); })
       .reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
     var unpaid = inv.reduce(function (s, i) { return s + Math.max(0, i.total - i.paid); }, 0);
+    var yday = new Date(); yday.setDate(yday.getDate() - 1);
+    var ydayStr = yday.getFullYear() + '-' + (yday.getMonth() + 1 < 10 ? '0' : '') + (yday.getMonth() + 1) + '-' + (yday.getDate() < 10 ? '0' : '') + yday.getDate();
+    var yesterdays = inv.filter(function (i) { return i.date === ydayStr; });
+    var salesYesterday = yesterdays.reduce(function (s, i) { return s + i.total; }, 0);
     var low = db.items.filter(function (it) { return !it.discontinued && stockOf(it) <= Number(it.reorder); });
     var pend = S.pendingTransfersFor(ui.branch);
     var dmgPend = pendingDamages(ui.branch);
@@ -4642,7 +4646,8 @@
       '</div>';
     };
     sec.recent = function(){
-      var list = recent;
+      var n = Math.max(1, Number(lim.recent) || 4);
+      var list = recent.slice(0, n + Math.max(0, Number(dashMore.recent) || 0));
       var rows = list.map(function (i) {
         var c = findCust(i.customerId);
         var due = i.total - i.paid;
@@ -4705,7 +4710,7 @@
       view: shopDash.view || 'compact',
       cards: shopDash.cards || { salesToday:true, salesMonth:true, expensesMonth:true, unpaid:true, myTarget:true, purchases:true },
       sections: shopDash.sections || [{id:'eod',on:true},{id:'kpis',on:true},{id:'target',on:true},{id:'attention',on:true},{id:'complaints',on:true},{id:'collect',on:true},{id:'recent',on:true},{id:'low',on:true}],
-      limits: shopDash.limits || { recent:40, low:4, collect:3 }
+      limits: shopDash.limits || { recent:4, low:3, collect:3 }
     };
     var lim = dc.limits || {recent:4,low:4,collect:3};
     var cards = {}, _ck;
@@ -4721,6 +4726,10 @@
     var expMonth = branchExpenses().filter(function (x) { return x.date >= S.monthStart(); })
       .reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
     var unpaid = inv.reduce(function (s, i) { return s + Math.max(0, i.total - i.paid); }, 0);
+    var yday = new Date(); yday.setDate(yday.getDate() - 1);
+    var ydayStr = yday.getFullYear() + '-' + (yday.getMonth() + 1 < 10 ? '0' : '') + (yday.getMonth() + 1) + '-' + (yday.getDate() < 10 ? '0' : '') + yday.getDate();
+    var yesterdays = inv.filter(function (i) { return i.date === ydayStr; });
+    var salesYesterday = yesterdays.reduce(function (s, i) { return s + i.total; }, 0);
     var low = db.items.filter(function (it) { return !it.discontinued && stockOf(it) <= Number(it.reorder); });
     var pend = S.pendingTransfersFor(ui.branch);
     var dmgPend = pendingDamages(ui.branch);
@@ -4811,10 +4820,18 @@
       if (cards.unpaid !== false) strip.push({ k:'Unpaid', v:money(unpaid), bad: unpaid > 0 });
       if (cards.myTarget !== false && myTarget > 0) strip.push({ k:'Target', v:myPct + '%' });
       if (!showToday && !strip.length) return null;
+      var deltaText = '';
+      if (salesYesterday > 0.009) {
+        var ch = Math.round((salesToday - salesYesterday) / salesYesterday * 100);
+        deltaText = (ch > 0 ? '\u2191 ' : (ch < 0 ? '\u2193 ' : '')) + Math.abs(ch) + '% vs yesterday';
+      } else if (todays.length) {
+        deltaText = todays.length + ' bill' + (todays.length === 1 ? '' : 's') + ' today';
+      }
       return {
         showToday: showToday,
         todayText: money(salesToday),
         todayMeta: todays.length + ' bill' + (todays.length === 1 ? '' : 's') + ' today',
+        todayDeltaText: deltaText,
         strip: strip,
         showPurchases: cards.purchases !== false,
         purchPaidText: pmoney(purchPaid),
@@ -4920,7 +4937,8 @@
     };
 
     sec.recent = function(){
-      var list = recent;
+      var n = Math.max(1, Number(lim.recent) || 4);
+      var list = recent.slice(0, n + Math.max(0, Number(dashMore.recent) || 0));
       var rows = list.map(function (i) {
         var c = findCust(i.customerId);
         var due = i.total - i.paid;
@@ -4940,9 +4958,10 @@
     };
 
     sec.low = function(){
-      var n = Math.max(1, Number(lim.low) || 4);
+      var n = Math.max(1, Number(lim.low) || 3);
       if (!low.length) return null;
-      var rows = low.slice(0, n).map(function (it) {
+      var sortedLow = low.slice().sort(function (a, b) { return (stockOf(a) || 0) - (stockOf(b) || 0); });
+      var rows = sortedLow.slice(0, n).map(function (it) {
         return { name: it.name,
           sub: (it.sku || 'No code') + ' \u00b7 reorder at ' + num(it.reorder),
           leftText: num(stockOf(it)) + ' left' };
@@ -16156,6 +16175,15 @@
     }
 
     if (action === 'dues-open') return duesModal(id);
+    if (action === 'cust-remind') {
+      var _rows = custDues();
+      var _r = _rows.filter(function (x) { return x.id === (id || ''); })[0];
+      if (!_r) return toast('Nothing due for this customer');
+      var _c = findCust(id);
+      var link = reminderLink(_c, _r.due);
+      try { window.open(link, '_blank'); } catch (e) { location.href = link; }
+      return;
+    }
     if (action === 'inv-view') { ui.invMore = ''; ui.estMore = ''; return openBillPreview(invById(id)); }
     if (action === 'inv-print') { ui.invMore = ''; closeModal(); return printInvoice(id, db.settings.receiptStyle); }
     if (action === 'inv-pay-record') { buzz(8); ui.invMore = ''; return invPaymentModal(id); }
