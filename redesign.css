@@ -3800,23 +3800,3 @@ html[data-theme="dark"] .sd-chip,html[data-theme="dark"] .sd-perm-gt span{backgr
 .rep-tab-body{margin-top:4px}
 
 @keyframes custMenuIn { from { opacity:0; transform:scale(.96) translateY(-4px); } to { opacity:1; transform:scale(1) translateY(0); } }
-
-/* dashboard redesign */
-.dash-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line-soft)}
-.dash-metric{display:flex;flex-direction:column;gap:2px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.08)}
-.dash-metric-k{display:flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.82)}
-.dash-metric-v{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
-.dash-delta{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.16);font-size:10.5px;font-weight:700;color:#fff;vertical-align:middle}
-.dash-eod-nudge{margin:0 0 8px}
-.dash-eod-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:11.5px;font-weight:600;cursor:pointer}
-.dash-eod-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--brand)}
-.dash-collect-row{display:flex;align-items:center;gap:8px}
-.dash-collect-row .dash-row-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px;background:transparent;border:0;padding:0;cursor:pointer;text-align:left}
-.dash-collect-actions{display:flex;gap:4px;flex:0 0 auto}
-.dash-filter-chips{display:flex;gap:6px;margin:6px 0 8px}
-.dash-chip{padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:11px;font-weight:600;color:var(--muted);cursor:pointer}
-.dash-chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
-.dash-alerts{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
-.dash-alerts > *{scroll-snap-align:start;min-width:220px;flex:0 0 auto}
-.dash-more-wrap{margin-top:6px}
-#view .dash-container{padding-bottom:88px}

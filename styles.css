@@ -2032,8 +2032,7 @@ html[data-theme="dark"] .dc-total-row.recv b{color:var(--text)}
 #view .dash-hero .dash-strip{border-top-color:rgba(255,255,255,.24)}
 #view .dash-hero .dash-strip span{color:rgba(255,255,255,.82)}
 #view .dash-hero .dash-strip b{color:#fff}
-#view .dash-hero .dash-strip b.bad{color:#fff}
-#view .dash-hero .dash-dot.bad{display:inline-block;width:6px;height:6px;border-radius:50%;background:#fca5a5;margin-right:4px;vertical-align:middle}
+#view .dash-hero .dash-strip b.bad{color:#ffd43b}
 #view .dash-hero .dash-list{margin-top:12px;background:transparent;border:0;border-radius:0;overflow:visible}
 #view .dash-hero .dash-alert{
   background:rgba(255,255,255,.14);border:0;border-radius:10px;

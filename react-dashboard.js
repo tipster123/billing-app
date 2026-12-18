@@ -69,10 +69,12 @@
   }
 
   function Eod() {
-    return h('div', { className: 'dash-eod-nudge' },
-      h('button', { type: 'button', className: 'dash-eod-pill', 'data-act': 'eod-open' },
+    return h('div', { className: 'dash-list', style: { marginBottom: '10px' } },
+      h('button', { type: 'button', className: 'dash-alert', 'data-act': 'eod-open' },
         h('span', { className: 'dot info' }),
-        h('span', { className: 'dash-eod-text' }, 'Share today\u2019s report'),
+        h('span', { className: 'grow' },
+          h('b', null, 'Share today\u2019s report'),
+          h('span', { className: 'sub' }, 'It\u2019s past 8 PM \u2014 share the store report before closing.')),
         h('span', { className: 'dash-go' }, '\u203a')));
   }
 
@@ -80,32 +82,31 @@
     var d = props.data;
     var kids = [];
     if (d.showToday) {
-      var heroKids = [
-        h('div', { className: 'k', key: 'k' }, 'Sales today'),
-        h('div', { className: 'v', key: 'v' }, d.todayText)
-      ];
-      if (d.todayDeltaText) heroKids.push(h('span', { className: 'dash-delta', key: 'delta' }, d.todayDeltaText));
       kids.push(h('div', { className: 'dash-hero-top', key: 't' },
-        h('div', null, heroKids),
+        h('div', null,
+          h('div', { className: 'k' }, 'Sales today'),
+          h('div', { className: 'v' }, d.todayText)),
         h('div', { className: 'meta' }, d.todayMeta)));
     }
-    var gridItems = [];
     if (d.strip && d.strip.length) {
-      d.strip.forEach(function (x, i) {
-        gridItems.push(h('div', { className: 'dash-metric', key: 'm' + i },
-          h('span', { className: 'dash-metric-k' },
-            x.bad ? h('span', { className: 'dash-dot bad' }) : null,
-            x.k),
-          h('b', { className: x.bad ? 'dash-metric-v bad' : 'dash-metric-v' }, x.v)));
-      });
+      kids.push(h('div', { className: 'dash-strip', key: 's' },
+        d.strip.map(function (x, i) {
+          var bp = {};
+          if (x.bad) bp.className = 'bad';
+          return h('div', { key: i }, h('span', null, x.k), h('b', bp, x.v));
+        })));
     }
     if (d.showPurchases) {
-      gridItems.push(h('div', { className: 'dash-metric dash-metric-purch', key: 'purch' },
-        h('span', { className: 'dash-metric-k' }, 'Purchases'),
-        h('b', { className: 'dash-metric-v' }, d.purchPaidText + (d.purchDueText ? ' \u00b7 pending ' + d.purchDueText : ''))));
-    }
-    if (gridItems.length) {
-      kids.push(h('div', { className: 'dash-metric-grid', key: 'g' }, gridItems));
+      var prow = [
+        h('span', { className: 'dot info', key: 'd' }),
+        h('span', { className: 'grow', key: 'g' },
+          h('b', null, 'Purchases'),
+          h('span', { className: 'sub' }, 'Paid ' + d.purchPaidText))
+      ];
+      if (d.purchDueText) prow.push(h('b', { className: 'dash-purch-due', key: 'due' }, 'Pending ' + d.purchDueText));
+      prow.push(h('span', { className: 'dash-go', key: 'go' }, '\u203a'));
+      kids.push(h('div', { className: 'dash-list', style: { marginTop: '10px' }, key: 'p' },
+        h('button', { type: 'button', className: 'dash-alert', 'data-act': 'tab', 'data-id': 'purchases' }, prow)));
     }
     if (!kids.length) return null;
     return h('div', { className: 'dash-hero' }, kids);
@@ -214,7 +215,7 @@
     if (!d.rows.length) return null;
     return h('div', null,
       h(SecHead, { title: 'Needs attention' }),
-      h('div', { className: 'dash-alerts' },
+      h('div', { className: 'dash-list' },
         d.rows.map(function (a, i) { return h(AlertRow, { key: i, alert: a }); })));
   }
 
@@ -248,48 +249,27 @@
       right: d.showAll ? seeAllBtn('customers') : null
     });
     var rows = d.rows.map(function (r) {
-      return h('div', { className: 'dash-row dash-collect-row', key: r.id },
-        h('button', {
-          type: 'button', className: 'dash-row-main', 'data-act': 'dues-open', 'data-id': r.id
-        },
-          h('span', { className: 'grow' },
-            h('b', null, r.name),
-            h('span', { className: 'sub' }, r.sub)),
-          h('span', { className: 'val bad' }, r.dueText)),
-        h('div', { className: 'dash-collect-actions' },
-          h('button', { type: 'button', className: 'btn sm', 'data-act': 'cust-remind', 'data-id': r.id, title: 'Send reminder' }, 'Remind'),
-          h('button', { type: 'button', className: 'btn sm primary', 'data-act': 'dues-open', 'data-id': r.id, title: 'Mark paid' }, 'Pay')));
+      return h('button', {
+        type: 'button', className: 'dash-row', 'data-act': 'dues-open', 'data-id': r.id, key: r.id
+      },
+        h('span', { className: 'grow' },
+          h('b', null, r.name),
+          h('span', { className: 'sub' }, r.sub)),
+        h('span', { className: 'val bad' }, r.dueText));
     });
     return h('div', null, head, h('div', { className: 'dash-list' }, rows));
   }
 
   function Recent(props) {
     var d = props.data;
-    var filterState = React.useState('all');
-    var filter = filterState[0];
-    var setFilter = filterState[1];
-    var filtered = d.rows.filter(function (r) {
-      if (filter === 'all') return true;
-      if (filter === 'paid') return r.stTxt === 'Paid';
-      if (filter === 'unpaid') return r.stTxt !== 'Paid';
-      return true;
-    });
     var head = h(SecHead, {
       title: 'Recent bills',
-      subText: 'last ' + filtered.length + ' of ' + d.total,
+      subText: 'last ' + d.shown + ' of ' + d.total,
       right: d.showAll ? seeAllBtn('invoices') : null
     });
-    var chips = h('div', { className: 'dash-filter-chips' },
-      ['all', 'unpaid', 'paid'].map(function (f) {
-        return h('button', {
-          type: 'button', key: f,
-          className: 'dash-chip' + (filter === f ? ' on' : ''),
-          onClick: function () { setFilter(f); }
-        }, f === 'all' ? 'All' : (f === 'unpaid' ? 'Unpaid' : 'Paid'));
-      }));
     var inner;
-    if (filtered.length) {
-      inner = filtered.map(function (r) {
+    if (d.rows.length) {
+      inner = d.rows.map(function (r) {
         return h('button', {
           type: 'button', className: 'dash-row', 'data-act': 'inv-view', 'data-id': r.id, key: r.id
         },
@@ -306,7 +286,6 @@
     }
     var kids = [
       head,
-      chips,
       h('div', { className: 'dash-list', key: 'l' }, inner)
     ];
     if (d.showMore) {
@@ -398,7 +377,7 @@
       if (!Cmp) return;
       kids.push(h(Cmp, { key: s.id + '-' + i, data: s.data }));
     });
-    return h('div', { className: 'dash-container' }, kids);
+    return h('div', null, kids);
   }
 
   var roots = null;
