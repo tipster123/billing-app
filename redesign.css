@@ -3586,7 +3586,10 @@ html[data-theme="dark"] .itm-price-col{background:var(--card)}
 .sd-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .sd-actions .btn{flex:1 1 auto;min-width:0}
 .sd-sec-t{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:18px 2px 8px;
-  font-size:13px;font-weight:700;color:var(--text)}
+  font-size:13px;font-weight:700;color:var(--text);cursor:pointer;list-style:none}
+.sd-sec-t::-webkit-details-marker{display:none}
+.sd-perm-drop{margin:0}
+.sd-perm-drop > .sd-perm-card{margin-top:8px}
 .sd-sec-t span{font-size:11.5px;font-weight:500;color:var(--muted)}
 .sd-perm-card{padding:14px 16px}
 .sd-perm-group{padding:10px 0}
@@ -3785,6 +3788,10 @@ html[data-theme="dark"] .sd-chip,html[data-theme="dark"] .sd-perm-gt span{backgr
   }
   .rep-filter-control:focus{outline:none;text-decoration:underline;text-decoration-color:var(--brand)}
   select.rep-filter-control{cursor:pointer;padding-right:14px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 6px) 50%,calc(100% - 2px) 50%;background-size:4px 4px,4px 4px;background-repeat:no-repeat}
+  input.rep-date-input::-webkit-calendar-picker-indicator{display:none !important;opacity:0;pointer-events:none}
+  input.rep-date-input::-moz-calendar-picker-indicator{display:none !important}
+  .rep-cal-btn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0;border-radius:6px}
+  .rep-cal-btn:hover{color:var(--brand);background:var(--surface-2)}
 .rep-hero-compact{margin-top:6px;padding:10px 12px}
 .rep-hero-compact .dash-hero-top{margin-bottom:6px}
 .rep-hero-compact .dash-strip{gap:8px}

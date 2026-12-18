@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v387';
+           var APP_VERSION = 'v388';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11575,9 +11575,10 @@
           </label>
           <span class="rep-filter-pipe" aria-hidden="true">|</span>
           <label class="rep-filter-range"><span>Date range:</span>
-            <input class="rep-filter-control" type="date" data-input="rep-from" value="${esc(from)}">
+            <input class="rep-filter-control rep-date-input" type="date" data-input="rep-from" value="${esc(from)}" aria-label="From date">
             <span class="rep-filter-dash">-</span>
-            <input class="rep-filter-control" type="date" data-input="rep-to" value="${esc(to)}">
+            <input class="rep-filter-control rep-date-input" type="date" data-input="rep-to" value="${esc(to)}" aria-label="To date">
+            <button type="button" class="rep-cal-btn" data-act="rep-date-open" aria-label="Pick date range"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></button>
           </label>
         </div>
       </div>
@@ -11754,8 +11755,10 @@
           <button class="btn sm danger" data-act="del-ask" data-kind="staff" data-id="${s.id}">Remove</button>
         </div>
       </div>
-      <div class="sd-sec-t">Permissions<span>${perms.length} given &middot; sign-in ${active ? 'allowed' : 'blocked'}</span></div>
-      <div class="card sd-perm-card">${permList}</div>
+      <details class="sd-perm-drop">
+        <summary class="sd-sec-t">Permissions<span>${perms.length} given &middot; sign-in ${active ? 'allowed' : 'blocked'}</span></summary>
+        <div class="card sd-perm-card">${permList}</div>
+      </details>
       <div class="note sd-note">Owners always have full access. Managers and cashiers only get what is ticked in their permissions.</div>
     </div>`;
   }
@@ -15830,6 +15833,12 @@
       return;
     }
     if (action === 'rep-export') return exportReportCsv();
+    if (action === 'rep-date-open') {
+      var el2 = document.querySelector('input[data-input="rep-from"]');
+      if (el2 && typeof el2.showPicker === 'function') { try { el2.showPicker(); } catch (e) { el2.focus(); } }
+      else if (el2) el2.focus();
+      return;
+    }
     if (action === 'rep-range') {
       var rd = el && el.getAttribute('data-days');
       var back2 = function (n) {
