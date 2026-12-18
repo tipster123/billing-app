@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v388';
+           var APP_VERSION = 'v389';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -11560,10 +11560,10 @@
           <div class="sub">${esc(scopeName)} · ${esc(fmtDate(from))} to ${esc(fmtDate(to))}</div></div>
         <button type="button" class="btn sm" data-act="rep-export">Export CSV</button>
       </div>
-            <div class="card rep-filter-card" style="margin-top:6px;padding:10px 12px">
-        <div class="rep-chips rep-chips-compact">
-          ${chip('today', 'Today', isToday)}${chip('7', '7 days', is7)}${chip('30', '30 days', is30)}${chip('month', 'This month', isMonth)}
-        </div>
+            <div class="rep-chips rep-chips-compact">
+        ${chip('today', 'Today', isToday)}${chip('7', '7 days', is7)}${chip('30', '30 days', is30)}${chip('month', 'This month', isMonth)}
+      </div>
+      <div class="card rep-filter-card" style="margin-top:6px;padding:10px 12px">
         <div class="rep-filter-row">
           <label class="rep-filter-branch"><span>Branch:</span>
             <select class="rep-filter-control" data-change="rep-branch" aria-label="Report branch">
