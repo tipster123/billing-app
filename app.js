@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v374';
+           var APP_VERSION = 'v375';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -6554,7 +6554,10 @@
     return `<div class="cust-page inv-page">
       <div class="cust-top">
         <h2 class="cust-title">Invoices <span class="cust-count">${branchInvoices().length}</span></h2>
-        <button type="button" class="cust-add" data-act="new-bill">+ New bill</button>
+        <div class="sc-top-actions">
+          ${invTransferHTML()}
+          <button type="button" class="cust-add" data-act="new-bill">+ New bill</button>
+        </div>
       </div>
       ${tabsHTML}
       <div class="cust-search">${ico('search')}
@@ -9817,6 +9820,7 @@
       <div class="cust-top">
         <h2 class="cust-title">${discView ? 'Discontinued items' : 'Items'} <span class="cust-count">${discView ? db.items.length - activeItemCount : activeItemCount}</span></h2>
         <div class="sc-top-actions">
+          ${itemTransferHTML()}
           ${(can('stock.count') || can('stock.edit') || canAdjustStock()) ? `<button type="button" class="cust-chip sc-count-open" data-act="stock-count">Stock count</button>` : ''}
           ${canEditItem() ? '<button type="button" class="cust-add" data-act="item-new">+ Add item</button>' : ''}
         </div>
@@ -10275,6 +10279,157 @@
     reader.onerror = function () { toast('Could not read that file'); };
     reader.readAsText(file);
   }
+
+  function itemExport() {
+    if (!itemCanTransfer()) return toast('Only the owner can export');
+    var rows = (db.items || []).map(function (it) {
+      return {
+        id: it.id || '', name: it.name || '', sku: it.sku || '', category: it.category || '',
+        price: Number(it.price) || 0, cost: Number(it.cost) || 0, fakeCost: Number(it.fakeCost) || 0,
+        reorder: Number(it.reorder) || 0, stock: (it.stock && typeof it.stock === 'object') ? it.stock : {},
+        discontinued: !!it.discontinued, images: itemImagesOf(it)
+      };
+    });
+    var text = JSON.stringify({ app: 'billing', kind: 'items', version: APP_VERSION, exported: today(), count: rows.length, rows: rows }, null, 2);
+    var url = '';
+    try { url = URL.createObjectURL(new Blob([text], { type: 'application/json' })); } catch (e) { url = ''; }
+    if (!url) return toast('Could not make the file');
+    var a = document.createElement('a');
+    a.href = url; a.download = 'items-' + today() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2000);
+    return toast(rows.length + ' items exported');
+  }
+
+  function itemImportFile(file) {
+    if (!itemCanTransfer()) return toast('Only the owner can import');
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data = null;
+      try { data = JSON.parse(String(reader.result || '')); } catch (e) { data = null; }
+      if (!data) return toast('That file is not valid JSON');
+      var rows = Array.isArray(data) ? data : (Array.isArray(data.rows) ? data.rows : null);
+      if (!rows) return toast('No rows found in this file');
+      var bySku = {}, byName = {};
+      (db.items || []).forEach(function (it) {
+        var sku = String(it.sku || '').trim().toLowerCase();
+        var nm = String(it.name || '').trim().toLowerCase();
+        if (sku) bySku[sku] = it;
+        if (nm) byName[nm] = it;
+      });
+      var added = 0, updated = 0, skipped = 0;
+      rows.forEach(function (r) {
+        var name = String((r && r.name) || '').trim();
+        if (!name) { skipped++; return; }
+        var sku = String(r.sku || '').trim();
+        var hit = (sku && bySku[sku.toLowerCase()]) || byName[name.toLowerCase()];
+        if (hit) {
+          var changed = false;
+          if (name && name !== hit.name) { hit.name = name; changed = true; }
+          if (sku && sku !== hit.sku) { hit.sku = sku; changed = true; }
+          var cat = String(r.category || '').trim();
+          if (cat && cat !== hit.category) { hit.category = cat; changed = true; }
+          if (r.price != null && r.price !== '' && Number(r.price) !== Number(hit.price)) { hit.price = Number(r.price) || 0; changed = true; }
+          if (r.cost != null && r.cost !== '' && Number(r.cost) !== Number(hit.cost)) { hit.cost = Number(r.cost) || 0; changed = true; }
+          if (r.fakeCost != null && r.fakeCost !== '' && Number(r.fakeCost) !== Number(hit.fakeCost)) { hit.fakeCost = Number(r.fakeCost) || 0; changed = true; }
+          if (r.reorder != null && r.reorder !== '' && Number(r.reorder) !== Number(hit.reorder)) { hit.reorder = Number(r.reorder) || 0; changed = true; }
+          if (r.stock && typeof r.stock === 'object') {
+            if (!hit.stock || typeof hit.stock !== 'object') hit.stock = {};
+            Object.keys(r.stock).forEach(function (bid) {
+              var v = Number(r.stock[bid]);
+              if (isFinite(v) && v !== Number(hit.stock[bid] || 0)) { hit.stock[bid] = v; changed = true; }
+            });
+          }
+          if (typeof r.discontinued === 'boolean' && r.discontinued !== !!hit.discontinued) { hit.discontinued = r.discontinued; changed = true; }
+          if (Array.isArray(r.images) && r.images.length && !itemImagesOf(hit).length) { hit.images = r.images.filter(function (u) { return typeof u === 'string' && u.trim(); }).slice(0, ITEM_IMAGE_MAX); changed = true; }
+          if (changed) updated++; else skipped++;
+        } else {
+          var rec = {
+            id: String(r.id || uid()), name: name, sku: sku, category: String(r.category || '').trim(),
+            price: Number(r.price) || 0, cost: Number(r.cost) || 0, fakeCost: Number(r.fakeCost) || 0,
+            reorder: Number(r.reorder) || 0, stock: (r.stock && typeof r.stock === 'object') ? r.stock : {},
+            discontinued: !!r.discontinued, images: Array.isArray(r.images) ? r.images.filter(function (u) { return typeof u === 'string' && u.trim(); }).slice(0, ITEM_IMAGE_MAX) : []
+          };
+          db.items.push(rec);
+          if (sku) bySku[sku.toLowerCase()] = rec;
+          byName[name.toLowerCase()] = rec;
+          added++;
+        }
+      });
+      logActivity('Imported items: ' + added + ' new, ' + updated + ' updated', 'import');
+      save(); render();
+      return toast(added + ' new, ' + updated + ' updated' + (skipped ? ', ' + skipped + ' unchanged' : ''));
+    };
+    reader.onerror = function () { toast('Could not read that file'); };
+    reader.readAsText(file);
+  }
+
+  function invExportAll() {
+    if (!invCanTransfer()) return toast('Only the owner can export');
+    var rows = (db.invoices || []).map(function (inv) {
+      var copy = JSON.parse(JSON.stringify(inv));
+      return copy;
+    });
+    var text = JSON.stringify({ app: 'billing', kind: 'invoices', version: APP_VERSION, exported: today(), count: rows.length, rows: rows }, null, 2);
+    var url = '';
+    try { url = URL.createObjectURL(new Blob([text], { type: 'application/json' })); } catch (e) { url = ''; }
+    if (!url) return toast('Could not make the file');
+    var a = document.createElement('a');
+    a.href = url; a.download = 'invoices-all-branches-' + today() + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 2000);
+    return toast(rows.length + ' invoices exported');
+  }
+
+  function invImportFile(file) {
+    if (!invCanTransfer()) return toast('Only the owner can import');
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data = null;
+      try { data = JSON.parse(String(reader.result || '')); } catch (e) { data = null; }
+      if (!data) return toast('That file is not valid JSON');
+      var rows = Array.isArray(data) ? data : (Array.isArray(data.rows) ? data.rows : null);
+      if (!rows) return toast('No rows found in this file');
+      var byId = {}, byNoBranch = {};
+      (db.invoices || []).forEach(function (inv) {
+        if (inv && inv.id) byId[String(inv.id)] = inv;
+        var key = String(inv.no || '').trim().toLowerCase() + '|' + String(inv.branchId || '');
+        if (inv && inv.no) byNoBranch[key] = inv;
+      });
+      var added = 0, updated = 0, skipped = 0;
+      rows.forEach(function (r) {
+        if (!r || typeof r !== 'object') { skipped++; return; }
+        var rid = String(r.id || '').trim();
+        var rno = String(r.no || '').trim();
+        var key = rno.toLowerCase() + '|' + String(r.branchId || '');
+        var hit = (rid && byId[rid]) || (rno && byNoBranch[key]) || null;
+        if (hit) {
+          // Update by replacing with imported record but keep local id reference stable.
+          var merged = JSON.parse(JSON.stringify(r));
+          merged.id = hit.id;
+          Object.keys(hit).forEach(function (k) { delete hit[k]; });
+          Object.keys(merged).forEach(function (k) { hit[k] = merged[k]; });
+          byId[String(hit.id)] = hit;
+          updated++;
+        } else {
+          var rec = JSON.parse(JSON.stringify(r));
+          if (!rec.id) rec.id = uid();
+          if (!rec.no) { skipped++; return; }
+          db.invoices.push(rec);
+          byId[String(rec.id)] = rec;
+          if (rec.no) byNoBranch[String(rec.no).trim().toLowerCase() + '|' + String(rec.branchId || '')] = rec;
+          added++;
+        }
+      });
+      logActivity('Imported invoices: ' + added + ' new, ' + updated + ' updated', 'import');
+      save(); render();
+      return toast(added + ' new, ' + updated + ' updated' + (skipped ? ', ' + skipped + ' unchanged' : ''));
+    };
+    reader.onerror = function () { toast('Could not read that file'); };
+    reader.readAsText(file);
+  }
   /* one small icon on the chip row; it opens a two-item menu so the bar stays
      compact on a phone */
   function partyTransferHTML(kind) {
@@ -10289,6 +10444,40 @@
         <label class="cust-menufile" role="menuitem">
           <span>Import</span>${ico('upload')}
           <input type="file" accept=".json,application/json" data-change="party-import" data-id="${kind}" hidden></label>
+      </div>` : ''}
+    </div>`;
+  }
+
+  function itemCanTransfer() { return S.isOwner(); }
+  function itemTransferHTML() {
+    if (!itemCanTransfer()) return '';
+    var open = ui.itemMenu === 'items';
+    return `<div class="cust-more">
+      <button type="button" class="cust-chip cust-icon${open ? ' on' : ''}" data-act="item-menu" data-id="items"
+        aria-haspopup="true" aria-expanded="${open}" aria-label="Export or import items" title="Export or import">${ico('export')}</button>
+      ${open ? `<div class="cust-menu cust-moremenu" role="menu">
+        <button type="button" role="menuitem" data-act="item-export" data-id="items">
+          <span>Export</span>${ico('export')}</button>
+        <label class="cust-menufile" role="menuitem">
+          <span>Import</span>${ico('upload')}
+          <input type="file" accept=".json,application/json" data-change="item-import" data-id="items" hidden></label>
+      </div>` : ''}
+    </div>`;
+  }
+
+  function invCanTransfer() { return S.isOwner(); }
+  function invTransferHTML() {
+    if (!invCanTransfer()) return '';
+    var open = ui.invMenu === 'inv';
+    return `<div class="cust-more">
+      <button type="button" class="cust-chip cust-icon${open ? ' on' : ''}" data-act="inv-menu" data-id="inv"
+        aria-haspopup="true" aria-expanded="${open}" aria-label="Export or import invoices" title="Export or import">${ico('export')}</button>
+      ${open ? `<div class="cust-menu cust-moremenu" role="menu">
+        <button type="button" role="menuitem" data-act="inv-export" data-id="inv">
+          <span>Export all branches</span>${ico('export')}</button>
+        <label class="cust-menufile" role="menuitem">
+          <span>Import</span>${ico('upload')}
+          <input type="file" accept=".json,application/json" data-change="inv-import" data-id="inv" hidden></label>
       </div>` : ''}
     </div>`;
   }
@@ -16038,6 +16227,20 @@
     }
     if (action === 'party-menu') {
       ui.partyMenu = ui.partyMenu === id ? '' : id;
+      ui.itemMenu = '';
+      ui.invMenu = '';
+      return render();
+    }
+    if (action === 'item-menu') {
+      ui.itemMenu = ui.itemMenu === id ? '' : id;
+      ui.partyMenu = '';
+      ui.invMenu = '';
+      return render();
+    }
+    if (action === 'inv-menu') {
+      ui.invMenu = ui.invMenu === id ? '' : id;
+      ui.partyMenu = '';
+      ui.itemMenu = '';
       return render();
     }
     if (action === 'purch-menu') {
@@ -16911,6 +17114,16 @@
       ui.partyMenu = '';
       render();
       return partyExport(id === 'suppliers' ? 'suppliers' : 'customers');
+    }
+    if (action === 'item-export') {
+      ui.itemMenu = '';
+      render();
+      return itemExport();
+    }
+    if (action === 'inv-export') {
+      ui.invMenu = '';
+      render();
+      return invExportAll();
     }
     if (action === 'inv-copy-no') {
       var copyNo = String((el && (el.getAttribute('data-val') || el.getAttribute('data-id'))) || id || '').trim();
@@ -18599,6 +18812,16 @@
     if (kind === 'logo-upload') { handleLogoUpload(el.files && el.files[0]); return; }
     if (kind === 'party-import') {
       partyImportFile(el.getAttribute('data-id') === 'suppliers' ? 'suppliers' : 'customers', el.files && el.files[0]);
+      el.value = '';
+      return;
+    }
+    if (kind === 'item-import') {
+      itemImportFile(el.files && el.files[0]);
+      el.value = '';
+      return;
+    }
+    if (kind === 'inv-import') {
+      invImportFile(el.files && el.files[0]);
       el.value = '';
       return;
     }
