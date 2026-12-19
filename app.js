@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v391';
+           var APP_VERSION = 'v392';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -12210,14 +12210,7 @@
           <div id="cloudStatus" style="margin-bottom:12px">${cloudStatusHTML()}</div>
           <div id="rtStatus" style="margin-bottom:12px">${rtStatusHTML()}</div>
           <form data-form="cloud">
-            <div class="field"><label>Project URL</label>
-              <input class="inp" name="url" value="${esc(cc.url || 'https://rkdrivwtycggzoojydzf.supabase.co')}" placeholder="https://your-project.supabase.co" autocomplete="off" spellcheck="false"></div>
-            <div class="field" style="margin-top:10px"><label>Public key (publishable or anon)</label>
-              <input class="inp" name="key" value="${esc(cc.key || 'sb_publishable_6OpmrjyxuHFbuU-z9Xn1cQ_7nIphWto')}" placeholder="sb_publishable_… or eyJhbGciOi…" autocomplete="off" spellcheck="false">
-              <div class="hint">Supabase dashboard → Settings → API Keys. Use the publishable key (new) or the legacy anon key — never the secret / service_role key.</div></div>
-            <div class="field" style="margin-top:10px"><label>Shop code</label>
-              <input class="inp" name="shop" value="${esc(cc.shop || 'rkdrivwtycggzoojydzf')}" placeholder="sharma-store-7f2k9x" autocomplete="off" spellcheck="false">
-              <div class="hint">Any long private word. Use exactly the same code on every device — it works like a password.</div></div>
+            <div class="sub" style="margin-bottom:10px">Cloud is set up in the app. You do not need to enter any details here.</div>
             <label class="check" style="margin-top:10px"><input type="checkbox" name="auto"${cc.auto !== false ? ' checked' : ''}> Sync automatically after every change</label>
             <div class="row-actions" style="margin-top:12px">
               <button class="btn primary" type="submit">Connect</button>
@@ -12250,8 +12243,7 @@
         <div class="card"><h3>Read-only JSON API</h3>
           ${cloudReady()
             ? `<div class="sub">Supabase answers these HTTPS URLs with JSON. Send the public key as the <b>apikey</b> header. <b>limit</b> and <b>offset</b> move through the list, <b>ilike</b> searches a column, and only this shop's rows come back.</div>
-              <div class="field" style="margin-top:10px"><label>Public key (send as apikey)</label>
-                <input class="inp" type="text" readonly value="${esc(cc.key || '')}" spellcheck="false"></div>
+              <div class="hint" style="margin-top:10px">The app uses the saved connection. Use the buttons below to copy a read link.</div>
               <div class="row-actions" style="margin-top:10px;flex-wrap:wrap;gap:6px">${apiEndpoints().map(function (e) {
                 return `<button class="btn sm" type="button" data-act="api-copy" data-val="${esc(e.list)}">${esc(e.label)} · list</button>` +
                   `<button class="btn sm" type="button" data-act="api-copy" data-val="${esc(e.search)}">${esc(e.label)} · search</button>`;
@@ -18355,12 +18347,9 @@
 
     if (kind === 'cloud') {
       var cc = cloudConf();
-      var curl = String(data.url || '').trim().replace(/\/+$/, '');
-      var ckey = String(data.key || '').trim();
-      var cshop = String(data.shop || '').trim();
-      if (!curl || !ckey || !cshop) return toast('Fill the project URL, the public key and the shop code');
-      if (!/^https?:\/\//i.test(curl)) return toast('The project URL should start with https://');
-      var changedTarget = (String(cc.url || '') !== curl) || (String(cc.key || '') !== ckey) || (String(cc.shop || '') !== cshop);
+      var curl = CLOUD_URL;
+      var ckey = CLOUD_KEY;
+      var cshop = CLOUD_SHOP;
       cc.url = curl; cc.key = ckey; cc.shop = cshop; cc.auto = !!data.auto;
       db.settings.cloud = cc;
       if (changedTarget) {
