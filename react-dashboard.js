@@ -333,8 +333,36 @@
       h('div', { className: 'dash-goal dash-targets' }, rows));
   }
 
+  function Overview(props) {
+    var d = props.data;
+    var bars = (d.bars || []).map(function (b, i) {
+      return h('div', { className: 'ov-bar-row', key: i },
+        h('span', { className: 'ov-bar-lbl' }, b.label),
+        h('div', { className: 'ov-bar-track' },
+          h('div', { className: 'ov-bar-fill', style: { width: (b.pct || 0) + '%', background: b.color } })),
+        h('span', { className: 'ov-bar-val' }, b.text));
+    });
+    var total = d.total || 1;
+    var paidPct = d.paidPct || 0;
+    var partialPct = d.partialPct || 0;
+    var donut = h('svg', { className: 'ov-donut', viewBox: '0 0 42 42', 'aria-hidden': 'true' },
+      h('circle', { className: 'ov-donut-bg', cx: '21', cy: '21', r: '15.9', fill: 'none', strokeWidth: '6' }),
+      h('circle', { className: 'ov-donut-seg paid', cx: '21', cy: '21', r: '15.9', fill: 'none', strokeWidth: '6',
+        strokeDasharray: paidPct.toFixed(1) + ' ' + (100 - paidPct).toFixed(1), strokeDashoffset: '25' }),
+      h('circle', { className: 'ov-donut-seg partial', cx: '21', cy: '21', r: '15.9', fill: 'none', strokeWidth: '6',
+        strokeDasharray: partialPct.toFixed(1) + ' ' + (100 - partialPct).toFixed(1),
+        strokeDashoffset: (25 - paidPct).toFixed(1) }));
+    var legend = h('div', { className: 'ov-legend' },
+      h('span', null, h('i', { className: 'ov-dot paid' }), 'Paid ' + (d.paid || 0)),
+      h('span', null, h('i', { className: 'ov-dot partial' }), 'Partial ' + (d.partial || 0)),
+      h('span', null, h('i', { className: 'ov-dot unpaid' }), 'Unpaid ' + (d.unpaidCount || 0)));
+    return h('div', { className: 'dash-overview desktop-only' },
+      h('div', { className: 'ov-card' }, h('h4', null, 'Month at a glance'), bars),
+      h('div', { className: 'ov-card' }, h('h4', null, 'Invoice status'), donut, legend));
+  }
+
   var SECTIONS = {
-    eod: Eod, kpis: Kpis, chart: Chart, shortcuts: Shortcuts,
+    eod: Eod, kpis: Kpis, chart: Chart, overview: Overview, shortcuts: Shortcuts,
     attention: Attention, complaints: Complaints, collect: Collect,
     recent: Recent, low: Low, btargets: Btargets
   };
@@ -372,11 +400,15 @@
         h('div', { className: 'inc-banner-t' }, b.title),
         h('div', { className: 'inc-banner-s' }, b.sub)));
     });
+    var grid = [];
     props.sections.forEach(function (s, i) {
       var Cmp = SECTIONS[s.id];
       if (!Cmp) return;
-      kids.push(h(Cmp, { key: s.id + '-' + i, data: s.data }));
+      var cls = 'dash-block dash-block-' + s.id + (s.id === 'overview' ? ' desktop-only' : '');
+      grid.push(h('div', { className: cls, key: s.id + '-' + i },
+        h(Cmp, { data: s.data })));
     });
+    kids.push(h('div', { className: 'dash-grid', key: 'grid' }, grid));
     return h('div', null, kids);
   }
 

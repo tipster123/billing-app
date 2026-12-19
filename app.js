@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v394';
+                       var APP_VERSION = 'v395';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -4016,7 +4016,7 @@
   ];
   /* The order the sections are drawn in. A person's own drag order wins, then the
      shop default, then whatever this build added that neither list knows yet. */
-  var DASH_ORDER = ['eod', 'kpis', 'chart', 'shortcuts', 'attention', 'complaints', 'collect', 'recent', 'low', 'btargets'];
+  var DASH_ORDER = ['eod', 'kpis', 'chart', 'overview', 'shortcuts', 'attention', 'complaints', 'collect', 'recent', 'low', 'btargets'];
   function dashMine(st) {
     var d = (st && st.dash && typeof st.dash === 'object') ? st.dash : {};
     return {
@@ -4385,6 +4385,10 @@
     var expMonth = branchExpenses().filter(function (x) { return x.date >= S.monthStart(); })
       .reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
     var unpaid = inv.reduce(function (s, i) { return s + Math.max(0, i.total - i.paid); }, 0);
+    var profitMonth = month.reduce(function (s, i) { return s + billProfit(i); }, 0);
+    var paidInvCount = inv.filter(function (i) { return i.total > 0.009 && (i.total - i.paid) < 0.01; }).length;
+    var partialInvCount = inv.filter(function (i) { return i.paid > 0.009 && (i.total - i.paid) >= 0.01; }).length;
+    var unpaidInvCount = inv.filter(function (i) { return (i.total - i.paid) >= 0.01; }).length;
     var low = db.items.filter(function (it) { return !it.discontinued && stockOf(it) <= Number(it.reorder); });
     var pend = S.pendingTransfersFor(ui.branch);
     var dmgPend = pendingDamages(ui.branch);
@@ -4562,6 +4566,40 @@
       '</div>';
     };
 
+    sec.overview = function(){
+      var canProfit = can('profit.view');
+      var bars = [
+        { label: 'Sales', val: salesMonth, color: 'var(--brand,#4f46e5)' },
+        { label: 'Expenses', val: expMonth, color: '#ef4444' }
+      ];
+      if (canProfit) bars.push({ label: 'Profit', val: profitMonth, color: '#10b981' });
+      var maxBar = Math.max.apply(null, bars.map(function (b) { return b.val; }).concat([1]));
+      var barHtml = bars.map(function (b) {
+        return '<div class="ov-bar-row"><span class="ov-bar-lbl">' + esc(b.label) + '</span>' +
+          '<div class="ov-bar-track"><div class="ov-bar-fill" style="width:' + Math.round((b.val / maxBar) * 100) + '%;background:' + b.color + '"></div></div>' +
+          '<span class="ov-bar-val">' + money(b.val) + '</span></div>';
+      }).join('');
+      var total = paidInvCount + partialInvCount + unpaidInvCount || 1;
+      var paidPct = (paidInvCount / total) * 100;
+      var partialPct = (partialInvCount / total) * 100;
+      var donut = '<svg class="ov-donut" viewBox="0 0 42 42" aria-hidden="true">' +
+        '<circle class="ov-donut-bg" cx="21" cy="21" r="15.9" fill="none" stroke-width="6"></circle>' +
+        '<circle class="ov-donut-seg paid" cx="21" cy="21" r="15.9" fill="none" stroke-width="6" ' +
+          'stroke-dasharray="' + paidPct.toFixed(1) + ' ' + (100 - paidPct).toFixed(1) + '" stroke-dashoffset="25"></circle>' +
+        '<circle class="ov-donut-seg partial" cx="21" cy="21" r="15.9" fill="none" stroke-width="6" ' +
+          'stroke-dasharray="' + partialPct.toFixed(1) + ' ' + (100 - partialPct).toFixed(1) + '" stroke-dashoffset="' + (25 - paidPct).toFixed(1) + '"></circle>' +
+        '</svg>';
+      var legend = '<div class="ov-legend">' +
+        '<span><i class="ov-dot paid"></i>Paid ' + paidInvCount + '</span>' +
+        '<span><i class="ov-dot partial"></i>Partial ' + partialInvCount + '</span>' +
+        '<span><i class="ov-dot unpaid"></i>Unpaid ' + unpaidInvCount + '</span>' +
+      '</div>';
+      return '<div class="dash-overview desktop-only">' +
+        '<div class="ov-card"><h4>Month at a glance</h4>' + barHtml + '</div>' +
+        '<div class="ov-card"><h4>Invoice status</h4>' + donut + legend + '</div>' +
+      '</div>';
+    };
+
     /* every target on one compact card — the personal target and each branch
        target, so the dashboard no longer shows a separate card per target */
     /* one target row; `prev` is the same number for the month before, so the
@@ -4707,7 +4745,13 @@
     };
 
     var body = incBannerHTML(ui.branch);
-    secOrder.forEach(function(id){ if (secOn(id) && sec[id]) body += sec[id](); });
+    var grid = '';
+    secOrder.forEach(function(id){
+      if (!secOn(id) || !sec[id]) return;
+      var chunk = sec[id]();
+      if (chunk) grid += '<div class="dash-block dash-block-' + esc(id) + (id === 'overview' ? ' desktop-only' : '') + '">' + chunk + '</div>';
+    });
+    body += '<div class="dash-grid">' + grid + '</div>';
 
     return `
       <div class="dash-top">
@@ -4755,6 +4799,10 @@
     var expMonth = branchExpenses().filter(function (x) { return x.date >= S.monthStart(); })
       .reduce(function (s, x) { return s + Number(x.amount || 0); }, 0);
     var unpaid = inv.reduce(function (s, i) { return s + Math.max(0, i.total - i.paid); }, 0);
+    var profitMonth = month.reduce(function (s, i) { return s + billProfit(i); }, 0);
+    var paidInvCount = inv.filter(function (i) { return i.total > 0.009 && (i.total - i.paid) < 0.01; }).length;
+    var partialInvCount = inv.filter(function (i) { return i.paid > 0.009 && (i.total - i.paid) >= 0.01; }).length;
+    var unpaidInvCount = inv.filter(function (i) { return (i.total - i.paid) >= 0.01; }).length;
     var low = db.items.filter(function (it) { return !it.discontinued && stockOf(it) <= Number(it.reorder); });
     var pend = S.pendingTransfersFor(ui.branch);
     var dmgPend = pendingDamages(ui.branch);
@@ -4876,6 +4924,25 @@
         metric: metric, canProfit: !!can('profit.view'),
         flatText: flat ? 'No ' + (metric === 'profit' ? 'profit' : 'sales') + ' recorded in these months yet.' : '',
         curTotalText: money(cur.total), prevTotalText: money(prev.total)
+      };
+    };
+
+    sec.overview = function(){
+      var canProfit = can('profit.view');
+      var bars = [
+        { label: 'Sales', value: salesMonth, text: money(salesMonth), color: 'var(--brand,#4f46e5)' },
+        { label: 'Expenses', value: expMonth, text: money(expMonth), color: '#ef4444' }
+      ];
+      if (canProfit) bars.push({ label: 'Profit', value: profitMonth, text: money(profitMonth), color: '#10b981' });
+      var maxBar = Math.max.apply(null, bars.map(function (b) { return Math.max(0, b.value); }).concat([1]));
+      bars = bars.map(function (b) { return { label: b.label, text: b.text, color: b.color, pct: Math.round((Math.max(0, b.value) / maxBar) * 100) }; });
+      var total = paidInvCount + partialInvCount + unpaidInvCount;
+      return {
+        bars: bars,
+        paid: paidInvCount, partial: partialInvCount, unpaidCount: unpaidInvCount,
+        total: total,
+        paidPct: total ? (paidInvCount / total) * 100 : 0,
+        partialPct: total ? (partialInvCount / total) * 100 : 0
       };
     };
 
