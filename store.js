@@ -154,8 +154,8 @@ window.Store = (function () {
     var b1 = uid(), b2 = uid();
     return {
       settings: {
-        business: 'My Store', address: '12 Market Road, Bengaluru 560001',
-        phone: '+91 98765 43210', email: 'hello@mystore.test',
+        business: 'SHREE SHIVSHAKTI ENTERPRISES', address: 'Ghodbunder Road, Thane (W) - 400607',
+        phone: '8268321227', email: '',
         currency: '\u20B9', taxRate: 5, prefix: 'INV', taxOn: true, discountType: 'amount',
         bankName: '', bankAccountName: '', bankAccount: '', bankIfsc: '', upiId: '',
         showBankOnInvoice: true, showUpiQrOnInvoice: true,
@@ -201,8 +201,8 @@ window.Store = (function () {
         }
       },
       branches: [
-        { id: b1, name: 'Main Store', address: '12 Market Road', phone: '+91 98765 43210' },
-        { id: b2, name: 'Second Branch', address: '44 Ring Road', phone: '+91 98765 43211' }
+        { id: b1, name: 'Manpada', address: 'Manpada, Thane (W)', phone: '8268321227', prefix: 'INV-MP' },
+        { id: b2, name: 'Dongripada', address: 'Dongripada, Thane (W)', phone: '8268321227', prefix: 'INV-DP' }
       ],
       staff: [{
         id: uid(), name: 'Owner', username: 'owner', password: '1234', pin: '1234',
@@ -219,7 +219,7 @@ window.Store = (function () {
     var d = defaults();
     var b1 = d.branches[0].id, b2 = d.branches[1].id;
     d.settings.bankName = 'State Bank of India';
-    d.settings.bankAccountName = 'My Store';
+    d.settings.bankAccountName = 'SHREE SHIVSHAKTI ENTERPRISES';
     d.settings.bankAccount = '3210 4455 6677';
     d.settings.bankIfsc = 'SBIN0001234';
     d.settings.upiId = 'mystore@upi';
