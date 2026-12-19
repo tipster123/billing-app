@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v395';
+                       var APP_VERSION = 'v396';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -17789,6 +17789,10 @@
         return s.username.toLowerCase() === uname.toLowerCase() && s.id !== data.id;
       })[0];
       if (clash) return toast('That user ID is already taken');
+      var nameClash = db.staff.filter(function (s) {
+        return String(s.name || '').trim().toLowerCase() === sname.toLowerCase() && s.id !== data.id;
+      })[0];
+      if (nameClash) return toast('A staff member with this name already exists');
       var perms = S.ALL_PERMS.filter(function (k) { return data['perm_' + k]; });
       if (data.role === 'owner') perms = S.ALL_PERMS.slice();
       /* one login can be allowed into several branches */
