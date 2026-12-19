@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v393';
+                       var APP_VERSION = 'v394';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -2001,8 +2001,13 @@
         if (set.rows) fresh[set.t.key] = set.rows.map(function (r) { return r.data || r; });
       });
       if (!settingsRow) {
-        if (failed.length) throw new Error('Could not read the cloud (check the internet and try again)');
-        throw new Error('Nothing has been uploaded to the cloud for this shop yet');
+        /* settings row missing: if nothing could be read at all, fail.
+           If only some tables failed (e.g. app_settings table missing in an
+           older Supabase setup), still return the data we did read so the
+           other tables load. */
+        var anyData = Object.keys(fresh).length > 0;
+        if (!anyData && failed.length) throw new Error('Could not read the cloud (check the internet and try again)');
+        if (!anyData && !failed.length) throw new Error('Nothing has been uploaded to the cloud for this shop yet');
       }
       return { fresh: fresh, settingsRow: settingsRow, failed: failed };
     });
