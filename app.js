@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-           var APP_VERSION = 'v392';
+                       var APP_VERSION = 'v393';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -1987,7 +1987,11 @@
         return { t: t, rows: rows || [] };
       }).catch(function (e) {
         failed.push(t.table);
-        if (opts && opts.strict) throw e;
+        /* a table missing in Supabase must not block the whole shop (the
+           SQL may be from an older version). Real read errors still fail. */
+        var msg = String((e && e.message) || e || '');
+        var missing = /Could not find the table|PGRST205|relation .* does not exist|schema cache/i.test(msg);
+        if (opts && opts.strict && !missing) throw e;
         return { t: t, rows: null };
       });
     })).then(function (sets) {
@@ -2320,6 +2324,7 @@
      changed records, then downloads the cloud copy, so a refresh never loses
      local edits and never shows stale data. */
   var cloudBootSynced = false;
+  var cloudBootSyncPromise = null;
   function cloudAutoSync() {
     if (cloudBootSynced) return Promise.resolve(false);
     cloudBootSynced = true;
@@ -2955,6 +2960,23 @@
       armBackGuard();
       toast('Welcome, ' + res.staff.name);
       if (res.changedDefault) setTimeout(forcePasswordChange, 250);
+      /* load the latest shop data right after login (new device / fresh login) */
+      if (cloudReady() && netState().online !== false) {
+        var runPull = function () {
+          cloudSetStatus('busy', 'Loading data from cloud…');
+          cloudPull(true).then(function (ok) {
+            if (!ok) return;
+            db = S.get();
+            syncSession();
+            if (!S.currentStaff()) { showLogin(); return; }
+            if (!ui.branch || !S.branchById(ui.branch)) ui.branch = startBranchId();
+            render();
+            cloudSetStatus('ok', 'Data loaded from cloud');
+          }).catch(function () {});
+        };
+        if (cloudBootSyncPromise) cloudBootSyncPromise.then(runPull, runPull);
+        else runPull();
+      }
     }).catch(function (err) {
       if (btn) { btn.disabled = false; btn.textContent = 'Sign in'; }
       toast(String((err && err.message) || err || 'Could not sign in'));
@@ -19384,7 +19406,7 @@
 
     /* a brand-new browser (new device, cleared storage, reopened copy of the
        app) starts empty — bring the shop back from the cloud automatically */
-    cloudAutoSync().then(function (restored) {
+    cloudBootSyncPromise = cloudAutoSync().then(function (restored) {
       if (!restored) return;
       var ap2 = (db.settings && db.settings.appearance) || {};
       var dev2 = deviceTheme();
