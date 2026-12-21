@@ -552,8 +552,18 @@ html[data-theme="dark"] .toast{background:#e8eefb;color:#0f172a}
   .sidebar{
     transform:translateX(-100%);transition:transform .22s var(--ease);
     box-shadow:var(--shadow-lg);width:270px;
+    top:0;bottom:0;max-height:100dvh;
+    display:flex;flex-direction:column;
+    overflow:hidden;
+    -webkit-overflow-scrolling:touch;
   }
   .sidebar.open{transform:none}
+  .sidebar .nav{
+    flex:1 1 auto;min-height:0;
+    overflow-y:auto;overflow-x:hidden;
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  }
+  .sidebar .side-foot{flex:0 0 auto}
   .main{margin-left:0}
   .menu-btn{display:inline-flex}
   .topbar{padding:0 12px;gap:8px}
