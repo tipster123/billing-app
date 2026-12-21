@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v397';
+                       var APP_VERSION = 'v398';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -47,7 +47,8 @@
     prof: { tab: 'ledger', limit: 12 },
     direct: { q: '', status: 'all', from: '', to: '' },
     tgtMonth: '',
-    net: { online: true, at: 0 }
+    net: { online: true, at: 0 },
+    navGroups: {}
   };
 
   var esc = S.esc, money = S.money, num = S.num, r2 = S.r2,
@@ -2753,6 +2754,16 @@
     { id: 'compare', label: 'Compare targets', icon: 'chart', perm: 'dashboard', title: 'Compare targets', hideNav: true },
   ];
 
+  /* Drawer/sidebar groups. "touch to reveal": the group opens and closes on tap. */
+  var NAV_GROUPS = [
+    { id: 'main',   label: 'Main',   ids: ['dashboard', 'bill'] },
+    { id: 'sales',  label: 'Sales',  ids: ['invoices', 'returns', 'direct'] },
+    { id: 'stock',  label: 'Stock',  ids: ['items', 'purchases', 'transfers', 'damage'] },
+    { id: 'people', label: 'People', ids: ['customers', 'complaints', 'staff'] },
+    { id: 'money',  label: 'Money',  ids: ['expenses', 'ledgers', 'reports', 'incentives', 'target'] },
+    { id: 'system', label: 'System', ids: ['profile', 'bin', 'settings'] }
+  ];
+
   function tabDef(id) { return TABS.filter(function (t) { return t.id === id; })[0] || TABS[0]; }
 
   /* The floating button follows the page: each screen gets the action that
@@ -3258,14 +3269,51 @@
     var dmgPend = pendingDamages(ui.branch).length;
     var cmpPend = (db.complaints || []).filter(function (c) { return (c.status || 'open') === 'open' && c.branchId === ui.branch; }).length;
     var incPend = incNavCount();
-    $('#nav').innerHTML = allowedTabs().map(function (t) {
-      var badge = (t.id === 'transfers' && pend) ? '<span class="count">' + pend + '</span>'
-        : (t.id === 'damage' && dmgPend) ? '<span class="count">' + dmgPend + '</span>'
-        : (t.id === 'complaints' && cmpPend) ? '<span class="count">' + cmpPend + '</span>'
-        : (t.id === 'incentives' && incPend) ? '<span class="count" title="' + incPend + ' notification' + (incPend === 1 ? '' : 's') + '">' + incPend + '</span>' : '';
-      return '<button type="button" data-act="tab" data-id="' + t.id + '" class="' + (ui.tab === t.id ? 'on' : '') + '">' +
-        ico(t.icon) + '<span>' + esc(t.label) + '</span>' + badge + '</button>';
-    }).join('');
+    var allowed = allowedTabs();
+    var allowedIds = allowed.map(function (t) { return t.id; });
+    var tabById = {};
+    allowed.forEach(function (t) { tabById[t.id] = t; });
+    /* open the group that holds the active tab by default */
+    var activeGroup = null;
+    NAV_GROUPS.forEach(function (g) {
+      if (g.ids.indexOf(ui.tab) > -1) activeGroup = g.id;
+    });
+    if (activeGroup && ui.navGroups[activeGroup] == null) ui.navGroups[activeGroup] = true;
+    var navHtml = '';
+    NAV_GROUPS.forEach(function (g) {
+      var gTabs = g.ids.filter(function (id) { return allowedIds.indexOf(id) > -1; }).map(function (id) { return tabById[id]; }).filter(Boolean);
+      if (!gTabs.length) return;
+      var open = ui.navGroups[g.id] !== false;
+      navHtml += '<div class="nav-group' + (open ? ' open' : '') + '">' +
+        '<button type="button" class="nav-group-title" data-act="nav-group" data-id="' + g.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+          '<span>' + esc(g.label) + '</span>' +
+          '<svg class="nav-group-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>' +
+        '</button>' +
+        '<div class="nav-group-items">';
+      gTabs.forEach(function (t) {
+        var badge = (t.id === 'transfers' && pend) ? '<span class="count">' + pend + '</span>'
+          : (t.id === 'damage' && dmgPend) ? '<span class="count">' + dmgPend + '</span>'
+          : (t.id === 'complaints' && cmpPend) ? '<span class="count">' + cmpPend + '</span>'
+          : (t.id === 'incentives' && incPend) ? '<span class="count" title="' + incPend + ' notification' + (incPend === 1 ? '' : 's') + '">' + incPend + '</span>' : '';
+        navHtml += '<button type="button" data-act="tab" data-id="' + t.id + '" class="' + (ui.tab === t.id ? 'on' : '') + '">' +
+          ico(t.icon) + '<span>' + esc(t.label) + '</span>' + badge + '</button>';
+      });
+      navHtml += '</div></div>';
+    });
+    /* any allowed tab not in a group */
+    var grouped = {};
+    NAV_GROUPS.forEach(function (g) { g.ids.forEach(function (id) { grouped[id] = true; }); });
+    var ungrouped = allowed.filter(function (t) { return !grouped[t.id]; });
+    if (ungrouped.length) {
+      navHtml += '<div class="nav-group open"><div class="nav-group-items">';
+      ungrouped.forEach(function (t) {
+        var badge = '';
+        navHtml += '<button type="button" data-act="tab" data-id="' + t.id + '" class="' + (ui.tab === t.id ? 'on' : '') + '">' +
+          ico(t.icon) + '<span>' + esc(t.label) + '</span>' + badge + '</button>';
+      });
+      navHtml += '</div></div>';
+    }
+    $('#nav').innerHTML = navHtml;
 
     var bnav = $('#bnav');
     if (bnav) {
@@ -15662,6 +15710,23 @@
     if (action === 'lc-apply') return logoCropApply();
     if (action === 'lc-reset') return logoCropReset();
     if (action === 'tab') return go(id);
+    if (action === 'nav-group') {
+      var gid = id;
+      var willOpen = !ui.navGroups[gid];
+      ui.navGroups[gid] = willOpen;
+      /* keep the group containing the active tab open */
+      var ag = null;
+      NAV_GROUPS.forEach(function (g) { if (g.ids.indexOf(ui.tab) > -1) ag = g.id; });
+      if (ag) ui.navGroups[ag] = true;
+      var groupEl = el ? el.closest('.nav-group') : null;
+      if (groupEl) {
+        var nowOpen = !!ui.navGroups[gid];
+        groupEl.classList.toggle('open', nowOpen);
+        el.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+      }
+      save();
+      return;
+    }
     if (action === 'privacy-toggle') {
       var on = !(localStorage.getItem('billing.privacy.v1') === '1');
       if (on) localStorage.setItem('billing.privacy.v1', '1'); else localStorage.removeItem('billing.privacy.v1');
