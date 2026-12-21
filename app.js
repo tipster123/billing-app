@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v398';
+                       var APP_VERSION = 'v399';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -3269,8 +3269,19 @@
     var dmgPend = pendingDamages(ui.branch).length;
     var cmpPend = (db.complaints || []).filter(function (c) { return (c.status || 'open') === 'open' && c.branchId === ui.branch; }).length;
     var incPend = incNavCount();
+    var isMobileDrawer = (window.matchMedia && window.matchMedia('(max-width: 980px)').matches);
     var allowed = allowedTabs();
     var allowedIds = allowed.map(function (t) { return t.id; });
+    if (!isMobileDrawer) {
+      $('#nav').innerHTML = allowed.map(function (t) {
+        var badge = (t.id === 'transfers' && pend) ? '<span class="count">' + pend + '</span>'
+          : (t.id === 'damage' && dmgPend) ? '<span class="count">' + dmgPend + '</span>'
+          : (t.id === 'complaints' && cmpPend) ? '<span class="count">' + cmpPend + '</span>'
+          : (t.id === 'incentives' && incPend) ? '<span class="count" title="' + incPend + ' notification' + (incPend === 1 ? '' : 's') + '">' + incPend + '</span>' : '';
+        return '<button type="button" data-act="tab" data-id="' + t.id + '" class="' + (ui.tab === t.id ? 'on' : '') + '">' +
+          ico(t.icon) + '<span>' + esc(t.label) + '</span>' + badge + '</button>';
+      }).join('');
+    } else {
     var tabById = {};
     allowed.forEach(function (t) { tabById[t.id] = t; });
     /* open the group that holds the active tab by default */
@@ -3314,6 +3325,7 @@
       navHtml += '</div></div>';
     }
     $('#nav').innerHTML = navHtml;
+    }
 
     var bnav = $('#bnav');
     if (bnav) {
