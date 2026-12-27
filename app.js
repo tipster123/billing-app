@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v401';
+                       var APP_VERSION = 'v402';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -3056,7 +3056,7 @@
       kind: opts.kind === 'estimate' ? 'estimate' : 'sale',
       customerId: '', date: today(), discount: 0, autoPay: true, payments: [{ method: 'Cash', amount: 0 }],
       lines: [], customerChosen: false,
-      note: '', internalNote: '',
+      note: '', internalNote: '', hardcopy: '',
       fields: {},
       charges: (db.settings.extraCharges || []).map(function (c) {
         return { name: c.name, amount: Number(c.amount) || 0, on: false };
@@ -3137,7 +3137,7 @@
       customerId: inv.customerId || '', customerChosen: true,
       discount: Number(inv.discount) || 0, autoPay: false, payments: pays,
       lines: lines, fields: fields, charges: charges,
-      note: inv.note || '', internalNote: inv.internalNote || ''
+      note: inv.note || '', internalNote: inv.internalNote || '', hardcopy: inv.hardcopy || ''
     };
     ui.tab = 'bill';
     render();
@@ -5400,6 +5400,14 @@
       </div>
 
       <div class="card sale-block">
+        <div class="sale-block-head">Hardcopy bill photo</div>
+        ${b.hardcopy ? `<div style="margin-bottom:8px"><img src="${esc(b.hardcopy)}" alt="Hardcopy bill" style="max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--line);display:block"></div>
+          <div class="row-actions"><label class="btn sm" style="cursor:pointer">Change photo<input type="file" accept="image/*" data-change="bill-hardcopy-upload" hidden></label><button class="btn sm danger" type="button" data-act="bill-hardcopy-remove">Remove</button></div>`
+        : `<label class="btn sm" style="cursor:pointer">Upload hardcopy photo<input type="file" accept="image/*" data-change="bill-hardcopy-upload" hidden></label>
+          <div class="sub" style="margin-top:6px">Optional. The photo is saved on Telegram and the link is saved with the bill.</div>`}
+      </div>
+
+      <div class="card sale-block">
         <div class="sale-block-head">Discount &amp; Charges</div>
         <div class="dc-row">
           <span class="dc-label">Discount</span>
@@ -5829,6 +5837,7 @@
     inv.method = payments.map(function (p) { return p.method; }).filter(function (m, n, arr) { return arr.indexOf(m) === n; }).join(' + ') || 'Credit';
     inv.note = String(b.note || '').trim();
     inv.internalNote = String(b.internalNote || '').trim();
+    inv.hardcopy = String(b.hardcopy || '').trim();
     inv.editedAt = Date.now();
     inv.editedBy = (S.currentStaff() || {}).name || '';
 
@@ -6085,7 +6094,8 @@
       emi: emiFromPayments(),
       method: payments.map(function (p) { return p.method; }).join(' + ') || 'Credit',
       note: String(b.note || '').trim(),
-      internalNote: String(b.internalNote || '').trim()
+      internalNote: String(b.internalNote || '').trim(),
+      hardcopy: String(b.hardcopy || '').trim()
     };
     inv.lines.forEach(function (l) {
       var it = itemById(l.itemId);
@@ -6126,7 +6136,7 @@
         .map(function (f) { return { label: f.label, value: String((b.fields || {})[f.id] || '').trim() }; })
         .filter(function (f) { return f.value; }),
       subtotal: t.subtotal, tax: t.tax, roundOff: r2(t.roundOff || 0), total: t.total,
-      note: String(b.note || '').trim(), internalNote: String(b.internalNote || '').trim(),
+      note: String(b.note || '').trim(), internalNote: String(b.internalNote || '').trim(), hardcopy: String(b.hardcopy || '').trim(),
       convertedAt: 0, convertedNo: ''
     };
     db.estimates.push(est);
@@ -6286,7 +6296,7 @@
       customerId: e.customerId || '', customerChosen: true,
       discount: Number(e.discount) || 0, autoPay: false, payments: [{ method: 'Cash', amount: 0 }],
       lines: lines, fields: fields, charges: charges,
-      note: e.note || '', internalNote: e.internalNote || '',
+      note: e.note || '', internalNote: e.internalNote || '', hardcopy: e.hardcopy || '',
       taxOn: (Number(e.taxRate) || 0) > 0
     };
     ui.tab = 'bill';
@@ -6324,6 +6334,7 @@
     e.total = t.total;
     e.note = String(b.note || '').trim();
     e.internalNote = String(b.internalNote || '').trim();
+    e.hardcopy = String(b.hardcopy || '').trim();
     e.editedAt = Date.now();
     e.editedBy = (S.currentStaff() || {}).name || '';
     logActivity('Edited estimate ' + e.no + ' — now ' + money(e.total), 'bill');
@@ -16154,6 +16165,12 @@
       db.settings.logo = '';
       save(); render(); logoIconSync(); return toast('Logo removed');
     }
+    if (action === 'bill-hardcopy-remove') {
+      if (!ui.bill) return;
+      ui.bill.hardcopy = '';
+      render();
+      return toast('Hardcopy photo removed');
+    }
     if (action === 'pay-add') {
       if (!ui.bill.payments || !ui.bill.payments.length) ui.bill.payments = [{ method: 'Cash', amount: 0 }];
       ui.bill.payments.push({ method: 'UPI', amount: 0 });
@@ -18958,6 +18975,20 @@
         toast('Image uploaded');
         openImageViewer(url, url);
       });
+      return;
+    }
+    if (kind === 'bill-hardcopy-upload') {
+      var fh = el.files && el.files[0];
+      if (!fh) return;
+      if (!ui.bill) { toast('Open a bill first'); return; }
+      tgUploadCustomerImage(fh, function (url) {
+        if (!url) return;
+        if (!ui.bill) return;
+        ui.bill.hardcopy = url;
+        toast('Hardcopy photo uploaded');
+        render();
+      });
+      el.value = '';
       return;
     }
     if (kind === 'inv-delivered') {
