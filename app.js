@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v400';
+                       var APP_VERSION = 'v401';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -12713,8 +12713,8 @@
       img.src = src;
     });
   }
-  function logoIconSync() {
-    var logo = (db && db.settings && db.settings.logo) || '';
+  function logoIconSync(srcOverride) {
+    var logo = srcOverride || (db && db.settings && db.settings.logo) || '';
     var manLink = document.querySelector('link[rel="manifest"]');
     var touchLink = document.querySelector('link[rel="apple-touch-icon"]');
     if (!logo) {
@@ -12882,10 +12882,21 @@
       ok = true;
     } catch (e) { ok = false; }
     if (!ok) return toast('Could not crop that image');
-    db.settings.logo = cv.toDataURL('image/png');
-    lc = null;
-    save(); closeModal(); render();
-    logoIconSync().then(function (ok) { toast(ok ? 'Logo saved \u2014 it is now your app icon. If the app is already installed, open your browser menu and choose \u201cReinstall app\u201d.' : 'Logo saved'); });
+    var s = tgBackupGet();
+    if (!s.token) { toast('Add bot token in Settings first'); return; }
+    var dataUrl = cv.toDataURL('image/png');
+    cv.toBlob(function (blob) {
+      if (!blob) { toast('Could not crop that image'); return; }
+      var file = new File([blob], 'logo.png', { type: 'image/png' });
+      tgUploadCustomerImage(file, function (url) {
+        if (!url) return;
+        db.settings.logo = url;
+        lc = null;
+        save(); closeModal(); render();
+        /* use the local data URL for icon drawing (Telegram URL is cross-origin) */
+        logoIconSync(dataUrl).then(function (ok) { toast(ok ? 'Logo saved \u2014 it is now your app icon. If the app is already installed, open your browser menu and choose \u201cReinstall app\u201d.' : 'Logo saved'); });
+      });
+    }, 'image/png');
   }
 
   function settingsDrafts() {
