@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v402';
+                       var APP_VERSION = 'v403';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -5401,10 +5401,17 @@
 
       <div class="card sale-block">
         <div class="sale-block-head">Hardcopy bill photo</div>
-        ${b.hardcopy ? `<div style="margin-bottom:8px"><img src="${esc(b.hardcopy)}" alt="Hardcopy bill" style="max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--line);display:block"></div>
-          <div class="row-actions"><label class="btn sm" style="cursor:pointer">Change photo<input type="file" accept="image/*" data-change="bill-hardcopy-upload" hidden></label><button class="btn sm danger" type="button" data-act="bill-hardcopy-remove">Remove</button></div>`
-        : `<label class="btn sm" style="cursor:pointer">Upload hardcopy photo<input type="file" accept="image/*" data-change="bill-hardcopy-upload" hidden></label>
-          <div class="sub" style="margin-top:6px">Optional. The photo is saved on Telegram and the link is saved with the bill.</div>`}
+        <div style="width:min(260px,100%);aspect-ratio:1/1;border:1px dashed var(--line);border-radius:12px;background:var(--bg2,#f7f8fa);overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:10px">
+          ${b.hardcopy
+            ? `<img src="${esc(b.hardcopy)}" alt="Hardcopy bill" style="width:100%;height:100%;object-fit:contain;display:block;background:#fff">`
+            : `<div style="text-align:center;color:var(--muted);padding:12px"><div style="font-size:28px;line-height:1;margin-bottom:6px">🧾</div><div class="sub">No photo</div></div>`}
+        </div>
+        <div class="row-actions" style="gap:8px;flex-wrap:wrap">
+          <label class="btn sm" style="cursor:pointer">Camera<input type="file" accept="image/*" capture="environment" data-change="bill-hardcopy-upload" hidden></label>
+          <label class="btn sm" style="cursor:pointer">File manager<input type="file" accept="image/*" data-change="bill-hardcopy-upload" hidden></label>
+          ${b.hardcopy ? `<button class="btn sm danger" type="button" data-act="bill-hardcopy-remove">Remove</button>` : ''}
+        </div>
+        <div class="sub" style="margin-top:6px">Optional. The photo is saved on Telegram and the link is saved with the bill.</div>
       </div>
 
       <div class="card sale-block">
