@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v405';
+                       var APP_VERSION = 'v406';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -16190,9 +16190,10 @@
       if (!ui.bill) { toast('Open a bill first'); return; }
       var Cam = (typeof nativePlugin === 'function') ? nativePlugin('Camera') : null;
       if (Cam) {
-        Cam.getPhoto({ quality: 90, allowEditing: false, resultType: 'uri', source: 'CAMERA', saveToGallery: false })
+        Cam.getPhoto({ quality: 90, allowEditing: true, resultType: 'uri', source: 'CAMERA', saveToGallery: false })
           .then(function (photo) {
             if (!photo || !photo.webPath) return;
+            if (ui.bill) { ui.bill.hardcopy = photo.webPath; render(); }
             fetch(photo.webPath).then(function (r) { return r.blob(); }).then(function (blob) {
               if (!blob) { toast('Camera failed'); return; }
               var file = new File([blob], 'hardcopy.' + (photo.format || 'jpeg'), { type: blob.type || ('image/' + (photo.format || 'jpeg')) });
@@ -19022,6 +19023,7 @@
       var fh = el.files && el.files[0];
       if (!fh) return;
       if (!ui.bill) { toast('Open a bill first'); return; }
+      try { ui.bill.hardcopy = URL.createObjectURL(fh); render(); } catch (e) {}
       tgUploadCustomerImage(fh, function (url) {
         if (!url) return;
         if (!ui.bill) return;
