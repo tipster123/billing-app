@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
+    "@capacitor/camera": "^9.0.2",
     "@capacitor/core": "^9.2.0",
     "@capacitor/local-notifications": "^9.0.0",
     "@capacitor/network": "^9.0.2",

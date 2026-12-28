@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v404';
+                       var APP_VERSION = 'v405';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -5401,14 +5401,15 @@
 
       <div class="card sale-block">
         <div class="sale-block-head">Hardcopy bill photo</div>
-        <div style="width:min(150px,100%);aspect-ratio:1/1;border:1px dashed var(--line);border-radius:12px;background:var(--bg2,#f7f8fa);overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:10px">
+        <div style="width:min(110px,100%);aspect-ratio:1/1;border:1px dashed var(--line);border-radius:12px;background:var(--bg2,#f7f8fa);overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:10px">
           ${b.hardcopy
             ? `<img src="${esc(b.hardcopy)}" alt="Hardcopy bill" style="width:100%;height:100%;object-fit:contain;display:block;background:#fff">`
-            : `<div style="text-align:center;color:var(--muted);padding:12px"><div style="font-size:28px;line-height:1;margin-bottom:6px">🧾</div><div class="sub">No photo</div></div>`}
+            : `<div style="text-align:center;color:var(--muted);padding:8px"><div style="font-size:22px;line-height:1;margin-bottom:4px">🧾</div><div class="sub" style="font-size:11px">No photo</div></div>`}
         </div>
         <div class="row-actions" style="gap:8px;flex-wrap:wrap">
-          <label class="btn sm" style="cursor:pointer">Camera<input type="file" accept="image/*" capture="environment" data-change="bill-hardcopy-upload" hidden></label>
+          <button class="btn sm" type="button" data-act="bill-hardcopy-camera">Camera</button>
           <label class="btn sm" style="cursor:pointer">File manager<input type="file" accept="image/*" data-change="bill-hardcopy-upload" hidden></label>
+          <input type="file" accept="image/*" capture="environment" data-change="bill-hardcopy-upload" hidden data-cam="1">
           ${b.hardcopy ? `<button class="btn sm danger" type="button" data-act="bill-hardcopy-remove">Remove</button>` : ''}
         </div>
         <div class="sub" style="margin-top:6px">Optional. The photo is saved on Telegram and the link is saved with the bill.</div>
@@ -15675,9 +15676,22 @@
       pdfFor(inv.id, null).then(function (pdf) {
         if (!pdf || !pdf.blob) return;
         try {
+          var items = (inv.lines || []).map(function (l) {
+            var it = (typeof itemById === 'function') ? itemById(l.itemId) : null;
+            var nm = String(l.name || (it && it.name) || 'Item');
+            return nm + ' x' + (l.qty || 1);
+          }).join(', ');
+          var cust = (typeof findCust === 'function') ? findCust(inv.customerId) : null;
+          var cap = '[' + shop + '] Bill ' + inv.no +
+            '\nDate: ' + (inv.date || '') +
+            '\nInvoice: ' + inv.no +
+            '\nItems: ' + (items || '-') +
+            '\nAmount: ' + money(inv.total) +
+            (cust ? '\nCustomer: ' + cust.name : '') +
+            '\nBy: ' + who;
           var fd = new FormData();
           fd.append('chat_id', s.chatId);
-          fd.append('caption', '[' + shop + '] ' + who + ': Bill ' + inv.no + ' — ' + money(inv.total));
+          fd.append('caption', cap);
           fd.append('document', pdf.blob, pdf.name + '.pdf');
           fetch('https://api.telegram.org/bot' + s.token + '/sendDocument', { method: 'POST', body: fd }).catch(function () {});
         } catch (e) {}
@@ -16172,11 +16186,31 @@
       db.settings.logo = '';
       save(); render(); logoIconSync(); return toast('Logo removed');
     }
-    if (action === 'bill-hardcopy-remove') {
-      if (!ui.bill) return;
-      ui.bill.hardcopy = '';
-      render();
-      return toast('Hardcopy photo removed');
+    if (action === 'bill-hardcopy-camera') {
+      if (!ui.bill) { toast('Open a bill first'); return; }
+      var Cam = (typeof nativePlugin === 'function') ? nativePlugin('Camera') : null;
+      if (Cam) {
+        Cam.getPhoto({ quality: 90, allowEditing: false, resultType: 'uri', source: 'CAMERA', saveToGallery: false })
+          .then(function (photo) {
+            if (!photo || !photo.webPath) return;
+            fetch(photo.webPath).then(function (r) { return r.blob(); }).then(function (blob) {
+              if (!blob) { toast('Camera failed'); return; }
+              var file = new File([blob], 'hardcopy.' + (photo.format || 'jpeg'), { type: blob.type || ('image/' + (photo.format || 'jpeg')) });
+              tgUploadCustomerImage(file, function (url) {
+                if (!url) return;
+                if (!ui.bill) return;
+                ui.bill.hardcopy = url;
+                toast('Hardcopy photo uploaded');
+                render();
+              });
+            }).catch(function () { toast('Camera failed'); });
+          }).catch(function (err) { if (err && err.message && err.message.toLowerCase().indexOf('cancel') === -1) toast(err.message); });
+        return;
+      }
+      // fallback for browser: open the file picker with capture
+      var fi = document.querySelector('input[data-cam="1"]');
+      if (fi) { fi.click(); }
+      return;
     }
     if (action === 'pay-add') {
       if (!ui.bill.payments || !ui.bill.payments.length) ui.bill.payments = [{ method: 'Cash', amount: 0 }];
