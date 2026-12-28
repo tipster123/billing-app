@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v406';
+                       var APP_VERSION = 'v407';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -15740,6 +15740,53 @@
     try { if (window.__tgBackupTimer) clearInterval(window.__tgBackupTimer); } catch (e) {}
     window.__tgBackupTimer = setInterval(tgBackupTick, 30000);
     setTimeout(tgBackupTick, 5000);
+    tgEodStart();
+  }
+  function tgSendEodImage(branchId) {
+    var s = tgBackupGet();
+    if (!s.token || !s.chatId) return Promise.resolve(false);
+    return buildEodCanvas(branchId).then(function (res) {
+      if (!res || !res.canvas) return false;
+      return new Promise(function (resolve) {
+        try {
+          res.canvas.toBlob(function (blob) {
+            if (!blob) { resolve(false); return; }
+            var fd = new FormData();
+            fd.append('chat_id', s.chatId);
+            fd.append('caption', 'EOD Report - ' + (res.d.branch || '') + ' - ' + (res.d.date || ''));
+            fd.append('photo', blob, 'eod-' + String(res.d.branch || 'branch').replace(/[^a-z0-9]/gi,'_') + '.jpg');
+            fetch('https://api.telegram.org/bot' + s.token + '/sendPhoto', { method: 'POST', body: fd })
+              .then(function (r) { return r.json(); })
+              .then(function (j) { resolve(!!(j && j.ok)); })
+              .catch(function () { resolve(false); });
+          }, 'image/jpeg', 0.9);
+        } catch (e) { resolve(false); }
+      });
+    }).catch(function () { return false; });
+  }
+  function tgEodSendAll(force) {
+    var s = tgBackupGet();
+    if (!s.token || !s.chatId) return Promise.resolve(false);
+    var now = new Date();
+    if (!force && now.getHours() < 20) return Promise.resolve(false);
+    var dayKey = today();
+    var guardKey = 'eod_tg_' + dayKey;
+    if (!force) {
+      try { if (localStorage.getItem(guardKey)) return Promise.resolve(false); } catch (e) {}
+      try { localStorage.setItem(guardKey, '1'); } catch (e) {}
+    }
+    var branches = (db.branches || []).slice();
+    if (!branches.length) branches = [{ id: ui.branch }];
+    var p = Promise.resolve();
+    branches.forEach(function (b) {
+      p = p.then(function () { return tgSendEodImage(b.id); });
+    });
+    return p;
+  }
+  function tgEodStart() {
+    try { if (window.__tgEodTimer) clearInterval(window.__tgEodTimer); } catch (e) {}
+    window.__tgEodTimer = setInterval(function () { tgEodSendAll(); }, 60000);
+    setTimeout(tgEodSendAll, 8000);
   }
 
   function act(action, id, el) {
@@ -17217,6 +17264,7 @@
     if (action === 'eod-open') return openEodReport();
     if (action === 'eod-pdf-preview') return eodPdfPreview();
     if (action === 'eod-wa') return eodShareWhatsApp();
+    if (action === 'eod-tg-all') { toast('Sending EOD to Telegram...'); tgEodSendAll(true).then(function(){ toast('EOD sent to Telegram'); }); return; }
 
     if (action === 'pdf-share' || action === 'pdf-download' || action === 'pdf-print' || action === 'inv-print' || action === 'pdf-wa') {
       var exInv = invById(id);
@@ -17541,9 +17589,10 @@
 
   /* ---------------------------------------------------------------- EOD report */
   var eodPdfCache = null;
-  function eodData() {
+  function eodData(branchId) {
+    var bid = branchId || ui.branch;
     var d = today();
-    var invs = branchInvoices().filter(function (i) { return i.date === d; })
+    var invs = branchInvoices(bid).filter(function (i) { return i.date === d; })
       .slice().sort(function (a, b) { return (a.created || 0) - (b.created || 0); });
     var rows = invs.map(function (i) {
       var c = findCust(i.customerId);
@@ -17568,7 +17617,7 @@
       return { no: i.no, cust: c ? c.name : 'Walk-in', prod: prods || '—', qty: qty, recv: recv,
         cash: r2(cash), online: r2(online), pays: pays, mix: mix };
     });
-    var exps = branchExpenses().filter(function (x) { return x.date === d; })
+    var exps = branchExpenses(bid).filter(function (x) { return x.date === d; })
       .slice().sort(function (a, b) { return (a.created || 0) - (b.created || 0); })
       .map(function (x) {
         var amt = r2(Number(x.amount) || 0);
@@ -17606,7 +17655,7 @@
       byMethod = Object.keys(map).map(function (k) { return { method: k, amount: map[k] }; })
         .sort(function (a, b) { return b.amount - a.amount; });
     })();
-    return { date: d, branch: branchName(ui.branch), rows: rows, exps: exps, byMethod: byMethod,
+    return { date: d, branch: branchName(bid), branchId: bid, rows: rows, exps: exps, byMethod: byMethod,
       totRecv: totRecv, totCash: totCash, totOnline: totOnline, totQty: totQty, totExp: totExp, totExpPaid: totExpPaid, totExpBal: totExpBal, cashExp: cashExp, cashInHand: cashInHand };
   }
 
@@ -17680,6 +17729,7 @@
     return '<div class="eod">' +
       '<div class="eod-head">' +
         '<div class="eod-head-meta">' + esc(d.branch) + ' · ' + esc(fmtDate(d.date)) + '</div>' +
+        '<button class="btn sm" data-act="eod-tg-all">Send to Telegram</button>' +
         '<button class="btn sm primary" data-act="eod-wa">Share on WhatsApp</button>' +
       '</div>' +
       '<div class="eod-hero">' +
@@ -17707,9 +17757,10 @@
     openModal('End of day', eodModalHtml(d));
   }
 
-  function buildEodCanvas() {
-    var d = eodData();
-    var key = d.date + '|' + (ui.branch || '') + '|' + d.rows.length + '|' + d.exps.length + '|' + d.totRecv + '|' + d.totExp;
+  function buildEodCanvas(branchId) {
+    var bid = branchId || ui.branch;
+    var d = eodData(bid);
+    var key = d.date + '|' + bid + '|' + d.rows.length + '|' + d.exps.length + '|' + d.totRecv + '|' + d.totExp;
     if (eodPdfCache && eodPdfCache.key === key && eodPdfCache.canvasPromise) return eodPdfCache.canvasPromise;
     var promise = ensureHtml2Canvas().then(function () {
       return new Promise(function (resolve) {
