@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v407';
+                       var APP_VERSION = 'v408';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -18168,7 +18168,17 @@
           var it2 = itemById(l.itemId);
           if (!it2) return;
           Object.keys(l.alloc).forEach(function (b) { S.addStock(it2, b, l.alloc[b]); });
-          if (Number(l.cost) > 0) it2.cost = r2(Number(l.cost) || 0);
+          if (Number(l.cost) > 0) {
+            var _oldCost2 = r2(Number(it2.cost) || 0);
+            var _newCost2 = r2(Number(l.cost) || 0);
+            if (_newCost2 > _oldCost2) {
+              var _oldPrice2 = r2(Number(it2.price) || 0);
+              var _margin2 = _oldPrice2 - _oldCost2;
+              if (_margin2 < 0) _margin2 = 0;
+              it2.price = r2(_newCost2 + _margin2);
+            }
+            it2.cost = _newCost2;
+          }
         });
         ep.lines = plines;
         logActivity('Edited purchase ' + ep.no + ' (' + money(etotal) + ')', 'purchase');
@@ -18204,7 +18214,17 @@
           var it = itemById(l.itemId);
           if (!it) return;
           Object.keys(l.alloc).forEach(function (b) { S.addStock(it, b, l.alloc[b]); });
-          if (Number(l.cost) > 0) it.cost = r2(Number(l.cost) || 0);
+          if (Number(l.cost) > 0) {
+            var _oc = r2(Number(it.cost) || 0);
+            var _nc = r2(Number(l.cost) || 0);
+            if (_nc > _oc) {
+              var _op = r2(Number(it.price) || 0);
+              var _mg = _op - _oc;
+              if (_mg < 0) _mg = 0;
+              it.price = r2(_nc + _mg);
+            }
+            it.cost = _nc;
+          }
         });
         ap.lines = plines;
         logActivity('Approved purchase ' + ap.no + ' (' + money(ptotalA) + ')', 'purchase');
