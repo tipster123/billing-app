@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v408';
+                       var APP_VERSION = 'v411';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -5403,7 +5403,7 @@
         <div class="sale-block-head">Hardcopy bill photo</div>
         <div style="width:min(110px,100%);aspect-ratio:1/1;border:1px dashed var(--line);border-radius:12px;background:var(--bg2,#f7f8fa);overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:10px">
           ${b.hardcopy
-            ? `<img src="${esc(b.hardcopy)}" alt="Hardcopy bill" style="width:100%;height:100%;object-fit:contain;display:block;background:#fff">`
+            ? `<img src="${esc(b.hardcopy)}" alt="Hardcopy bill" data-act="hc-view" data-src="${esc(b.hardcopy)}" style="width:100%;height:100%;object-fit:contain;display:block;background:#fff;cursor:zoom-in">`
             : `<div style="text-align:center;color:var(--muted);padding:8px"><div style="font-size:22px;line-height:1;margin-bottom:4px">🧾</div><div class="sub" style="font-size:11px">No photo</div></div>`}
         </div>
         <div class="row-actions" style="gap:8px;flex-wrap:wrap">
@@ -6117,6 +6117,7 @@
     toast('Bill ' + inv.no + ' saved');
     notifyInvoice(inv);
     tgSendInvoicePdf(inv);
+    tgSendHardcopy(inv);
     openBillPreview(inv);
     } finally { ui.savingBill = false; }
   }
@@ -6183,6 +6184,7 @@
           </div>
         </div>
         ${e.internalNote ? `<div class="bp-narration"><b>Narration</b><span>${esc(e.internalNote)}</span></div>` : ''}
+        ${e.hardcopy ? `<div class="bp-narration"><b>Hardcopy bill photo</b><span style="display:block;margin-top:6px"><img src="${esc(e.hardcopy)}" alt="Hardcopy bill" data-act="hc-view" data-src="${esc(e.hardcopy)}" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--line);object-fit:contain;background:#fff;cursor:zoom-in"></span></div>` : ''}
         <div class="bp-zoombar">
           <span class="bp-zoom-label">Estimate</span>
           <span class="bp-zoom-hint">Pinch, double-tap or drag to read</span>
@@ -10960,50 +10962,98 @@
     var scale = 1, tx = 0, ty = 0;
     var overlay = document.createElement('div');
     overlay.id = 'imgViewerOverlay';
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:9999;touch-action:none;overflow:hidden;';
+    overlay.style.cssText = 'position:fixed;inset:0;background:#000;z-index:9999;touch-action:none;overflow:hidden;';
     overlay.innerHTML = `
-      <button type="button" data-iv="close" style="position:absolute;top:14px;right:14px;background:rgba(255,255,255,.2);color:#fff;border:none;border-radius:999px;width:38px;height:38px;font-size:20px;cursor:pointer;z-index:2">x</button>
-      <img id="ivImg" src="${src}" alt="" style="position:absolute;left:50%;top:50%;max-width:90%;max-height:80%;object-fit:contain;transform:translate(-50%,-50%);transform-origin:center center;user-select:none;pointer-events:none;">
-      ${caption ? `<div style="position:absolute;bottom:16px;left:50%;transform:translateX(-50%);max-width:90%;color:#fff;font-size:12px;word-break:break-all;text-align:center;background:rgba(0,0,0,.6);padding:6px 10px;border-radius:8px">${caption}</div>` : ''}
+      <div style="position:absolute;top:0;left:0;right:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:linear-gradient(180deg,rgba(0,0,0,.75),rgba(0,0,0,0));">
+        <button type="button" data-iv="close" style="background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer">← Back</button>
+        <div style="color:#fff;font-size:13px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45vw">${esc(String(caption || 'Photo'))}</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button type="button" data-iv="out" style="width:36px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.18);color:#fff;font-size:20px;cursor:pointer;line-height:1">−</button>
+          <button type="button" data-iv="reset" style="min-width:52px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.18);color:#fff;font-size:12px;cursor:pointer;padding:0 8px" id="ivPct">100%</button>
+          <button type="button" data-iv="in" style="width:36px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.18);color:#fff;font-size:20px;cursor:pointer;line-height:1">+</button>
+        </div>
+      </div>
+      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden" id="ivStage">
+        <img id="ivImg" src="${src}" alt="Hardcopy bill" style="max-width:100%;max-height:100%;object-fit:contain;transform:translate(0px,0px) scale(1);transform-origin:center center;user-select:none;-webkit-user-drag:none;will-change:transform;">
+      </div>
+      <div style="position:absolute;bottom:14px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,.75);font-size:12px;background:rgba(0,0,0,.45);padding:6px 10px;border-radius:999px;z-index:3;pointer-events:none">Pinch or use + / − to zoom</div>
     `;
     document.body.appendChild(overlay);
     var img = overlay.querySelector('#ivImg');
-    function apply() { img.style.transform = 'translate(calc(-50% + ' + tx + 'px), calc(-50% + ' + ty + 'px)) scale(' + scale + ')'; }
-    var closeBtn = overlay.querySelector('[data-iv="close"]');
-    function closeViewer() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
-    closeBtn.onclick = closeViewer;
-    closeBtn.ontouchend = function (e) { e.preventDefault(); closeViewer(); };
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeViewer(); });
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); } });
+    var pct = overlay.querySelector('#ivPct');
+    function clampScale(s) { return Math.min(6, Math.max(1, s)); }
+    function apply() {
+      scale = clampScale(scale);
+      img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')';
+      if (pct) pct.textContent = Math.round(scale * 100) + '%';
+    }
+    function reset() { scale = 1; tx = 0; ty = 0; apply(); }
+    function zoomBy(delta, cx, cy) {
+      var before = scale;
+      scale = clampScale(scale * delta);
+      // keep zoom centered on point when possible
+      if (cx != null && cy != null && before !== scale) {
+        var rect = img.getBoundingClientRect();
+        var ox = cx - (rect.left + rect.width / 2);
+        var oy = cy - (rect.top + rect.height / 2);
+        var ratio = scale / before - 1;
+        tx -= ox * ratio;
+        ty -= oy * ratio;
+      }
+      if (scale === 1) { tx = 0; ty = 0; }
+      apply();
+    }
+    function onKey(e) { if (e.key === 'Escape') closeViewer(); }
+    document.addEventListener('keydown', onKey);
+    function closeViewer() { document.removeEventListener('keydown', onKey); if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+    overlay.querySelector('[data-iv="close"]').onclick = function (e) { e.preventDefault(); closeViewer(); };
+    overlay.querySelector('[data-iv="in"]').onclick = function (e) { e.preventDefault(); zoomBy(1.25); };
+    overlay.querySelector('[data-iv="out"]').onclick = function (e) { e.preventDefault(); zoomBy(1 / 1.25); if (scale === 1) { tx = 0; ty = 0; apply(); } };
+    overlay.querySelector('[data-iv="reset"]').onclick = function (e) { e.preventDefault(); reset(); };
+    overlay.addEventListener('click', function (e) { if (e.target === overlay || e.target.id === 'ivStage') closeViewer(); });
 
     // one finger pan
     var panning = false, panStartX = 0, panStartY = 0, panTx = 0, panTy = 0;
-    // pinch
-    var pinching = false, pinchStartDist = 0, pinchStartScale = 1, pinchCenterX = 0, pinchCenterY = 0;
+    var pinching = false, pinchStartDist = 0, pinchStartScale = 1;
+    var lastTap = 0;
 
     function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
+    function mid(t) { return { x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 }; }
 
     overlay.addEventListener('touchstart', function (e) {
+      if (e.target.closest && e.target.closest('button')) return;
       if (e.touches.length === 1) {
+        var now = Date.now();
+        if (now - lastTap < 280) {
+          if (scale > 1.05) reset(); else { scale = 2.2; tx = 0; ty = 0; apply(); }
+          lastTap = 0;
+          e.preventDefault();
+          return;
+        }
+        lastTap = now;
         panning = true; pinching = false;
         panStartX = e.touches[0].clientX; panStartY = e.touches[0].clientY;
         panTx = tx; panTy = ty;
       } else if (e.touches.length === 2) {
         panning = false; pinching = true;
-        pinchStartDist = dist(e.touches); pinchStartScale = scale;
+        pinchStartDist = dist(e.touches) || 1; pinchStartScale = scale;
       }
       e.preventDefault();
     }, { passive: false });
 
     overlay.addEventListener('touchmove', function (e) {
+      if (e.target.closest && e.target.closest('button')) return;
       if (pinching && e.touches.length === 2) {
-        var d = dist(e.touches);
-        scale = Math.min(4, Math.max(1, pinchStartScale * (d / pinchStartDist)));
+        var d = dist(e.touches) || 1;
+        scale = clampScale(pinchStartScale * (d / pinchStartDist));
+        if (scale === 1) { tx = 0; ty = 0; }
         apply();
       } else if (panning && e.touches.length === 1) {
-        tx = panTx + (e.touches[0].clientX - panStartX);
-        ty = panTy + (e.touches[0].clientY - panStartY);
-        apply();
+        if (scale > 1.01) {
+          tx = panTx + (e.touches[0].clientX - panStartX);
+          ty = panTy + (e.touches[0].clientY - panStartY);
+          apply();
+        }
       }
       e.preventDefault();
     }, { passive: false });
@@ -11015,9 +11065,16 @@
 
     // mouse drag for desktop
     var dragging = false, sx = 0, sy = 0;
-    overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) return; dragging = true; sx = e.clientX - tx; sy = e.clientY - ty; });
+    overlay.addEventListener('mousedown', function (e) {
+      if (e.target.closest && e.target.closest('button')) return;
+      dragging = true; sx = e.clientX - tx; sy = e.clientY - ty;
+    });
     window.addEventListener('mousemove', function onMove(e) { if (!dragging) return; tx = e.clientX - sx; ty = e.clientY - sy; apply(); });
-    window.addEventListener('mouseup', function onUp() { dragging = false; });
+    window.addEventListener('mouseup', function () { dragging = false; });
+    overlay.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY);
+    }, { passive: false });
   }
 
   window.openCustImage = function (id) {
@@ -15484,6 +15541,7 @@
           </div>
         </div>
         ${inv.internalNote ? `<div class="bp-narration"><b>Narration</b><span>${esc(inv.internalNote)}</span></div>` : ''}
+        ${inv.hardcopy ? `<div class="bp-narration"><b>Hardcopy bill photo</b><span style="display:block;margin-top:6px"><img src="${esc(inv.hardcopy)}" alt="Hardcopy bill" data-act="hc-view" data-src="${esc(inv.hardcopy)}" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--line);object-fit:contain;background:#fff;cursor:zoom-in"></span></div>` : ''}
         <div class="bp-zoombar">
           <span class="bp-zoom-label">Invoice</span>
           <span class="bp-zoom-hint">Pinch, double-tap or drag to read</span>
@@ -15696,6 +15754,47 @@
           fetch('https://api.telegram.org/bot' + s.token + '/sendDocument', { method: 'POST', body: fd }).catch(function () {});
         } catch (e) {}
       }).catch(function () {});
+    } catch (e) {}
+  }
+  function tgSendHardcopy(inv) {
+    try {
+      var s = tgBackupGet();
+      if (!s.notify || !s.token || !s.chatId || !inv || !inv.hardcopy) return;
+      var shop = (db && db.settings && db.settings.shopName) ? db.settings.shopName : 'Shop';
+      var who = (S.currentStaff() && S.currentStaff().name) ? S.currentStaff().name : 'Someone';
+      var items = (inv.lines || []).map(function (l) {
+        var it = (typeof itemById === 'function') ? itemById(l.itemId) : null;
+        var nm = String(l.name || (it && it.name) || 'Item');
+        return nm + ' x' + (l.qty || 1);
+      }).join(', ');
+      var cust = (typeof findCust === 'function') ? findCust(inv.customerId) : null;
+      var cap = '[' + shop + '] Bill ' + inv.no +
+        '\nDate: ' + (inv.date || '') +
+        '\nInvoice: ' + inv.no +
+        '\nItems: ' + (items || '-') +
+        '\nAmount: ' + money(inv.total) +
+        (cust ? '\nCustomer: ' + cust.name : '') +
+        '\nBy: ' + who +
+        '\nHardcopy attached.';
+      var hc = String(inv.hardcopy || '').trim();
+      if (!hc) return;
+      if (/^https?:\/\//i.test(hc)) {
+        fetch('https://api.telegram.org/bot' + s.token + '/sendPhoto', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: s.chatId, photo: hc, caption: cap })
+        }).catch(function () {});
+      } else {
+        fetch(hc).then(function (r) { return r.blob(); }).then(function (blob) {
+          if (!blob) return;
+          var file = new File([blob], 'hardcopy.jpg', { type: blob.type || 'image/jpeg' });
+          var fd = new FormData();
+          fd.append('chat_id', s.chatId);
+          fd.append('caption', cap);
+          fd.append('photo', file);
+          fetch('https://api.telegram.org/bot' + s.token + '/sendPhoto', { method: 'POST', body: fd }).catch(function () {});
+        }).catch(function () {});
+      }
     } catch (e) {}
   }
   function tgUploadCustomerImage(file, cb) {
@@ -17089,6 +17188,12 @@
     if (action === 'cust-view-image') {
       var cv = findCust(id);
       if (cv && cv.image) openImageViewer(cv.image, cv.image);
+      return;
+    }
+    if (action === 'hc-view') {
+      var hcSrc = el && el.getAttribute ? (el.getAttribute('data-src') || el.dataset && el.dataset.src) : '';
+      if (!hcSrc && id) hcSrc = id;
+      if (hcSrc) openImageViewer(hcSrc, 'Hardcopy bill photo');
       return;
     }
     if (action === 'cust-del') {
