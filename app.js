@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v411';
+                       var APP_VERSION = 'v412';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -15541,7 +15541,6 @@
           </div>
         </div>
         ${inv.internalNote ? `<div class="bp-narration"><b>Narration</b><span>${esc(inv.internalNote)}</span></div>` : ''}
-        ${inv.hardcopy ? `<div class="bp-narration"><b>Hardcopy bill photo</b><span style="display:block;margin-top:6px"><img src="${esc(inv.hardcopy)}" alt="Hardcopy bill" data-act="hc-view" data-src="${esc(inv.hardcopy)}" style="max-width:100%;max-height:260px;border-radius:8px;border:1px solid var(--line);object-fit:contain;background:#fff;cursor:zoom-in"></span></div>` : ''}
         <div class="bp-zoombar">
           <span class="bp-zoom-label">Invoice</span>
           <span class="bp-zoom-hint">Pinch, double-tap or drag to read</span>
