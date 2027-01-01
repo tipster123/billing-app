@@ -9,7 +9,7 @@
   /* Which copy of the app is running. APP_VERSION only changes when the app
      files change (keep it in step with VERSION in sw.js and the ?v= strings in
      index.html); APP_BRANCH is the git branch this build came from. */
-                       var APP_VERSION = 'v412';
+                       var APP_VERSION = 'v413';
   var APP_BRANCH = 'react1';
   /* auto-read branch name from build-info.json (same folder). This keeps the
      Settings page right when the site is served from another branch. */
@@ -19522,9 +19522,152 @@
     }, { passive: false });
   }
 
+  /* Public no-login bill hardcopy upload page (/#bill-upload) */
+  function isBillUploadRoute() {
+    var h = String(location.hash || '').toLowerCase().replace(/^#\/?/, '');
+    var p = String(location.pathname || '').toLowerCase();
+    return h === 'bill-upload' || p === '/bill-upload' || p.endsWith('/bill-upload');
+  }
+  var pubUpload = { photo: '', photoName: '', busy: false, ok: false, err: '' };
+  function renderBillUploadPublic() {
+    var app = document.getElementById('app');
+    var login = document.getElementById('login');
+    if (app) app.style.display = 'none';
+    if (login) { login.hidden = false; login.style.display = 'block'; }
+    var shop = (db && db.settings && db.settings.business) || 'My Store';
+    var logo = (db && db.settings && db.settings.logo) || '';
+    var preview = pubUpload.photo
+      ? '<img id="pubUpPreview" src="' + esc(pubUpload.photo) + '" alt="Hardcopy preview" style="width:100%;height:100%;object-fit:contain;display:block;background:#fff">'
+      : '<div id="pubUpPreview" style="display:flex;align-items:center;justify-content:center;height:100%;color:#888;font-size:13px;text-align:center;padding:10px">No photo yet</div>';
+    var msg = pubUpload.ok
+      ? '<div style="margin-top:12px;padding:12px;border-radius:10px;background:#ecfdf5;color:#166534;font-weight:700">Bill uploaded successfully.</div>'
+      : (pubUpload.err ? '<div style="margin-top:12px;padding:12px;border-radius:10px;background:#fef2f2;color:#b91c1c">' + esc(pubUpload.err) + '</div>' : '');
+    login.innerHTML = ''
+      + '<div style="max-width:420px;margin:24px auto;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif">'
+      + '  <div style="text-align:center;margin-bottom:18px">'
+      + (logo ? '    <img src="' + esc(logo) + '" alt="" style="width:64px;height:64px;object-fit:contain;border-radius:14px;background:#f5f7fb;border:1px solid #e5e7eb">' : '')
+      + '    <div style="font-size:20px;font-weight:800;margin-top:10px;color:#111827">' + esc(shop) + '</div>'
+      + '    <div style="font-size:13px;color:#6b7280;margin-top:4px">Upload hardcopy bill</div>'
+      + '  </div>'
+      + '  <div style="background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)">'
+      + '    <label style="display:block;font-size:13px;font-weight:700;color:#374151;margin-bottom:6px">Hardcopy number</label>'
+      + '    <input id="pubUpNo" type="text" inputmode="text" autocomplete="off" placeholder="Enter hardcopy number" value="' + esc(pubUpload.no || '') + '" style="width:100%;box-sizing:border-box;padding:12px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:16px;outline:none">'
+      + '    <div style="margin-top:14px">'
+      + '      <div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:8px">Hardcopy photo</div>'
+      + '      <div style="width:140px;max-width:100%;aspect-ratio:1/1;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;background:#f9fafb">' + preview + '</div>'
+      + '      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
+      + '        <button id="pubUpCamera" type="button" style="padding:10px 14px;border-radius:10px;border:1px solid #d1d5db;background:#fff;font-size:14px;font-weight:700;cursor:pointer">Camera</button>'
+      + '        <label style="padding:10px 14px;border-radius:10px;border:1px solid #d1d5db;background:#fff;font-size:14px;font-weight:700;cursor:pointer">File manager<input id="pubUpFile" type="file" accept="image/*" hidden></label>'
+      + '      </div>'
+      + '      <input id="pubUpCamInput" type="file" accept="image/*" capture="environment" hidden>'
+      + '    </div>'
+      + '    <button id="pubUpSave" type="button" style="margin-top:18px;width:100%;padding:13px 14px;border-radius:12px;border:0;background:#dc2626;color:#fff;font-size:15px;font-weight:800;cursor:pointer"' + (pubUpload.busy ? ' disabled' : '') + '>' + (pubUpload.busy ? 'Uploading...' : 'Save') + '</button>'
+      +      msg
+      + '  </div>'
+      + '</div>';
+    wireBillUploadPublic();
+  }
+  function wireBillUploadPublic() {
+    var camBtn = document.getElementById('pubUpCamera');
+    var camInput = document.getElementById('pubUpCamInput');
+    var fileInput = document.getElementById('pubUpFile');
+    var saveBtn = document.getElementById('pubUpSave');
+    var noInp = document.getElementById('pubUpNo');
+    if (noInp) noInp.addEventListener('input', function () { pubUpload.no = noInp.value; });
+    function setPhoto(file, dataUrl) {
+      pubUpload.photoFile = file || null;
+      pubUpload.photo = dataUrl || '';
+      pubUpload.ok = false; pubUpload.err = '';
+      renderBillUploadPublic();
+      var n = document.getElementById('pubUpNo'); if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch (e) {} }
+    }
+    async function handleFile(file) {
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function (ev) { setPhoto(file, String(ev.target && ev.target.result || '')); };
+      reader.readAsDataURL(file);
+    }
+    if (camBtn) camBtn.addEventListener('click', async function () {
+      pubUpload.err = ''; pubUpload.ok = false;
+      try {
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins.Camera) {
+          var Camera = window.Capacitor.Plugins.Camera;
+          var photo = await Camera.getPhoto({ quality: 85, allowEditing: false, resultType: 'uri', source: 'CAMERA', saveToGallery: false, correctOrientation: true });
+          if (photo && photo.webPath) {
+            pubUpload.photo = photo.webPath;
+            pubUpload.photoFile = null;
+            pubUpload.photoWebPath = photo.webPath;
+            pubUpload.ok = false; pubUpload.err = '';
+            renderBillUploadPublic();
+            var n = document.getElementById('pubUpNo'); if (n) n.focus();
+            return;
+          }
+        }
+      } catch (e) { /* fall back to file input */ }
+      if (camInput) { camInput.value = ''; camInput.click(); }
+    });
+    if (camInput) camInput.addEventListener('change', function () { var f = camInput.files && camInput.files[0]; if (f) handleFile(f); camInput.value = ''; });
+    if (fileInput) fileInput.addEventListener('change', function () { var f = fileInput.files && fileInput.files[0]; if (f) handleFile(f); fileInput.value = ''; });
+    if (saveBtn) saveBtn.addEventListener('click', async function () {
+      if (pubUpload.busy) return;
+      var no = String((document.getElementById('pubUpNo') && document.getElementById('pubUpNo').value) || pubUpload.no || '').trim();
+      pubUpload.no = no;
+      pubUpload.err = ''; pubUpload.ok = false;
+      if (!no) { pubUpload.err = 'Enter hardcopy number.'; renderBillUploadPublic(); return; }
+      if (!pubUpload.photo && !pubUpload.photoFile && !pubUpload.photoWebPath) { pubUpload.err = 'Add a hardcopy photo.'; renderBillUploadPublic(); return; }
+      var s = tgBackupGet();
+      if (!s.token || !s.chatId) { pubUpload.err = 'Telegram is not set up. Open Settings in the app and add bot token and chat ID.'; renderBillUploadPublic(); return; }
+      pubUpload.busy = true; renderBillUploadPublic();
+      try {
+        var blob = null;
+        if (pubUpload.photoFile) {
+          blob = pubUpload.photoFile;
+        } else {
+          var src = pubUpload.photoWebPath || pubUpload.photo;
+          var resp = await fetch(src);
+          blob = await resp.blob();
+        }
+        var file = (blob instanceof File) ? blob : new File([blob], 'hardcopy.jpg', { type: blob.type || 'image/jpeg' });
+        var shop = (db && db.settings && db.settings.business) || 'Shop';
+        var caption = '[' + shop + '] Hardcopy bill upload'
+          + '\nHardcopy number: ' + no
+          + '\nDate: ' + (typeof today === 'function' ? today() : new Date().toISOString().slice(0,10))
+          + '\nUploaded from: Bill upload page';
+        var fd = new FormData();
+        fd.append('chat_id', s.chatId);
+        fd.append('caption', caption);
+        fd.append('photo', file);
+        var res = await fetch('https://api.telegram.org/bot' + s.token + '/sendPhoto', { method: 'POST', body: fd });
+        var j = await res.json();
+        if (!j || !j.ok) throw new Error((j && j.description) || 'Telegram upload failed');
+        pubUpload.busy = false;
+        pubUpload.ok = true;
+        pubUpload.err = '';
+        pubUpload.photo = '';
+        pubUpload.photoFile = null;
+        pubUpload.photoWebPath = '';
+        pubUpload.no = '';
+        renderBillUploadPublic();
+      } catch (e) {
+        pubUpload.busy = false;
+        pubUpload.err = (e && e.message) ? e.message : 'Upload failed.';
+        pubUpload.ok = false;
+        renderBillUploadPublic();
+      }
+    });
+  }
+
   function boot() {
     zoomOffGuard();
     db = S.load();
+    if (isBillUploadRoute()) {
+      renderBillUploadPublic();
+      window.addEventListener('hashchange', function () {
+        if (isBillUploadRoute()) { renderBillUploadPublic(); }
+        else { location.reload(); }
+      });
+      return;
+    }
     /* older copies can hold repeated numbers; fix them before anything is shown */
     if (db) {
       var fixedNos = repairDocNumbers();
